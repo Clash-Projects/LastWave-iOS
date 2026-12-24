@@ -74,7 +74,7 @@ struct ListeningStatsTests {
         let stats = ListeningStats(listens, range: .month, calendar: calendar, now: now)
         #expect(stats.previous.plays == 2)
         #expect(stats.change == 0.5 && stats.comparesTime)
-        #expect(stats.changeText?.hasSuffix("more time than this time last month") == true)
+        #expect(stats.changeText?.hasSuffix("more than by this time last month") == true)
     }
 
     @Test func endOfALongMonthIsComparedWithTheWholeShortOne() throws {
@@ -92,7 +92,7 @@ struct ListeningStatsTests {
             [listen(now, length: 1_000), listen(yesterday, length: 0), listen(yesterday)], range: .today, calendar: calendar, now: now
         )
         #expect(!stats.comparesTime && stats.change == -0.5)
-        #expect(stats.changeText?.hasSuffix("fewer plays than this time yesterday") == true)
+        #expect(stats.changeText?.hasSuffix("fewer plays than by this time yesterday") == true)
     }
 
     // MARK: Daylight saving
@@ -153,6 +153,16 @@ struct ListeningStatsTests {
                                range: .today, calendar: calendar, now: now).currentStreak == .init(days: 31, isCut: true))
         let since = StatsRange.year.historyStart(now: now, calendar: calendar)
         #expect(ListeningStats(listens, range: .today, calendar: calendar, now: now, since: since).currentStreak == .init(days: 60))
+    }
+
+    @Test func onlyStreaksThatUnknownDaysCouldChangeAreCut() throws {
+        let calendar = try calendar()
+        let listens = try ["2026-03-20", "2026-03-10", "2026-03-09", "2026-03-08"].map { listen(try date($0, calendar)) }
+        let stats = ListeningStats(
+            listens, range: .month, calendar: calendar, now: try date("2026-03-20 12:00", calendar), since: try date("2026-03-07 15:00", calendar)
+        )
+        #expect(stats.currentStreak == .init(days: 1))
+        #expect(stats.longestStreak == .init(days: 3, isCut: true))
     }
 
     // MARK: Lengths

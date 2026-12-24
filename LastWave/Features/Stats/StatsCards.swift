@@ -130,25 +130,26 @@ struct TimelineCard: View {
         Chart(stats.timeline) { bar in
             BarMark(x: .value("Time", bar.start, unit: stats.range.barUnit), y: .value("Amount", value(bar)))
                 .cornerRadius(4)
-                .foregroundStyle(Color.waveAccent.opacity(bar.start == selected?.start ? 1 : 0.45))
+                // Mixed, not see-through: the grid runs behind the bars.
+                .foregroundStyle(bar.start == selected?.start ? Color.waveAccent : Color.waveAccent.mix(with: .waveCard, by: 0.55))
                 .accessibilityLabel(stats.range.barTitle(bar.start))
                 .accessibilityValue(text(bar, isSpoken: true))
         }
         .chartXAxis {
             AxisMarks(values: labelledDates) { _ in
-                AxisValueLabel(format: axisFormat, centered: stats.range == .week || stats.range == .year)
+                AxisValueLabel(format: axisFormat, anchor: .top)
             }
         }
         .chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { mark in
-                AxisGridLine()
-                AxisValueLabel {
-                    if let value = mark.as(Double.self) {
-                        Text(shownMetric == .plays ? value.formatted() : listeningTime(value * timeUnit))
-                    }
+                // Half a play means nothing.
+                if let value = mark.as(Double.self), shownMetric == .time || value == value.rounded() {
+                    AxisGridLine()
+                    AxisValueLabel { Text(shownMetric == .plays ? value.formatted() : listeningTime(value * timeUnit)) }
                 }
             }
         }
+        .chartYScale(domain: 0...(stats.timeline.map(value).max() ?? 1))
         .chartXSelection(value: $selectedDate)
         // The system's own gesture needs a hold and forgets the bar on release.
         .chartGesture { chart in
@@ -168,13 +169,19 @@ struct TimelineCard: View {
         shownMetric == .plays ? counted(bar.totals.plays, "play") : listeningTime(bar.totals.time, isSpoken: isSpoken)
     }
 
+    /// The middle of the bars that get a label. None in the last days of a month, where it would not fit.
     private var labelledDates: [Date] {
         let step = switch stats.range {
-        case .today: 6
+        case .today: size.isAccessibilitySize ? 12 : 6
         case .month: 7
         case .week, .year: 1
         }
-        return stride(from: 0, to: stats.timeline.count, by: step).map { stats.timeline[$0].start }
+        let half: TimeInterval = switch stats.range {
+        case .today: 1_800
+        case .week, .month: 43_200
+        case .year: 15 * 86_400
+        }
+        return stride(from: 0, to: min(28, stats.timeline.count), by: step).map { stats.timeline[$0].start.addingTimeInterval(half) }
     }
 
     private var axisFormat: Date.FormatStyle {
@@ -192,6 +199,8 @@ struct HoursCard: View {
 
     let stats: ListeningStats
 
+    @Environment(\.dynamicTypeSize) private var size
+
     var body: some View {
         if let busiest = stats.busiestHour {
             VStack(alignment: .leading, spacing: 12) {
@@ -204,8 +213,9 @@ struct HoursCard: View {
                         let share = CGFloat(stats.hours[hour]) / CGFloat(stats.hours[busiest])
                         Capsule()
                             .fill(Color.waveAccent.opacity(hour == busiest ? 1 : 0.45))
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: 16)
                             .frame(height: max(6, Self.height * share))
+                            .frame(maxWidth: .infinity)
                             .accessibilityElement()
                             .accessibilityLabel(hourName(hour))
                             .accessibilityValue(counted(stats.hours[hour], "play"))
@@ -213,7 +223,7 @@ struct HoursCard: View {
                 }
                 .frame(height: Self.height, alignment: .bottom)
                 HStack(spacing: 0) {
-                    ForEach([0, 6, 12, 18], id: \.self) { hour in
+                    ForEach(size.isAccessibilitySize ? [0, 12] : [0, 6, 12, 18], id: \.self) { hour in
                         Text(hourName(hour, minutes: false))
                             .font(.caption)
                             .lineLimit(1)
@@ -231,7 +241,6 @@ struct HoursCard: View {
 
 struct RecordsSection: View {
     let stats: ListeningStats
-    let isComplete: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -261,8 +270,7 @@ struct RecordsSection: View {
     }
 
     private func text(_ streak: ListeningStats.Streak) -> String {
-        // With plays missing at the old end, any streak could go on there.
-        streak.days > 0 && (streak.isCut || !isComplete) ? "\(streak.days.formatted())+ days" : counted(streak.days, "day")
+        streak.days > 0 && streak.isCut ? "\(streak.days.formatted())+ days" : counted(streak.days, "day")
     }
 }
 
@@ -331,10 +339,17 @@ private struct TopRow: View {
             Artwork(url: item.artworkURL, side: Metrics.rowArtwork, isCircle: isArtist)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.body).lineLimit(size.isAccessibilitySize ? 3 : 1)
-                if let subtitle = item.subtitle {
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(size.isAccessibilitySize ? 3 : 1)
+                let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    if let subtitle = item.subtitle {
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .lineLimit(size.isAccessibilitySize ? 3 : 1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Text(counted(item.plays, "play")).waveFont(.label).fixedSize()
                 }
-                if size.isAccessibilitySize { plays }
+                .foregroundStyle(.secondary)
                 Capsule()
                     .fill(Color.waveControl)
                     .overlay {
@@ -343,7 +358,6 @@ private struct TopRow: View {
                     .frame(height: 4)
                     .padding(.top, 4)
             }
-            if !size.isAccessibilitySize { plays }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -352,6 +366,4 @@ private struct TopRow: View {
         .accessibilityLabel(["\(rank)", item.title, item.subtitle].compactMap(\.self).joined(separator: ", "))
         .accessibilityValue(counted(item.plays, "play"))
     }
-
-    private var plays: some View { Text(counted(item.plays, "play")).waveFont(.label).foregroundStyle(.secondary).fixedSize() }
 }

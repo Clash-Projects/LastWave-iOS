@@ -61,7 +61,7 @@ struct ListeningStats: Sendable {
 
     struct Streak: Equatable, Sendable {
         var days = 0
-        /// It goes back to the first day there is data for, so it may be longer.
+        /// It may be longer: it goes back to the first day there is data for, or part of the period is not known.
         var isCut = false
     }
 
@@ -184,6 +184,7 @@ struct ListeningStats: Sendable {
         if let newest = runs.first?.newest, newest >= dayBefore(calendar.startOfDay(for: now)) { currentStreak = streaks[0] }
         longestStreak = zip(runs, streaks).filter { $0.0.newest >= periodStart }.map(\.1).max { $0.days < $1.days } ?? currentStreak
         if currentStreak.days > longestStreak.days { longestStreak = currentStreak }
+        if firstDay > periodStart { longestStreak.isCut = true }
     }
 
     private static func groups(of tallies: some Sequence<Tally>, by kind: TopKind) -> [TopItem.ID: Tally] {

@@ -25,14 +25,13 @@ extension StatsRange {
 }
 
 extension ListeningStats {
-    /// "12% more plays than this time last month"; nil when there is nothing to compare with.
+    /// "12% more than by this time last month"; nil when there is nothing to compare with.
     var changeText: String? {
         guard let change else { return nil }
-        let kind = comparesTime ? "time" : "plays"
+        let moment = "by this time \(range.previousTitle)"
+        if abs(change) < 0.005 { return "As \(comparesTime ? "much" : "many plays") as \(moment)" }
         let percent = abs(change).formatted(.percent.precision(.fractionLength(0)))
-        let moment = "this time \(range.previousTitle)"
-        if abs(change) < 0.005 { return "As \(comparesTime ? "much" : "many") \(kind) as \(moment)" }
-        return "\(percent) \(change > 0 ? "more" : comparesTime ? "less" : "fewer") \(kind) than \(moment)"
+        return "\(percent) \(change > 0 ? "more" : comparesTime ? "less" : "fewer")\(comparesTime ? "" : " plays") than \(moment)"
     }
 }
 
