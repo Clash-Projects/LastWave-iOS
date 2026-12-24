@@ -69,6 +69,7 @@ struct LibraryView: View {
             Text(title)
         } icon: {
             Image(systemName: symbol).foregroundStyle(.tint)
+                .frame(height: 24) // Symbols differ in height; the rows should not.
         }
         .font(.title3)
         .padding(.vertical, 12)
