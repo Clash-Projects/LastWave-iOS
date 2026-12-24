@@ -74,7 +74,7 @@ struct ListeningStatsTests {
         let stats = ListeningStats(listens, range: .month, calendar: calendar, now: now)
         #expect(stats.previous.plays == 2)
         #expect(stats.change == 0.5 && stats.comparesTime)
-        #expect(stats.changeText?.hasSuffix("more time than this time last month") == true)
+        #expect(stats.changeText?.hasSuffix("more than by this time last month") == true)
     }
 
     @Test func endOfALongMonthIsComparedWithTheWholeShortOne() throws {
@@ -92,7 +92,7 @@ struct ListeningStatsTests {
             [listen(now, length: 1_000), listen(yesterday, length: 0), listen(yesterday)], range: .today, calendar: calendar, now: now
         )
         #expect(!stats.comparesTime && stats.change == -0.5)
-        #expect(stats.changeText?.hasSuffix("fewer plays than this time yesterday") == true)
+        #expect(stats.changeText?.hasSuffix("fewer plays than by this time yesterday") == true)
     }
 
     // MARK: Daylight saving

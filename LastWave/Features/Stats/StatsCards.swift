@@ -141,14 +141,14 @@ struct TimelineCard: View {
         }
         .chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { mark in
-                AxisGridLine()
-                AxisValueLabel {
-                    if let value = mark.as(Double.self) {
-                        Text(shownMetric == .plays ? value.formatted() : listeningTime(value * timeUnit))
-                    }
+                // Half a play means nothing.
+                if let value = mark.as(Double.self), shownMetric == .time || value == value.rounded() {
+                    AxisGridLine()
+                    AxisValueLabel { Text(shownMetric == .plays ? value.formatted() : listeningTime(value * timeUnit)) }
                 }
             }
         }
+        .chartYScale(domain: 0...(stats.timeline.map(value).max() ?? 1))
         .chartXSelection(value: $selectedDate)
         // The system's own gesture needs a hold and forgets the bar on release.
         .chartGesture { chart in
@@ -204,8 +204,9 @@ struct HoursCard: View {
                         let share = CGFloat(stats.hours[hour]) / CGFloat(stats.hours[busiest])
                         Capsule()
                             .fill(Color.waveAccent.opacity(hour == busiest ? 1 : 0.45))
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: 16)
                             .frame(height: max(6, Self.height * share))
+                            .frame(maxWidth: .infinity)
                             .accessibilityElement()
                             .accessibilityLabel(hourName(hour))
                             .accessibilityValue(counted(stats.hours[hour], "play"))
@@ -331,10 +332,17 @@ private struct TopRow: View {
             Artwork(url: item.artworkURL, side: Metrics.rowArtwork, isCircle: isArtist)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.body).lineLimit(size.isAccessibilitySize ? 3 : 1)
-                if let subtitle = item.subtitle {
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(size.isAccessibilitySize ? 3 : 1)
+                let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    if let subtitle = item.subtitle {
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .lineLimit(size.isAccessibilitySize ? 3 : 1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Text(counted(item.plays, "play")).waveFont(.label).fixedSize()
                 }
-                if size.isAccessibilitySize { plays }
+                .foregroundStyle(.secondary)
                 Capsule()
                     .fill(Color.waveControl)
                     .overlay {
@@ -343,7 +351,6 @@ private struct TopRow: View {
                     .frame(height: 4)
                     .padding(.top, 4)
             }
-            if !size.isAccessibilitySize { plays }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -352,6 +359,4 @@ private struct TopRow: View {
         .accessibilityLabel(["\(rank)", item.title, item.subtitle].compactMap(\.self).joined(separator: ", "))
         .accessibilityValue(counted(item.plays, "play"))
     }
-
-    private var plays: some View { Text(counted(item.plays, "play")).waveFont(.label).foregroundStyle(.secondary).fixedSize() }
 }
