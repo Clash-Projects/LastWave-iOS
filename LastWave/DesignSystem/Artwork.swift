@@ -9,7 +9,11 @@ struct Artwork: View {
     var side: CGFloat?
     var isCircle = false
 
-    @State private var image: UIImage?
+    @State private var loaded: UIImage?
+
+    private var pixelSide: CGFloat { side ?? 420 }
+    /// The previous cover stays up until the next one is ready.
+    private var image: UIImage? { url.flatMap { ArtworkLoader.shared.cached($0, side: pixelSide) } ?? loaded }
 
     var body: some View {
         content
@@ -19,9 +23,9 @@ struct Artwork: View {
             .overlay { shape.stroke(.primary.opacity(0.08), lineWidth: 0.5) }
             .accessibilityHidden(true)
             .task(id: url) {
-                image = nil
-                guard let url, url.scheme != "demo" else { return }
-                image = await ArtworkLoader.shared.image(for: url, side: side ?? 420)
+                guard let url, url.scheme != "demo" else { return loaded = nil }
+                let image = await ArtworkLoader.shared.image(for: url, side: pixelSide)
+                if !Task.isCancelled { loaded = image }
             }
     }
 
@@ -46,18 +50,23 @@ struct Artwork: View {
 }
 
 /// Decodes covers off the main thread at the size they are shown.
-actor ArtworkLoader {
+@MainActor
+final class ArtworkLoader {
     static let shared = ArtworkLoader()
 
     private let cache = NSCache<NSString, UIImage>()
     private var running: [String: Task<UIImage?, Never>] = [:]
 
-    init() { cache.totalCostLimit = 80 * 1024 * 1024 }
+    private init() { cache.totalCostLimit = 80 * 1024 * 1024 }
+
+    private func key(_ url: URL, _ side: CGFloat) -> String { "\(Int(side * 3))|\(url.absoluteString)" }
+
+    func cached(_ url: URL, side: CGFloat) -> UIImage? { cache.object(forKey: key(url, side) as NSString) }
 
     func image(for url: URL, side: CGFloat) async -> UIImage? {
+        if let cached = cached(url, side: side) { return cached }
         let pixels = Int(side * 3)
-        let key = "\(pixels)|\(url.absoluteString)"
-        if let cached = cache.object(forKey: key as NSString) { return cached }
+        let key = key(url, side)
         if let task = running[key] { return await task.value }
 
         let task = Task<UIImage?, Never>.detached(priority: .userInitiated) {

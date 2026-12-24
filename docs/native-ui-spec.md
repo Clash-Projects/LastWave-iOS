@@ -45,8 +45,8 @@ Full-screen cover opened with a zoom transition from the mini player artwork; dr
 
 **Lyrics panel:** artwork shrinks to 64 beside the title; lyrics take the rest and fade out at both ends (24 pt mask).
 - Lines `.title.bold()`, leading aligned, 24 pt apart; duet lines trailing aligned; background vocals `.title3`.
-- Current line full white; others 35 % white. No blur when Increase Contrast is on; otherwise distant lines blur up to 2 pt.
-- Word sync fills each word from left to right with a soft edge as it is sung; unsung words of the current line 45 %.
+- Current line full white; others at the lowest white opacity that still gives 3:1 on the lightest background allowed (about 45 %). No blur when Increase Contrast is on; otherwise distant lines blur up to 2 pt.
+- Word sync fills each word from left to right with a soft edge as it is sung; unsung words of the current line 15 points brighter than the other lines.
 - The current line rests at 30 % of the panel height and moves with `.smooth(duration: 0.5)`. Scrolling by hand pauses following for 4 s.
 - Tapping a line seeks to it. Romanised text sits under the line in `.body` at 60 % when enabled.
 - Drive it with `TimelineView(.animation)` limited to the current line, using `livePosition(at:)`. The screen stays awake while lyrics are open and playing.
