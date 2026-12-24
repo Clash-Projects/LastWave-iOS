@@ -2,7 +2,7 @@ name: Native iOS CI
 
 on:
   push:
-    branches: ["feat/native-swiftui", "native/**"]
+    branches: ["feat/native-swiftui", "native/**", "!native/integration"]
     paths: ["LastWave/**", "LastWaveWidgets/**", "LastWaveTests/**", "scripts/**", "project.yml", ".github/workflows/ios-ci.yml"]
   workflow_dispatch:
 
