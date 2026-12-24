@@ -1,58 +1,97 @@
 import SwiftUI
 
+/// The pill above the dock: the current song, on a quiet version of its cover's colour.
 struct MiniPlayer: View {
-    let tab: AppTab
+    static let height: CGFloat = 64
+    static let zoomID = "player"
+
     let zoom: Namespace.ID
-    /// Squeezed between the minimised tab bar and Search.
-    var isInline = false
 
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var palette: ArtworkPalette?
+    @GestureState private var pull: CGFloat = 0
 
     var body: some View {
         let player = services.player
         let track = player.current
-        HStack(spacing: 0) {
+        let surface = Color((palette ?? ArtworkPalette.cached(track?.artworkURL) ?? .neutral).surface(for: scheme))
+        HStack(spacing: 4) {
             Button(action: open) {
-                HStack(spacing: 10) {
-                    Artwork(url: track?.artworkURL, side: isInline ? 30 : 40)
-                        .matchedTransitionSource(id: tab, in: zoom)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(track?.title ?? "Not Playing")
-                            .font(.subheadline.weight(.medium))
-                        if let detail = player.failureMessage ?? track?.artistLine {
-                            Text(detail)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                HStack(spacing: 12) {
+                    Artwork(url: track?.artworkURL, side: 48, isCircle: true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(track?.title ?? "")
+                            .font(.subheadline.weight(.semibold))
+                        Text(player.failureMessage ?? track?.artistLine ?? "")
+                            .font(.caption)
+                            .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
                     }
                     .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
+                .offset(x: reduceMotion ? 0 : pull * 0.3)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the player")
-            .accessibilityShowsLargeContentViewer { Label(track?.title ?? "Not Playing", systemImage: "music.note") }
+            .accessibilityShowsLargeContentViewer { Label(track?.title ?? "", systemImage: "music.note") }
 
-            PlayPauseButton(size: 20)
-                .frame(width: Metrics.minTapTarget)
-            TransportButton(title: "Next", symbol: "forward.fill", size: 18) { player.next() }
-                .frame(width: Metrics.minTapTarget)
+            PlayPauseButton(style: WaveCircleStyle(isProminent: true))
+            HapticButton(title: "Next", symbol: "forward.end.fill") { player.next() }
+                .buttonStyle(PlayerButtonStyle(width: 44, height: 44, isClear: true))
         }
-        .padding(.leading, isInline ? 8 : 12)
-        .padding(.trailing, isInline ? 2 : 8)
-        .disabled(track == nil)
-        // The bar has a fixed height, as the tab bar does; larger sizes use the large content viewer.
+        .padding(.horizontal, 8)
+        .frame(height: Self.height)
+        .background(surface, in: .capsule)
+        .overlay(alignment: .bottom) { ProgressLine().padding(.horizontal, 30).padding(.bottom, 3) }
+        .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+        .matchedTransitionSource(id: Self.zoomID, in: zoom) { $0.background(surface).clipShape(.rect(cornerRadius: Self.height / 2)) }
+        .shadow(color: .black.opacity(0.14), radius: 16, y: 6)
+        .contentShape(.capsule)
+        // The bar has a fixed height; larger sizes use the large content viewer, as a system tab bar does.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .simultaneousGesture(DragGesture(minimumDistance: 16).onEnded { drag in
-            if track != nil, drag.translation.height < -24, abs(drag.translation.height) > abs(drag.translation.width) { open() }
-        })
-        .task(id: track?.artworkURL) {
-            // Ready before Now Playing opens, so its background does not change colour on screen.
-            if let url = track?.artworkURL { _ = await ArtworkPalette.load(url) }
-        }
+        // Before the buttons, so that a swipe that starts on one does not press it.
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 16)
+                .updating($pull) { drag, pull, _ in pull = drag.translation.width }
+                .onEnded { swipe($0.translation) }
+        )
+        .animation(.smooth, value: pull == 0)
+        .animation(.smooth, value: palette)
+        .loadPalette(of: track?.artworkURL, into: $palette)
     }
 
     private func open() { navigator.isNowPlayingOpen = true }
+
+    private func swipe(_ distance: CGSize) {
+        if abs(distance.height) > abs(distance.width) {
+            if distance.height < -24 { open() }
+        } else if distance.width < -56 {
+            services.player.next()
+        } else if distance.width > 56 {
+            services.player.previous()
+        }
+    }
+}
+
+/// By itself, since it redraws twice a second.
+private struct ProgressLine: View {
+    @Environment(AppServices.self) private var services
+
+    var body: some View {
+        let player = services.player
+        Capsule()
+            .fill(.primary.opacity(0.12))
+            .overlay {
+                Rectangle()
+                    .fill(.primary.opacity(0.8))
+                    .scaleEffect(x: player.duration > 0 ? min(1, max(0, player.position / player.duration)) : 0, anchor: .leading)
+            }
+            .clipShape(.capsule)
+            .frame(height: 2)
+            .accessibilityHidden(true)
+    }
 }

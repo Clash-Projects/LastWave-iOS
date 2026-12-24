@@ -3,101 +3,116 @@ import SwiftUI
 struct NowPlayingView: View {
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var palette: ArtworkPalette?
 
-    private static let inset: CGFloat = 24
+    /// Room the controls need under a cover as wide as the screen; with less, the cover becomes a card.
+    private static let controlsHeight: CGFloat = 330
 
     var body: some View {
         let track = services.player.current
+        let palette = palette ?? ArtworkPalette.cached(track?.artworkURL) ?? .neutral
         GeometryReader { proxy in
             let isWide = horizontalSizeClass == .regular || proxy.size.width > proxy.size.height
+            let panel = isWide ? nil : navigator.nowPlayingPanel
+            let top = proxy.safeAreaInsets.top
+            let isBleeding = !isWide && panel == nil && !textSize.isAccessibilitySize
+                && top + proxy.size.height - proxy.size.width >= Self.controlsHeight
             VStack(spacing: 0) {
-                Grabber()
+                TopButtons(track: track).zIndex(1)
                 if let track {
-                    if isWide {
-                        HStack(spacing: 40) {
-                            controls(for: track, panel: nil)
-                                .frame(maxWidth: min(600, proxy.size.height * 0.55))
-                            if let panel = navigator.nowPlayingPanel {
-                                PlayerPanel(panel: panel, track: track)
-                                    .frame(maxWidth: .infinity)
-                                    .transition(.opacity)
-                            }
+                    HStack(spacing: Metrics.margin) {
+                        column(
+                            for: track, panel: panel, isWide: isWide, accent: palette.accent(for: scheme),
+                            bleed: isBleeding ? CGSize(width: proxy.size.width, height: top + TopButtons.height) : nil
+                        )
+                        .frame(maxWidth: isWide ? min(560, proxy.size.height * 0.55) : .infinity)
+                        if isWide, let panel = navigator.nowPlayingPanel {
+                            PlayerPanel(panel: panel, track: track)
+                                .frame(maxWidth: .infinity)
+                                .transition(.opacity)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 40)
-                    } else {
-                        controls(for: track, panel: navigator.nowPlayingPanel)
-                            .padding(.horizontal, Self.inset)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, isWide ? Metrics.margin : 0)
                 }
             }
         }
-        .background { PlayerBackground(artworkURL: track?.artworkURL).ignoresSafeArea() }
-        .foregroundStyle(.white)
-        .tint(.white)
-        .preferredColorScheme(.dark)
+        .background {
+            LinearGradient(colors: palette.background(for: scheme).map { Color($0) }, startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .animation(.smooth(duration: 0.8), value: palette)
+        }
+        .loadPalette(of: track?.artworkURL, into: $palette)
         .accessibilityAction(.escape) { navigator.isNowPlayingOpen = false }
         .onChange(of: track == nil) { _, isEmpty in
             if isEmpty { navigator.isNowPlayingOpen = false }
         }
     }
 
-    /// The cover shrinks first; when that is not enough, the volume row goes.
-    private func controls(for track: Track, panel: Navigator.NowPlayingPanel?) -> some View {
-        ViewThatFits(in: .vertical) {
-            column(for: track, panel: panel, showsVolume: true)
-            column(for: track, panel: panel, showsVolume: false)
-        }
-    }
-
-    private func column(for track: Track, panel: Navigator.NowPlayingPanel?, showsVolume: Bool) -> some View {
+    /// `bleed` is the width of a cover that fills the top of the screen and how far up it reaches; nil shows it as a card, which shrinks to make room.
+    private func column(for track: Track, panel: Navigator.NowPlayingPanel?, isWide: Bool, accent: Color, bleed: CGSize?) -> some View {
         let isCompact = panel != nil
         // One cover and one title in both layouts, so they glide between them.
         let layout = isCompact ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 24))
+        let gap = Spacer(minLength: 12).frame(maxHeight: isWide ? 40 : .infinity)
         return VStack(spacing: 0) {
-            if !isCompact { Spacer(minLength: 0) }
             layout {
-                Cover(url: track.artworkURL, isCompact: isCompact)
+                Cover(url: track.artworkURL, isCompact: isCompact, bleed: bleed)
                 TrackHeading(track: track)
             }
+            .padding(.horizontal, Metrics.margin)
             .layoutPriority(1)
             if let panel {
                 PlayerPanel(panel: panel, track: track)
-                    .frame(minHeight: 160, idealHeight: 160, maxHeight: .infinity)
+                    .frame(maxHeight: .infinity)
                     .padding(.top, 12)
                     .layoutPriority(1)
                     .transition(.opacity)
             }
-            Spacer(minLength: 16)
-            Scrubber()
-            Spacer(minLength: 8)
-            TransportRow()
-            Spacer(minLength: 8)
-            if showsVolume {
-                VolumeRow()
-                Spacer(minLength: 8)
+            Group {
+                gap
+                SeekBar(color: accent)
+                gap
+                TransportRow()
+                gap
+                BottomRow()
             }
-            BottomRow()
+            .padding(.horizontal, Metrics.margin)
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, 12)
     }
 }
 
-private struct Grabber: View {
+/// Over the cover's top corners, or above the header of a panel.
+private struct TopButtons: View {
+    static let height: CGFloat = 56
+
+    let track: Track?
+
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        Button { navigator.isNowPlayingOpen = false } label: {
-            Capsule()
-                .fill(.white.opacity(0.45))
-                .frame(width: 36, height: 5)
-                .contentShape(Rectangle().inset(by: -20))
+        HStack {
+            Button("Close Player", systemImage: "chevron.down") { navigator.isNowPlayingOpen = false }
+                .buttonStyle(WaveCircleStyle())
+            Spacer()
+            if let track {
+                Menu("More", systemImage: "ellipsis") {
+                    TrackMenu(track: track)
+                    Section {
+                        SpeedPicker()
+                        Menu("Sleep Timer", systemImage: "moon.zzz") { SleepTimerOptions() }
+                    }
+                }
+                .menuStyle(.button)
+                .buttonStyle(WaveCircleStyle())
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Close Player")
-        .padding(.top, 8)
-        .padding(.bottom, 16)
+        .padding(.horizontal, Metrics.margin)
+        .frame(height: Self.height)
     }
 }
 
@@ -105,17 +120,27 @@ private struct Cover: View {
     let url: URL?
     /// Small, beside the title.
     let isCompact: Bool
-
-    @Environment(AppServices.self) private var services
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let bleed: CGSize?
 
     var body: some View {
-        let isLarge = isCompact || reduceMotion || services.player.looksPlaying
         Artwork(url: url, side: isCompact ? 64 : nil)
-            .frame(minHeight: isCompact ? nil : 160, idealHeight: isCompact ? nil : 160)
-            .shadow(color: .black.opacity(0.35), radius: isCompact ? 8 : 24, y: isCompact ? 4 : 12)
-            .scaleEffect(isLarge ? 1 : 0.86)
-            .animation(.smooth, value: isLarge)
+            .frame(width: bleed?.width, height: bleed?.width)
+            .frame(minHeight: isCompact ? nil : 120)
+            .overlay(alignment: .top) {
+                if let bleed {
+                    // Keeps the clock readable on any cover.
+                    LinearGradient(colors: [.waveBackground.opacity(0.6), .waveBackground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: bleed.height)
+                }
+            }
+            .mask {
+                LinearGradient(
+                    stops: [.init(color: .black, location: 0.5), .init(color: .black.opacity(bleed == nil ? 1 : 0), location: 1)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .padding(.horizontal, bleed == nil ? 0 : -Metrics.margin)
+            .padding(.top, bleed.map { -$0.height } ?? 0)
     }
 }
 
@@ -124,47 +149,38 @@ private struct TrackHeading: View {
 
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var likes = 0
 
     var body: some View {
         let isLiked = services.library.isLiked(track.id)
-        HStack(spacing: 12) {
+        let showsLyrics = navigator.nowPlayingPanel == .lyrics
+        HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    MarqueeText(text: track.title)
-                    if track.isExplicit { ExplicitBadge().foregroundStyle(.white.opacity(0.7)) }
+                    MarqueeText(text: track.title).waveFont(.title)
+                    if track.isExplicit { ExplicitBadge() }
                 }
-                .font(.title3.weight(.semibold))
                 subtitle
-                    .font(.title3)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .font(.body)
+                    .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 0) {
-                Button {
-                    services.library.setLiked(track, !isLiked)
-                    if !isLiked { likes += 1 }
-                } label: {
-                    CircleSymbol(name: isLiked ? "heart.fill" : "heart")
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel(isLiked ? "Remove from Liked Songs" : "Like")
-                .sensoryFeedback(.success, trigger: likes)
-
-                Menu {
-                    TrackMenu(track: track)
-                    Section {
-                        SpeedPicker()
-                        Menu("Sleep Timer", systemImage: "moon.zzz") { SleepTimerOptions() }
-                    }
-                } label: {
-                    CircleSymbol(name: "ellipsis")
-                }
-                .accessibilityLabel("More")
+            Button(isLiked ? "Remove from Liked Songs" : "Like", systemImage: isLiked ? "heart.fill" : "heart") {
+                services.library.setLiked(track, !isLiked)
+                if !isLiked { likes += 1 }
             }
-            .padding(.trailing, -6)
+            .contentTransition(.symbolEffect(.replace))
+            .buttonStyle(PlayerButtonStyle(width: 44, height: 44))
+            .sensoryFeedback(.success, trigger: likes)
+
+            Button("Lyrics", systemImage: "quote.bubble.fill") {
+                withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = showsLyrics ? nil : .lyrics }
+            }
+            .buttonStyle(PlayerButtonStyle(width: 44, height: 44, isOn: showsLyrics))
+            .accessibilityAddTraits(showsLyrics ? .isSelected : [])
         }
     }
 
@@ -179,23 +195,6 @@ private struct TrackHeading: View {
         } else {
             Text(track.artistLine)
         }
-    }
-}
-
-/// A 32 pt glass circle with a full-size target.
-private struct CircleSymbol: View {
-    let name: String
-
-    var body: some View {
-        Image(systemName: name)
-            .font(.system(size: 15, weight: .semibold))
-            .contentTransition(.symbolEffect(.replace))
-            .animation(.snappy, value: name)
-            .foregroundStyle(.white)
-            .frame(width: 32, height: 32)
-            .floatingGlass(in: .circle, interactive: true)
-            .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
-            .contentShape(.rect)
     }
 }
 
@@ -253,47 +252,6 @@ private struct MarqueeText: View {
                     offset = 0
                 }
             }
-    }
-}
-
-private struct BottomRow: View {
-    var body: some View {
-        HStack(spacing: 0) {
-            PanelButton(panel: .lyrics, title: "Lyrics", symbol: "quote.bubble", activeSymbol: "quote.bubble.fill")
-            AirPlayButton()
-                .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
-                .frame(maxWidth: .infinity)
-            PanelButton(panel: .queue, title: "Queue", symbol: "list.bullet", activeSymbol: "list.bullet")
-        }
-    }
-}
-
-private struct PanelButton: View {
-    let panel: Navigator.NowPlayingPanel
-    let title: LocalizedStringKey
-    let symbol: String
-    let activeSymbol: String
-
-    @Environment(Navigator.self) private var navigator
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let isActive = navigator.nowPlayingPanel == panel
-        Button {
-            withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = isActive ? nil : panel }
-        } label: {
-            Image(systemName: isActive ? activeSymbol : symbol)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(isActive ? .black : .white)
-                .frame(width: 38, height: 38)
-                .background(.white.opacity(isActive ? 1 : 0), in: .circle)
-                .frame(minWidth: Metrics.minTapTarget, minHeight: Metrics.minTapTarget)
-                .contentShape(.rect)
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(Text(title))
-        .accessibilityAddTraits(isActive ? .isSelected : [])
-        .frame(maxWidth: .infinity)
     }
 }
 
