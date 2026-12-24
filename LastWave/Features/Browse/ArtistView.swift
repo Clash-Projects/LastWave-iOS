@@ -114,6 +114,7 @@ struct ArtistView: View {
             Button { services.player.play(songs, shuffled: false) } label: {
                 Image(systemName: "play.fill")
                     .font(.title2)
+                    .foregroundStyle(Color(.systemBackground))
                     .frame(width: 36, height: 36)
             }
             .prominentAction()
