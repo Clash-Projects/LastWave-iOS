@@ -12,15 +12,15 @@ struct CoverTint {
     var field = [Color.waveCard, .waveCard, .waveCard]
 
     init(palette: ArtworkPalette?, scheme: ColorScheme) {
-        guard let palette, let main = palette.colors.first else { return }
+        guard let colors = palette?.background(for: .dark), let main = colors.first else { return }
         if scheme == .dark {
             page = .waveBackground.mix(with: Color(main), by: 0.5)
             card = page.mix(with: .white, by: 0.08)
-            field = palette.colors.map { Color($0).mix(with: .black, by: 0.12) }
+            field = colors.map { Color($0).mix(with: .black, by: 0.12) }
         } else {
             page = .white.mix(with: Color(main.vivid), by: 0.24)
             card = .white.mix(with: Color(main.vivid), by: 0.07)
-            field = zip(palette.colors, [0.3, 0.26, 0.22]).map { Color.white.mix(with: Color($0.vivid), by: $1) }
+            field = zip(colors, [0.3, 0.26, 0.22]).map { Color.white.mix(with: Color($0.vivid), by: $1) }
         }
     }
 }
