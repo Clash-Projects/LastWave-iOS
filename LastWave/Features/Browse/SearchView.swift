@@ -41,7 +41,7 @@ private struct SearchScreen: View {
     private var field: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").fontWeight(.semibold).foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
-            TextField("Search", text: Binding { navigator.searchQuery } set: { enter($0) }, prompt: Text("Songs, artists, albums"))
+            TextField("Search", text: Binding { navigator.searchQuery } set: { enter($0) }, prompt: Text("Songs, artists, albums").foregroundStyle(Color.waveSecondary))
                 .focused($isFocused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
