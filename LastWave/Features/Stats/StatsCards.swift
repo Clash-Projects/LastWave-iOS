@@ -137,7 +137,7 @@ struct TimelineCard: View {
         }
         .chartXAxis {
             AxisMarks(values: labelledDates) { _ in
-                AxisValueLabel(format: axisFormat, anchor: .top)
+                AxisValueLabel(format: axisFormat, anchor: stats.range == .today ? .topLeading : .top)
             }
         }
         .chartYAxis {
@@ -169,7 +169,7 @@ struct TimelineCard: View {
         shownMetric == .plays ? counted(bar.totals.plays, "play") : listeningTime(bar.totals.time, isSpoken: isSpoken)
     }
 
-    /// The middle of the bars that get a label. None in the last days of a month, where it would not fit.
+    /// Where labels go: under the middle of a bar, or from its start for hours, which are wider. None in the last days of a month, where it would not fit.
     private var labelledDates: [Date] {
         let step = switch stats.range {
         case .today: size.isAccessibilitySize ? 12 : 6
@@ -177,7 +177,7 @@ struct TimelineCard: View {
         case .week, .year: 1
         }
         let half: TimeInterval = switch stats.range {
-        case .today: 1_800
+        case .today: 0
         case .week, .month: 43_200
         case .year: 15 * 86_400
         }
