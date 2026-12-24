@@ -34,7 +34,7 @@ struct ListeningStatsTests {
             #expect(stats.total == .init() && stats.previous == .init())
             #expect(stats.change == nil && stats.bestDay == nil && stats.busiestHour == nil)
             #expect(stats.longestStreak.days == 0 && stats.currentStreak.days == 0)
-            #expect(stats.top.values.allSatisfy(\.isEmpty))
+            #expect(stats.top.values.allSatisfy { $0.isEmpty })
         }
     }
 
