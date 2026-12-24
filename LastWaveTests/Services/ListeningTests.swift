@@ -46,7 +46,7 @@ private func lastFMAnswer(_ request: URLRequest, codes: [String: String] = [:]) 
 private extension ServiceStub {
     /// What Last.fm was asked to scrobble, request by request.
     var lastFMBatches: [[String]] {
-        requests(to: "/2.0/").map(form).filter { $0["method"] == "track.scrobble" }.map { fields in
+        requests(to: "/2.0").map(form).filter { $0["method"] == "track.scrobble" }.map { fields in
             (0..<50).compactMap { fields["track[\($0)]"] }
         }
     }
@@ -100,7 +100,7 @@ struct ScrobblerTests {
         #expect(scrobbler.accounts.isEmpty)
         try await scrobbler.finishLastFM()
         #expect(scrobbler.accounts == [ScrobbleAccount(service: .lastFM, username: "listener")])
-        for request in server.requests(to: "/2.0/") {
+        for request in server.requests(to: "/2.0") {
             #expect(request.url?.query() == nil)
             let fields = form(request)
             #expect(fields["api_sig"] == LastFM.signature(of: fields, secret: key))
@@ -142,7 +142,7 @@ struct ScrobblerTests {
         #expect(second.waitingCount == 2)
         #expect(await becomesTrue { second.waitingCount == 0 })
         #expect(Array(server.lastFMBatches.dropFirst(sent)) == [["Older", "Newer"]])
-        let fields = try #require(server.requests(to: "/2.0/").last.map(form))
+        let fields = try #require(server.requests(to: "/2.0").last.map(form))
         #expect(fields["timestamp[0]"] == String(Int(older.startedAt.timeIntervalSince1970)))
         #expect(fields["timestamp[1]"] == String(Int(newer.startedAt.timeIntervalSince1970)))
     }
@@ -311,11 +311,11 @@ struct ListenStoreTests {
         }
         let store = try makeStore(server, login: lastFM)
         #expect(try await titles(store, .service(.lastFM), days: 30) == ["New", "Old"])
-        let first = server.requests(to: "/2.0/").count
+        let first = server.requests(to: "/2.0").count
         #expect(first == 2)
         // A recent answer is used again, a longer period fetches only the missing part.
         #expect(try await titles(store, .service(.lastFM), days: 10) == ["New"])
-        #expect(server.requests(to: "/2.0/").count == first)
+        #expect(server.requests(to: "/2.0").count == first)
         #expect(try await titles(store, .service(.lastFM), days: 365) == ["New", "Old", "Older"])
 
         // After a restart without a connection the saved copy says how old it is.
