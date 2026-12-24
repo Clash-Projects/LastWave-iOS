@@ -1,6 +1,12 @@
 import SwiftUI
 
+extension Color {
+    /// Second lines. The system's secondary colour stays under 4.5:1 on a light card and on tinted pages.
+    static let waveSecondary = Color.primary.opacity(0.7)
+}
+
 /// The song row used on every list. Tapping it runs `action`; the context menu and ellipsis share `TrackMenu`.
+/// It brings its own padding, so `connectedRow` or `connectedListRow` goes straight on it.
 struct TrackRow: View {
     enum Leading { case artwork, number(Int) }
 
@@ -20,8 +26,7 @@ struct TrackRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
                             Text(track.title)
-                                .font(.body)
-                                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                                .font(.body.weight(isCurrent ? .bold : .medium))
                                 .lineLimit(1)
                             if track.isExplicit { ExplicitBadge() }
                         }
@@ -34,7 +39,7 @@ struct TrackRow: View {
                             Text(track.artistLine).lineLimit(1)
                         }
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.waveSecondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -44,16 +49,20 @@ struct TrackRow: View {
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
 
             Menu { TrackMenu(track: track) } label: {
-                // `.secondary` alone would be a paler accent colour inside a menu.
                 Image(systemName: "ellipsis")
-                    .foregroundStyle(Color.secondary)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color.waveSecondary)
+                    .frame(width: 30, height: 30)
+                    .background(Color.primary.opacity(0.07), in: .circle)
                     .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
                     .contentShape(.rect)
             }
             .accessibilityLabel("More options for \(track.title)")
-            .padding(.trailing, -12)
         }
-        .frame(minHeight: 56)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .padding(.vertical, 8)
+        .frame(minHeight: 64)
         .contextMenu { TrackMenu(track: track) }
     }
 
@@ -72,9 +81,9 @@ struct TrackRow: View {
         case .number(let number):
             Group {
                 if isCurrent {
-                    PlayingIndicator().foregroundStyle(.tint)
+                    PlayingIndicator()
                 } else {
-                    Text(number, format: .number).foregroundStyle(.secondary).monospacedDigit()
+                    Text(number, format: .number).foregroundStyle(Color.waveSecondary).monospacedDigit()
                 }
             }
             .frame(width: 28)

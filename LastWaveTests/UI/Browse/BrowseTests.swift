@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import LastWave
 
@@ -170,8 +171,18 @@ struct BrowseLogicTests {
 
     @Test func totals() {
         func track(_ duration: TimeInterval?) -> Track { Track(id: "", title: "", artists: [], duration: duration) }
-        #expect(SongTotals.text(for: [track(nil)]) == "1 song")
-        #expect(SongTotals.text(for: [track(3_600), track(720)]) == "2 songs, 1 hour, 12 minutes")
+        #expect(SongTotals.count(1) == "1 song")
+        #expect(SongTotals.length(of: [track(nil)]) == nil)
+        #expect(SongTotals.length(of: [track(3_600), track(nil), track(720)]) == "1 hour, 12 minutes")
+    }
+
+    @Test func radioStartsFromALikedSongElseTheLastPlayed() {
+        let entry = HistoryEntry(id: UUID(), track: DemoContent.tracks[5], playedAt: .now)
+        #expect(InfiniteRadio.seed(liked: [], history: [], on: .now) == nil)
+        #expect(InfiniteRadio.seed(liked: [], history: [entry], on: .now) == entry.track)
+        let liked = Array(DemoContent.tracks.prefix(3))
+        let days = (0..<3).compactMap { InfiniteRadio.seed(liked: liked, history: [entry], on: Date(timeIntervalSinceNow: Double($0) * 86_400)) }
+        #expect(Set(days) == Set(liked))
     }
 
     @Test func captions() {
@@ -182,5 +193,45 @@ struct BrowseLogicTests {
         #expect(album.labelledCaption == "Album · Mira Vale")
         #expect(CatalogItem.playlist(PlaylistSummary(id: "1", title: "", subtitle: "Playlist • 9 songs")).labelledCaption == "Playlist • 9 songs")
         #expect(CatalogItem.artist(ArtistSummary(id: "1", name: "")).labelledCaption == "Artist")
+    }
+}
+
+/// Every text on a cover's colours keeps its contrast, whatever the cover.
+@MainActor
+struct CoverTintTests {
+    nonisolated private static let covers: [Color.Resolved] = [
+        Color.Resolved(red: 1, green: 1, blue: 1), Color.Resolved(red: 0, green: 0, blue: 0), Color.Resolved(red: 1, green: 0.95, blue: 0),
+        Color.Resolved(red: 0, green: 0.1, blue: 1), Color.Resolved(red: 1, green: 0, blue: 0.2), Color.Resolved(red: 0, green: 1, blue: 0.4),
+    ]
+
+    @Test(arguments: [ColorScheme.dark, .light], Self.covers)
+    func textIsReadable(scheme: ColorScheme, cover: Color.Resolved) {
+        var environment = EnvironmentValues()
+        environment.colorScheme = scheme
+        let tint = CoverTint(palette: ArtworkPalette(dominant: [cover]), scheme: scheme)
+        let ink: Float = scheme == .dark ? 1 : 0
+
+        for surface in [tint.page, tint.card] + tint.field {
+            let base = surface.resolve(in: environment)
+            #expect(contrast(mix(base, ink, 0.7), base) >= 4.5)
+        }
+        // The name lies over what is left of the cover there.
+        let page = tint.page.resolve(in: environment)
+        let share = Float(CoverTint.coverBehindName)
+        let behind = Color.Resolved(
+            red: cover.red * share + page.red * (1 - share), green: cover.green * share + page.green * (1 - share),
+            blue: cover.blue * share + page.blue * (1 - share)
+        )
+        #expect(contrast(mix(behind, ink, 1), behind) >= 3)
+    }
+
+    private func mix(_ base: Color.Resolved, _ ink: Float, _ share: Float) -> Color.Resolved {
+        Color.Resolved(
+            red: base.red * (1 - share) + ink * share, green: base.green * (1 - share) + ink * share, blue: base.blue * (1 - share) + ink * share
+        )
+    }
+
+    private func contrast(_ one: Color.Resolved, _ other: Color.Resolved) -> Float {
+        (max(one.luminance, other.luminance) + 0.05) / (min(one.luminance, other.luminance) + 0.05)
     }
 }
