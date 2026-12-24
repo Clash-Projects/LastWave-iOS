@@ -14,7 +14,7 @@ import screenshots
 class ScriptTests(unittest.TestCase):
     def test_reads_every_screen_from_the_app(self):
         screens = screenshots.swift_screens(screenshots.SCREENS_FILE.read_text())
-        for _, _, _, _, wanted in sum(screenshots.LANES, []):
+        for _, _, _, _, wanted in sum(screenshots.PLANS.values(), []):
             self.assertLessEqual(set(wanted or []), set(screens))
         source = "enum Screen: String {\n case a, b // note\n /// words\n case c\n }\n var isDemo: Bool"
         self.assertEqual(screenshots.swift_screens(source), ["a", "b", "c"])

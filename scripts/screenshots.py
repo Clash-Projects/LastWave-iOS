@@ -1,9 +1,8 @@
 """Photographs the demo screens on simulators, dark and light, and lays them out on contact sheets.
 
-screenshots.py device               prints the UDID of the main iPhone, so the tests can use the same one
-screenshots.py shoot <app> <out>    takes every shot in LANES
+screenshots.py device                       prints the UDID of the main iPhone, so the tests can use the same one
+screenshots.py shoot <app> <out> <plan>     takes every shot of that entry in PLANS
 """
-import concurrent.futures
 import json
 import os
 import pathlib
@@ -21,26 +20,26 @@ PRO = [r"iPhone \d+ Pro"]
 SMALLEST = [r"iPhone SE .*", r"iPhone \d+ mini", r"iPhone \d+e"]
 IPAD = [r"iPad Pro 11-inch .*"]
 
-# Each lane has its own thread and one simulator at a time. A set: name, device models by preference,
-# iOS major version (None: the newest), text size, screens (None: all).
-LANES = [
-    [
+# The sets of each plan, shot one after the other: two simulators at once run the runner out of memory and take longer.
+# A set: name, device models by preference, iOS major version (None: the newest), text size, screens (None: all).
+PLANS = {
+    "main": [
         ("iphone", PRO, None, "large", None),
-        ("iphone-large-text", PRO, None, "accessibility-large", ["home", "nowPlaying", "library", "settings"]),
-    ],
-    [
+        ("iphone-large-text", PRO, None, "accessibility-large",
+         ["home", "nowPlaying", "lyrics", "queue", "library", "settings"]),
         ("iphone-se", SMALLEST, None, "large", ["home", "nowPlaying", "lyrics", "queue", "settings"]),
-        ("ipad", IPAD, None, "large", ["home", "album", "nowPlaying"]),
-        ("iphone-ios18", PRO, 18, "large", ["home", "nowPlaying"]),
+        ("ipad", IPAD, None, "large", ["home", "album", "nowPlaying", "lyrics", "queue"]),
     ],
-]
+    "ios18": [("ios18", PRO, 18, "large", ["home", "library", "nowPlaying", "lyrics", "queue"])],
+}
 
 START_LIMIT = 60  # seconds for the app to draw something
 SETTLE_LIMIT = 10  # seconds after that for it to stop moving
+LOOK_LIMIT = 5  # seconds for a switch from dark to light to show
 
 
 def simctl(*args):
-    result = subprocess.run(["xcrun", "simctl", *args], capture_output=True, text=True, timeout=300)
+    result = subprocess.run(["xcrun", "simctl", *args], capture_output=True, text=True, timeout=600)
     if result.returncode:
         raise RuntimeError(f"simctl {args[0]} failed: {result.stderr.strip()}")
     return result.stdout
@@ -60,7 +59,7 @@ def numbers(text):
 
 
 def pick_device(models, major=None):
-    """UDID of a simulator of the first model that exists, or None if that iOS version is not installed."""
+    """UDID of a simulator of the first model that exists."""
     sdk = numbers(subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"], text=True))
     runtimes = [
         r for r in json.loads(simctl("list", "runtimes", "available", "-j"))["runtimes"]
@@ -68,7 +67,7 @@ def pick_device(models, major=None):
         and major in (None, numbers(r["version"])[0])
     ]
     if not runtimes:
-        return None
+        raise RuntimeError(f"iOS {major or ''} is not installed on this runner")
     runtime = max(runtimes, key=lambda r: numbers(r["version"]))
     names = {t["name"]: t["identifier"] for t in runtime["supportedDeviceTypes"]}
     matches = next(filter(None, ([n for n in names if re.fullmatch(m, n)] for m in models)), None)
@@ -108,8 +107,11 @@ def running(pid):
         return False
 
 
-def shoot(udid, path, pid=None, springboard=None):
-    """Takes shots until two in a row match. Returns a warning or None; raises if the app never showed itself."""
+def shoot(udid, path, pid=None, springboard=None, dark=None):
+    """Takes shots until two in a row match. Returns the picture and a warning or None; raises if the app never drew.
+
+    `springboard` and `dark` show what was on screen before, so that it is not taken for the new picture.
+    """
     start, drawn, previous = time.monotonic(), None, None
     while True:
         simctl("io", udid, "screenshot", "--mask=black", str(path))
@@ -120,12 +122,15 @@ def shoot(udid, path, pid=None, springboard=None):
             if now - start > START_LIMIT:
                 raise RuntimeError(f"the app drew nothing in {START_LIMIT} s")
             previous = None
+        elif dark and same(current, dark):
+            if now - start > LOOK_LIMIT:
+                return current, "looks the same in light as in dark"
         else:
             drawn = drawn or now
             if previous and same(current, previous):
-                return None
+                return current, None
             if now - drawn > SETTLE_LIMIT:
-                return f"still moving after {SETTLE_LIMIT} s"
+                return current, f"still moving after {SETTLE_LIMIT} s"
             previous = current
         time.sleep(0.3)
 
@@ -162,16 +167,19 @@ def find_crash(pid, folder):
     return "No crash report was written."
 
 
-def photograph(udid, name, look, screen, out, springboard, notes, failures):
-    path = out / f"{name}-{look}-{screen}.png"
-    output = path.with_suffix(".txt").resolve()
-    pid = None
+def photograph(udid, name, screen, out, springboard, notes, failures):
+    output = (out / f"{name}-{screen}.txt").resolve()
+    pid, picture, start = None, None, time.monotonic()
     try:
-        pid = int(simctl("launch", f"--stdout={output}", f"--stderr={output}", udid, BUNDLE_ID,
-                         "-demo", "YES", "-screen", screen).split(":")[-1])
-        warning = shoot(udid, path, pid, springboard)
-        if warning:
-            notes.append(f"{path.name}: {warning}")
+        for look in ("dark", "light"):
+            path = out / f"{name}-{look}-{screen}.png"
+            simctl("ui", udid, "appearance", look)
+            if not pid:
+                pid = int(simctl("launch", f"--stdout={output}", f"--stderr={output}", udid, BUNDLE_ID,
+                                 "-demo", "YES", "-screen", screen).split(":")[-1])
+            picture, warning = shoot(udid, path, pid, springboard, picture)
+            if warning:
+                notes.append(f"{path.name}: {warning}")
     except RuntimeError as error:
         said = output.read_text(errors="replace")[-2000:] if output.exists() else ""
         crash = find_crash(pid, out / "crashes") if pid and not running(pid) else ""
@@ -181,17 +189,15 @@ def photograph(udid, name, look, screen, out, springboard, notes, failures):
         output.unlink(missing_ok=True)
         if pid and running(pid):
             simctl("terminate", udid, BUNDLE_ID)
+    print(f"{name} {screen}: {time.monotonic() - start:.1f} s", flush=True)
 
 
-def run_lane(lane, app, out, screens, notes, failures):
+def run_plan(plan, app, out, screens, notes, failures):
     booted = None
-    for name, models, major, text_size, wanted in lane:
+    for name, models, major, text_size, wanted in plan:
         start = time.monotonic()
         try:
             udid = pick_device(models, major)
-            if not udid:
-                notes.append(f"{name}: skipped, iOS {major} is not installed on this runner")
-                continue
             if booted not in (None, udid):
                 simctl("shutdown", booted)
             booted = udid
@@ -199,16 +205,15 @@ def run_lane(lane, app, out, screens, notes, failures):
             simctl("install", udid, app)
             simctl("status_bar", udid, "override", "--time", "9:41", "--dataNetwork", "wifi", "--wifiMode", "active",
                    "--wifiBars", "3", "--cellularMode", "active", "--cellularBars", "4",
-                   "--batteryState", "charged", "--batteryLevel", "100")
+                   "--batteryState", "discharging", "--batteryLevel", "100")
             simctl("ui", udid, "content_size", text_size)
-            for look in ("dark", "light"):
-                simctl("ui", udid, "appearance", look)
-                empty = out / f"{name}-{look}.springboard.png"
-                shoot(udid, empty)
-                springboard = thumbnail(empty)
-                empty.unlink()
-                for screen in wanted or screens:
-                    photograph(udid, name, look, screen, out, springboard, notes, failures)
+            simctl("ui", udid, "appearance", "dark")
+            empty = out / "springboard.png"
+            springboard, _ = shoot(udid, empty)
+            empty.unlink()
+            print(f"{name}: ready after {time.monotonic() - start:.0f} s", flush=True)
+            for screen in wanted or screens:
+                photograph(udid, name, screen, out, springboard, notes, failures)
         except (RuntimeError, subprocess.TimeoutExpired) as error:
             failures.append(f"{name}: {error}")
         print(f"{name}: {time.monotonic() - start:.0f} s", flush=True)
@@ -242,14 +247,12 @@ def contact_sheets(name, screens, out):
         sheet.save(folder / f"{name}-{start // per_sheet + 1:02}-{'-'.join(group)}.png")
 
 
-def main(app, out):
+def main(app, out, plan):
     out.mkdir(parents=True, exist_ok=True)
     screens = swift_screens(SCREENS_FILE.read_text())
     notes, failures = [], []
-    with concurrent.futures.ThreadPoolExecutor() as pool:
-        for lane in [pool.submit(run_lane, lane, app, out, screens, notes, failures) for lane in LANES]:
-            lane.result()
-    for name, _, _, _, wanted in sum(LANES, []):
+    run_plan(plan, app, out, screens, notes, failures)
+    for name, _, _, _, wanted in plan:
         contact_sheets(name, wanted or screens, out)
 
     summary = [f"### Screenshots: {len(list(out.glob('*.png')))} taken, {len(failures)} failed", ""]
@@ -268,7 +271,7 @@ def main(app, out):
 if __name__ == "__main__":
     if sys.argv[1:] == ["device"]:
         print(pick_device(PRO))
-    elif len(sys.argv) == 4 and sys.argv[1] == "shoot":
-        sys.exit(main(sys.argv[2], pathlib.Path(sys.argv[3])))
+    elif len(sys.argv) == 5 and sys.argv[1] == "shoot":
+        sys.exit(main(sys.argv[2], pathlib.Path(sys.argv[3]), PLANS[sys.argv[4]]))
     else:
         sys.exit(__doc__)

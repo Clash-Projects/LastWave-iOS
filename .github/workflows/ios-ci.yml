@@ -40,25 +40,25 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
-      - name: Start a simulator
-        run: |
-          xcodebuild -version
-          SIM_UDID=$(python3 scripts/screenshots.py device)
-          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$SIM_UDID"
-
       - name: Build
         id: build
         run: |
           set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
           xcodebuild build-for-testing -project LastWave.xcodeproj -scheme LastWave \
-            -destination "id=$SIM_UDID" -derivedDataPath build/sim COMPILER_INDEX_STORE_ENABLE=NO \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
             -resultBundlePath build/build.xcresult 2>&1 | tee build-app.log | grep --line-buffered -E "error:|warning: |BUILD (SUCC|FAIL)"
           exit "${PIPESTATUS[0]}"
 
       - name: Explain the build failure
         if: failure() && steps.build.outcome == 'failure'
         run: python3 scripts/ci_summary.py build/build.xcresult build-app.log
+
+      # After the build: a first boot takes every core, and doing both at once took longer than one after the other.
+      - name: Start a simulator
+        run: |
+          SIM_UDID=$(python3 scripts/screenshots.py device)
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$SIM_UDID" -b
 
       - name: Test
         id: test
@@ -79,7 +79,7 @@ jobs:
         if: >-
           !cancelled() && steps.build.outcome == 'success' && (github.event_name == 'workflow_dispatch' ||
           contains(fromJSON('["feat/native-swiftui", "native/player", "native/browse", "native/library", "native/widgets", "native/ci"]'), github.ref_name))
-        run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots
+        run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots main
 
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() && steps.screenshots.outcome != 'skipped' }}
@@ -89,34 +89,65 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-      - name: TEMPORARY self-test of the failure paths
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          set +e
-          build() { xcodebuild "$1" -project LastWave.xcodeproj -scheme LastWave -destination "id=$SIM_UDID" -derivedDataPath build/sim COMPILER_INDEX_STORE_ENABLE=NO -resultBundlePath "build/$2.xcresult" > "self-$2.log" 2>&1; echo "$2 exit $?"; }
-          echo "enum A { static let x: Int = \"no\" }" > LastWaveTests/Contracts/Broken.swift
-          xcodegen generate -q; build build-for-testing broken
-          python3 scripts/ci_summary.py build/broken.xcresult self-broken.log
-          xcrun xcresulttool get build-results --path build/broken.xcresult | head -60
-          printf 'import Testing\n@Test func selfTest() {\n    #expect(1 + 1 == 3)\n}\n' > LastWaveTests/Contracts/Broken.swift
-          perl -0pi -e 's/(screen = defaults[^\n]*\n)/$1        if screen == .settings { fatalError("self-test crash") }\n/' LastWave/App/LaunchOptions.swift
-          build test failing
-          python3 scripts/ci_summary.py build/failing.xcresult self-failing.log
-          xcrun xcresulttool get test-results tests --path build/failing.xcresult | tail -60
-          python3 - <<'PY'
-          import sys, pathlib
-          sys.path.insert(0, "scripts")
-          import screenshots
-          screenshots.LANES = [[("iphone", screenshots.PRO, None, "large", ["home", "settings"])]]
-          print("self-test screenshots exit", screenshots.main("build/sim/Build/Products/Debug-iphonesimulator/LastWave.app", pathlib.Path("shots-self")))
-          PY
-          find shots-self
-          true
-
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: test-logs
+          path: build-*.log
+          retention-days: 5
+
+  ios18:
+    name: iOS 18 screenshots
+    if: contains(fromJSON('["feat/native-swiftui", "native/player"]'), github.ref_name)
+    # The newer image has no iOS 18 simulators.
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Install Pillow
+        run: python3 -m pip install --quiet --break-system-packages pillow==13.0.0
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build
+        id: build
+        run: |
+          set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
+          xcodebuild build -project LastWave.xcodeproj -scheme LastWave \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
+            -resultBundlePath build/build.xcresult 2>&1 | tee build-ios18.log | grep --line-buffered -E "error:|BUILD (SUCC|FAIL)"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Explain the build failure
+        if: failure() && steps.build.outcome == 'failure'
+        run: python3 scripts/ci_summary.py build/build.xcresult build-ios18.log
+
+      - name: Screenshots
+        run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots ios18
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: screenshots-ios18
+          path: shots
+          compression-level: 0
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: ios18-logs
           path: build-*.log
           retention-days: 5
 
