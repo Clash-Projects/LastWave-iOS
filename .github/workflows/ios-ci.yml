@@ -2,7 +2,7 @@ name: Native iOS CI
 
 on:
   push:
-    branches: ["feat/native-swiftui"]
+    branches: ["feat/native-swiftui", "native/**"]
     paths: ["LastWave/**", "LastWaveWidgets/**", "LastWaveTests/**", "scripts/**", "project.yml", ".github/workflows/ios-ci.yml"]
   workflow_dispatch:
 
@@ -62,6 +62,7 @@ jobs:
           exit "${PIPESTATUS[0]}"
 
       - name: Build unsigned device app
+        if: github.ref == 'refs/heads/feat/native-swiftui'
         run: |
           set -o pipefail
           xcodebuild build -project LastWave.xcodeproj -scheme LastWave -configuration Release \
@@ -69,6 +70,7 @@ jobs:
           exit "${PIPESTATUS[0]}"
 
       - name: Package unsigned IPA
+        if: github.ref == 'refs/heads/feat/native-swiftui'
         run: |
           APP=build/device/Build/Products/Release-iphoneos/LastWave.app
           test -d "$APP/PlugIns/LastWaveWidgets.appex"
@@ -80,6 +82,7 @@ jobs:
           ls -lh LastWave-iOS.ipa
 
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/feat/native-swiftui'
         with:
           name: LastWave-iOS.ipa
           path: LastWave-iOS.ipa
