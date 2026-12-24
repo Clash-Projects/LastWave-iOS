@@ -19,6 +19,8 @@ struct QueueEntry: Codable, Hashable, Identifiable, Sendable {
     /// Unique per queue slot, since one song can be queued twice.
     var id = UUID()
     var track: Track
+    /// Added by autoplay rather than by the user.
+    var isFromAutoplay = false
 }
 
 /// Implemented by `PlayerEngine`.
