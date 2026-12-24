@@ -82,7 +82,9 @@ struct SharedArtworkTests {
         }
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).jpg")
         defer { try? FileManager.default.removeItem(at: file) }
-        try #require(SharedArtwork.jpeg(wide, for: "a_B-9")).write(to: file)
+        let shared = SharedArtwork(wide, for: "a_B-9")
+        #expect(UIImage(data: shared.jpeg)?.size == CGSize(width: 480, height: 480))
+        try shared.write(to: file)
 
         let cover = try #require(SharedArtwork.image(for: "a_B-9", side: 56, file: file))
         #expect(cover.size == CGSize(width: 56, height: 56))

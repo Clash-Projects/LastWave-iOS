@@ -217,7 +217,7 @@ private actor ArtworkFile {
     static let shared = ArtworkFile()
 
     func write(_ cover: UIImage, for trackID: Track.ID, to file: URL) -> Bool {
-        guard !Task.isCancelled, let data = SharedArtwork.jpeg(cover, for: trackID) else { return false }
-        return (try? data.write(to: file, options: .atomic)) != nil
+        guard !Task.isCancelled else { return false }
+        return (try? SharedArtwork(cover, for: trackID).write(to: file)) != nil
     }
 }
