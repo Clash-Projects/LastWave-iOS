@@ -1,0 +1,67 @@
+import Observation
+import SwiftUI
+
+enum AppTab: String, CaseIterable, Hashable {
+    case home, library, search
+}
+
+enum Route: Hashable {
+    case album(AlbumSummary)
+    case artist(ArtistSummary)
+    case playlist(PlaylistSummary)
+    case userPlaylist(UserPlaylist.ID)
+    case likedSongs, history, downloads, savedAlbums, savedArtists
+    case settings, addons, equalizer
+}
+
+/// Where the user is. Views get it with `@Environment(Navigator.self)`.
+@MainActor
+@Observable
+final class Navigator {
+    var tab: AppTab = .home
+    var paths: [AppTab: [Route]] = [:]
+    var isNowPlayingOpen = false
+    /// Songs waiting for the "Add to Playlist" sheet.
+    var playlistPicker: PlaylistPicker?
+    /// Sheet Now Playing opens with, set by screenshots.
+    var nowPlayingPanel: NowPlayingPanel?
+
+    struct PlaylistPicker: Identifiable {
+        let id = UUID()
+        let tracks: [Track]
+    }
+
+    enum NowPlayingPanel: Hashable { case lyrics, queue }
+
+    /// Pushes on the current tab and closes the player if it is covering it.
+    func open(_ route: Route) {
+        isNowPlayingOpen = false
+        paths[tab, default: []].append(route)
+    }
+
+    func path(for tab: AppTab) -> Binding<[Route]> {
+        Binding { self.paths[tab] ?? [] } set: { self.paths[tab] = $0 }
+    }
+}
+
+extension View {
+    /// Attach once per `NavigationStack`.
+    func routeDestinations() -> some View {
+        navigationDestination(for: Route.self) { route in
+            switch route {
+            case .album(let album): AlbumView(summary: album)
+            case .artist(let artist): ArtistView(summary: artist)
+            case .playlist(let playlist): PlaylistView(summary: playlist)
+            case .userPlaylist(let id): UserPlaylistView(id: id)
+            case .likedSongs: LikedSongsView()
+            case .history: HistoryView()
+            case .downloads: DownloadsView()
+            case .savedAlbums: SavedAlbumsView()
+            case .savedArtists: SavedArtistsView()
+            case .settings: SettingsView()
+            case .addons: AddonsView()
+            case .equalizer: EqualizerView()
+            }
+        }
+    }
+}

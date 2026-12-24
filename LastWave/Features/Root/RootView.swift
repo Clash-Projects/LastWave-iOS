@@ -2,9 +2,12 @@ import SwiftUI
 
 struct RootView: View {
     let initialScreen: LaunchOptions.Screen?
-    @Environment(AppServices.self) private var services
+    @State private var navigator = Navigator()
 
     var body: some View {
-        Text(services.player.current?.title ?? "LastWave")
+        NavigationStack(path: navigator.path(for: .home)) {
+            HomeView().routeDestinations()
+        }
+        .environment(navigator)
     }
 }
