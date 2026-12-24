@@ -45,11 +45,12 @@ struct ArtworkPalette: Hashable, Sendable {
             buckets[key, default: Bucket()].sum += SIMD3(Double(red), Double(green), Double(blue))
             buckets[key, default: Bucket()].count += 1
         }
-        let ranked = buckets.map { key, bucket in
+        let scored = buckets.map { key, bucket -> (key: Int, color: SIMD3<Double>, score: Double) in
             let color = bucket.sum / bucket.count
-            return (key: key, color: color, score: bucket.count * (24 + color.max() - color.min()))
+            let saturation: Double = color.max() - color.min()
+            return (key, color, bucket.count * (24 + saturation))
         }
-        .sorted { $0.score != $1.score ? $0.score > $1.score : $0.key < $1.key }
+        let ranked = scored.sorted { $0.score != $1.score ? $0.score > $1.score : $0.key < $1.key }
 
         var picked: [SIMD3<Double>] = []
         for candidate in ranked where picked.count < 3 {

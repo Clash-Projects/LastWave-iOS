@@ -50,7 +50,8 @@ extension Task where Failure == any Error {
             }
         }
         for try await result in results { return result }
-        throw CancellationError()
+        // `Task` has an old member of the same name.
+        throw _Concurrency.CancellationError()
     }
 }
 

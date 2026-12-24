@@ -93,7 +93,7 @@ struct SongCollectionView: View {
                 services.player.play(tracks, startingAt: index)
             }
             .listRowInsets(EdgeInsets(top: 0, leading: Metrics.margin, bottom: 0, trailing: Metrics.margin))
-            .alignmentGuide(.listRowSeparatorLeading) { _ in isAlbum ? 40 : Metrics.rowArtwork + 12 }
+            .alignmentGuide(.listRowSeparatorLeading) { [isAlbum] _ in isAlbum ? 40 : Metrics.rowArtwork + 12 }
             .queueSwipe(track, player: services.player)
         }
     }
