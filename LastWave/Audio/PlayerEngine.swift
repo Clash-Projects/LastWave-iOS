@@ -58,12 +58,8 @@ final class PlayerEngine: PlayerControlling {
     /// A seek before the item is ready would raise an exception.
     @ObservationIgnored private var seeksWhenReady = false
 
-    @ObservationIgnored private var listened: TimeInterval = 0
+    @ObservationIgnored private var progress = PlayProgress()
     @ObservationIgnored private var lastTick = ContinuousClock.now
-    @ObservationIgnored private var isRecorded = false
-    /// Set with the first second of listening.
-    @ObservationIgnored private var startedAt: Date?
-    @ObservationIgnored private var isCounted = false
     @ObservationIgnored weak var observer: (any PlayObserving)?
     @ObservationIgnored private var lastSavedPosition: TimeInterval = 0
 
@@ -463,7 +459,6 @@ final class PlayerEngine: PlayerControlling {
         } else {
             state = .loading
         }
-        if state != before { lastTick = .now }
         publish()
     }
 
@@ -529,33 +524,19 @@ final class PlayerEngine: PlayerControlling {
     private func tick() {
         let now = ContinuousClock.now
         defer { lastTick = now }
-        guard state == .playing, song != nil else { return }
+        guard state == .playing, song != nil, let track = list.current?.track else { return }
+        let before = position
         if pendingSeek == nil, let time = currentTime { position = time }
         failures = 0
-        // Real listening time: seeking ahead does not count.
-        listened += min(1, (now - lastTick) / .seconds(1))
-        if !isRecorded, let track = list.current?.track, listened >= (duration > 0 ? min(30, duration / 2) : 30) {
-            isRecorded = true
-            library.recordPlay(track)
-        }
-        if let track = list.current?.track {
-            if startedAt == nil {
-                startedAt = .now
-                observer?.songStarted(track)
-            }
-            if !isCounted, let startedAt, let threshold = Listen.threshold(for: duration), listened >= threshold {
-                isCounted = true
-                observer?.songCounted(Listen(track, startedAt: startedAt, duration: duration))
-            }
-        }
+        progress.advance(
+            track, from: before, to: position, elapsed: (now - lastTick) / .seconds(1), duration: duration,
+            library: library, observer: observer
+        )
         if abs(position - lastSavedPosition) >= 5 { savePosition() }
     }
 
     private func resetListening() {
-        listened = 0
-        isRecorded = false
-        startedAt = nil
-        isCounted = false
+        progress = PlayProgress()
         retriedAt = 0
         lastTick = .now
     }
