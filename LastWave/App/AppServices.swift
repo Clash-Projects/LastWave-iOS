@@ -58,9 +58,8 @@ final class AppServices {
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]),
             catalog: catalog, library: library, downloads: downloads, settings: settings
         )
-        // Replaced by ListenStore and Scrobbler before this ships.
-        let listens = DemoListens()
-        let scrobbler = DemoScrobbler()
+        let scrobbler = Scrobbler()
+        let listens = ListenStore(scrobbler: scrobbler)
         let services = AppServices(
             settings: settings, catalog: catalog, lyrics: lyrics, player: player, library: library, downloads: downloads, addons: addons,
             listens: listens, scrobbler: scrobbler
