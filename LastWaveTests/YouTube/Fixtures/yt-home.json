@@ -1,0 +1,507 @@
+{
+"contents": {
+"singleColumnBrowseResultsRenderer": {
+"tabs": [
+ {
+ "tabRenderer": {
+ "content": {
+ "sectionListRenderer": {
+  "contents": [
+  {
+  "musicCarouselShelfRenderer": {
+  "header": {
+   "musicCarouselShelfBasicHeaderRenderer": {
+   "title": {
+   "runs": [
+   {
+    "text": "Brb, Being Nostalgic!"
+   }
+   ]
+   },
+   "strapline": {
+   "runs": [
+   {
+    "text": "THROWBACK TO THE OG ERAS OF MUSIC"
+   }
+   ]
+   },
+   "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DEFAULT"
+   }
+  },
+  "contents": [
+   {
+   "musicTwoRowItemRenderer": {
+   "thumbnailRenderer": {
+   "musicThumbnailRenderer": {
+    "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-l90-rj",
+    "width": 544,
+    "height": 544
+    }
+    ]
+    }
+   }
+   },
+   "title": {
+   "runs": [
+    {
+    "text": "90s Chill: Bollywood",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "VLRDCLAK5uy_lHpBhjR3PefMmM-_sCM4cWOY6AcpxtCIk",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+     }
+    }
+    }
+    }
+    }
+   ]
+   },
+   "subtitle": {
+   "runs": [
+    {
+    "text": "Kumar Sanu"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Alka Yagnik"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Udit Narayan"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Anuradha Paudwal"
+    }
+   ]
+   },
+   "navigationEndpoint": {
+   "browseEndpoint": {
+    "browseId": "VLRDCLAK5uy_lHpBhjR3PefMmM-_sCM4cWOY6AcpxtCIk",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+    }
+    }
+   }
+   },
+   "thumbnailOverlay": {
+   "musicItemThumbnailOverlayRenderer": {
+    "content": {
+    "musicPlayButtonRenderer": {
+    "playNavigationEndpoint": {
+    "watchPlaylistEndpoint": {
+     "playlistId": "RDCLAK5uy_lHpBhjR3PefMmM-_sCM4cWOY6AcpxtCIk"
+    }
+    },
+    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+    "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+    }
+    },
+    "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_BOTTOM_RIGHT",
+    "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_HOVER"
+   }
+   }
+   }
+   },
+   {
+   "musicTwoRowItemRenderer": {
+   "thumbnailRenderer": {
+   "musicThumbnailRenderer": {
+    "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-l90-rj",
+    "width": 544,
+    "height": 544
+    }
+    ]
+    }
+   }
+   },
+   "title": {
+   "runs": [
+    {
+    "text": "90s Bollywood Sad Songs",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "VLRDCLAK5uy_kCFyity-5xsBCaEQbpfJz8Gxp0zz6eRQ8",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+     }
+    }
+    }
+    }
+    }
+   ]
+   },
+   "subtitle": {
+   "runs": [
+    {
+    "text": "Kumar Sanu"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Udit Narayan"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Alka Yagnik"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Jatin Lalit"
+    }
+   ]
+   },
+   "navigationEndpoint": {
+   "browseEndpoint": {
+    "browseId": "VLRDCLAK5uy_kCFyity-5xsBCaEQbpfJz8Gxp0zz6eRQ8",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+    }
+    }
+   }
+   },
+   "thumbnailOverlay": {
+   "musicItemThumbnailOverlayRenderer": {
+    "content": {
+    "musicPlayButtonRenderer": {
+    "playNavigationEndpoint": {
+    "watchPlaylistEndpoint": {
+     "playlistId": "RDCLAK5uy_kCFyity-5xsBCaEQbpfJz8Gxp0zz6eRQ8"
+    }
+    },
+    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+    "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+    }
+    },
+    "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_BOTTOM_RIGHT",
+    "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_HOVER"
+   }
+   }
+   }
+   }
+  ],
+  "itemSize": "COLLECTION_STYLE_ITEM_SIZE_MEDIUM",
+  "shelfId": "954645fb-f627-4ac9-b162-12807ff300b1"
+  }
+  },
+  {
+  "musicCarouselShelfRenderer": {
+  "header": {
+   "musicCarouselShelfBasicHeaderRenderer": {
+   "title": {
+   "runs": [
+   {
+    "text": "Christmas Hits"
+   }
+   ]
+   },
+   "strapline": {
+   "runs": [
+   {
+    "text": "HOLIDAY MAGIC 🎄"
+   }
+   ]
+   },
+   "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DEFAULT"
+   }
+  },
+  "contents": [
+   {
+   "musicTwoRowItemRenderer": {
+   "thumbnailRenderer": {
+   "musicThumbnailRenderer": {
+    "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-l90-rj",
+    "width": 544,
+    "height": 544
+    }
+    ]
+    }
+   }
+   },
+   "title": {
+   "runs": [
+    {
+    "text": "Christmas Hits",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "VLRDCLAK5uy_kOeihDkxwRjMxrIyvzrY3K-iUiWeaxZhY",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+     }
+    }
+    }
+    }
+    }
+   ]
+   },
+   "subtitle": {
+   "runs": [
+    {
+    "text": "Bing Crosby"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Pentatonix"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Nat King Cole Trio"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Frank Sinatra"
+    }
+   ]
+   },
+   "navigationEndpoint": {
+   "browseEndpoint": {
+    "browseId": "VLRDCLAK5uy_kOeihDkxwRjMxrIyvzrY3K-iUiWeaxZhY",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+    }
+    }
+   }
+   },
+   "thumbnailOverlay": {
+   "musicItemThumbnailOverlayRenderer": {
+    "content": {
+    "musicPlayButtonRenderer": {
+    "playNavigationEndpoint": {
+    "watchPlaylistEndpoint": {
+     "playlistId": "RDCLAK5uy_kOeihDkxwRjMxrIyvzrY3K-iUiWeaxZhY"
+    }
+    },
+    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+    "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+    }
+    },
+    "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_BOTTOM_RIGHT",
+    "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_HOVER"
+   }
+   }
+   }
+   },
+   {
+   "musicTwoRowItemRenderer": {
+   "thumbnailRenderer": {
+   "musicThumbnailRenderer": {
+    "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-l90-rj",
+    "width": 544,
+    "height": 544
+    }
+    ]
+    }
+   }
+   },
+   "title": {
+   "runs": [
+    {
+    "text": "All I Want for Christmas Is Pop!",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "VLRDCLAK5uy_k_IE5_xCeyf-wLiFUN7akVxWE4THyq35o",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+     }
+    }
+    }
+    }
+    }
+   ]
+   },
+   "subtitle": {
+   "runs": [
+    {
+    "text": "Kelly Clarkson"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Meghan Trainor"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Ariana Grande"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Michael Bublé"
+    }
+   ]
+   },
+   "navigationEndpoint": {
+   "browseEndpoint": {
+    "browseId": "VLRDCLAK5uy_k_IE5_xCeyf-wLiFUN7akVxWE4THyq35o",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+    }
+    }
+   }
+   },
+   "thumbnailOverlay": {
+   "musicItemThumbnailOverlayRenderer": {
+    "content": {
+    "musicPlayButtonRenderer": {
+    "playNavigationEndpoint": {
+    "watchPlaylistEndpoint": {
+     "playlistId": "RDCLAK5uy_k_IE5_xCeyf-wLiFUN7akVxWE4THyq35o"
+    }
+    },
+    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+    "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+    }
+    },
+    "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_BOTTOM_RIGHT",
+    "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_HOVER"
+   }
+   }
+   }
+   }
+  ],
+  "itemSize": "COLLECTION_STYLE_ITEM_SIZE_MEDIUM",
+  "shelfId": "fb8aa612-2d4c-48ae-b9d2-9e41b3e9e60b"
+  }
+  },
+  {
+  "musicTastebuilderShelfRenderer": {
+  "thumbnail": {
+   "musicTastebuilderShelfThumbnailRenderer": {
+   "thumbnail": {
+   "thumbnails": [
+   {
+    "url": "https://www.youtube.com/img/music/tastebuilder/shelf_thumbnail/v6/IN_992_X_304.png",
+    "width": 992,
+    "height": 304
+   }
+   ]
+   }
+   }
+  },
+  "primaryText": {
+   "runs": [
+   {
+   "text": "Tell us which artists you like"
+   }
+   ]
+  },
+  "secondaryText": {
+   "runs": [
+   {
+   "text": "We'll create an experience just for you"
+   }
+   ]
+  },
+  "actionButton": {
+   "buttonRenderer": {
+   "style": "STYLE_PRIMARY",
+   "text": {
+   "runs": [
+   {
+    "text": "Let's go"
+   }
+   ]
+   },
+   "navigationEndpoint": {
+   "modalEndpoint": {
+   "modal": {
+    "modalWithTitleAndButtonRenderer": {
+    "title": {
+    "runs": [
+    {
+     "text": "Have a favorite?"
+    }
+    ]
+    },
+    "content": {
+    "runs": [
+    {
+     "text": "Tell us which artists you like and we'll improve your recommendations"
+    }
+    ]
+    },
+    "button": {
+    "buttonRenderer": {
+    "style": "STYLE_BLUE_TEXT",
+    "isDisabled": false,
+    "text": {
+     "runs": [
+     {
+     "text": "Sign in"
+     }
+     ]
+    },
+    "navigationEndpoint": {
+     "signInEndpoint": {
+     "hack": true
+     }
+    }
+    }
+    }
+    }
+   }
+   }
+   }
+   }
+  },
+  "isVisible": true
+  }
+  }
+  ],
+  "continuations": [
+  {
+  "nextContinuationData": {
+  "continuation": "HOME-2"
+  }
+  }
+  ]
+ }
+ }
+ }
+ }
+]
+}
+}
+}

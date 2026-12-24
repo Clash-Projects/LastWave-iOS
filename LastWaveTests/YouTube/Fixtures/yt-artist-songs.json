@@ -1,0 +1,664 @@
+{
+"contents": {
+"twoColumnBrowseResultsRenderer": {
+"secondaryContents": {
+ "sectionListRenderer": {
+ "contents": [
+ {
+ "musicPlaylistShelfRenderer": {
+  "playlistId": "OLAK5uy_lNVBcjNtiCwq-n95uoxJ-Gd4vsfMkyZNs",
+  "header": {
+  "musicSideAlignedItemRenderer": {
+  "startItems": [
+  {
+   "sortFilterSubMenuRenderer": {
+   "subMenuItems": [
+   {
+   "title": "Top voted",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "ElptdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxPTEFLNXV5X2xOVkJjak50aUN3cS1uOTV1b3hKLUdkNHZzZk1reVpOc19UT1BfVk9URUQg8QIoAQ%3D%3D"
+    }
+   }
+   },
+   {
+   "title": "Default ordering",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "ElhtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxPTEFLNXV5X2xOVkJjak50aUN3cS1uOTV1b3hKLUdkNHZzZk1reVpOc19OT19TT1JUIPECKAE%3D"
+    }
+   }
+   },
+   {
+   "title": "Newest first",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "El1tdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxPTEFLNXV5X2xOVkJjak50aUN3cS1uOTV1b3hKLUdkNHZzZk1reVpOc19ORVdFU1RfQURERUQg8QIoAQ%3D%3D"
+    }
+   }
+   },
+   {
+   "title": "Oldest first",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "El1tdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxPTEFLNXV5X2xOVkJjak50aUN3cS1uOTV1b3hKLUdkNHZzZk1reVpOc19PTERFU1RfQURERUQg8QIoAQ%3D%3D"
+    }
+   }
+   },
+   {
+   "title": "Title",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "ElptdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxPTEFLNXV5X2xOVkJjak50aUN3cS1uOTV1b3hKLUdkNHZzZk1reVpOc19BX1pfVElUTEUg8QIoAQ%3D%3D"
+    }
+   }
+   },
+   {
+   "title": "Artist",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "ElttdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxPTEFLNXV5X2xOVkJjak50aUN3cS1uOTV1b3hKLUdkNHZzZk1reVpOc19BX1pfQVJUSVNUIPECKAE%3D"
+    }
+   }
+   },
+   {
+   "title": "Album",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "ElxtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxPTEFLNXV5X2xOVkJjak50aUN3cS1uOTV1b3hKLUdkNHZzZk1reVpOc19BX1pfUkVMRUFTRSDxAigB"
+    }
+   }
+   }
+   ],
+   "title": "Sort",
+   "icon": {
+   "iconType": "SORT"
+   }
+   }
+  }
+  ]
+  }
+  },
+  "contents": [
+  {
+  "musicResponsiveListItemRenderer": {
+  "thumbnail": {
+   "musicThumbnailRenderer": {
+   "thumbnail": {
+   "thumbnails": [
+   {
+    "url": "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj",
+    "width": 120,
+    "height": 120
+   }
+   ]
+   }
+   }
+  },
+  "overlay": {
+   "musicItemThumbnailOverlayRenderer": {
+   "content": {
+   "musicPlayButtonRenderer": {
+   "playNavigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "khnokW3Mw24",
+    "playlistId": "OLAK5uy_lNVBcjNtiCwq-n95uoxJ-Gd4vsfMkyZNs",
+    "playlistSetVideoId": "245AC40331F9078E",
+    "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+    }
+    }
+   },
+   "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+   "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+   }
+   },
+   "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+   "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+   }
+  },
+  "flexColumns": [
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Instant Crush (feat. Julian Casablancas)",
+    "navigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "khnokW3Mw24",
+    "playlistId": "OLAK5uy_lNVBcjNtiCwq-n95uoxJ-Gd4vsfMkyZNs",
+    "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Daft Punk",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCRr1xG_2WIDs18a6cIiCxeA",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+    }
+    }
+    }
+    },
+    {
+    "text": " & "
+    },
+    {
+    "text": "Julian Casablancas",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCWhpbdGLnR8XtXLr0yl2nYA",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "1.2B plays"
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Random Access Memories",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "MPREb_K8qWMWVqXGi",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   }
+  ],
+  "fixedColumns": [
+   {
+   "musicResponsiveListItemFixedColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "5:38"
+    }
+   ]
+   },
+   "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+   }
+   }
+  ],
+  "playlistItemData": {
+   "playlistSetVideoId": "245AC40331F9078E",
+   "videoId": "khnokW3Mw24",
+   "voteSortValue": 1798111275
+  },
+  "multiSelectCheckbox": {
+   "checkboxRenderer": {
+   "onSelectionChangeCommand": {
+   "updateMultiSelectStateCommand": {
+   "multiSelectParams": "CAISKU9MQUs1dXlfbE5WQmNqTnRpQ3dxLW45NXVveEotR2Q0dnNmTWt5Wk5z",
+   "multiSelectItem": "Ch8KC2tobm9rVzNNdzI0EhAyNDVBQzQwMzMxRjkwNzhF"
+   }
+   },
+   "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED"
+   }
+  }
+  }
+  },
+  {
+  "musicResponsiveListItemRenderer": {
+  "thumbnail": {
+   "musicThumbnailRenderer": {
+   "thumbnail": {
+   "thumbnails": [
+   {
+    "url": "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj",
+    "width": 120,
+    "height": 120
+   }
+   ]
+   }
+   }
+  },
+  "overlay": {
+   "musicItemThumbnailOverlayRenderer": {
+   "content": {
+   "musicPlayButtonRenderer": {
+   "playNavigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "Rgrt_8mXrK8",
+    "playlistId": "OLAK5uy_lNVBcjNtiCwq-n95uoxJ-Gd4vsfMkyZNs",
+    "playlistSetVideoId": "75FC474010957365",
+    "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+    }
+    }
+   },
+   "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+   "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+   }
+   },
+   "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+   "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+   }
+  },
+  "flexColumns": [
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Get Lucky (Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+    "navigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "Rgrt_8mXrK8",
+    "playlistId": "OLAK5uy_lNVBcjNtiCwq-n95uoxJ-Gd4vsfMkyZNs",
+    "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Daft Punk",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCRr1xG_2WIDs18a6cIiCxeA",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+    }
+    }
+    }
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Pharrell Williams",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCJw8VyO6e3v6S0327AsgwcQ",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+    }
+    }
+    }
+    },
+    {
+    "text": " & "
+    },
+    {
+    "text": "Nile Rodgers",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCThde8ccpEr6sP8dIHZ-ceQ",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "1.9B plays"
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Get Lucky (Radio Edit - feat. Pharrell Williams and Nile Rodgers)",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "MPREb_yw4jv9byKCr",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   }
+  ],
+  "fixedColumns": [
+   {
+   "musicResponsiveListItemFixedColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "4:09"
+    }
+   ]
+   },
+   "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+   }
+   }
+  ],
+  "playlistItemData": {
+   "playlistSetVideoId": "75FC474010957365",
+   "videoId": "Rgrt_8mXrK8",
+   "voteSortValue": 1798111275
+  },
+  "multiSelectCheckbox": {
+   "checkboxRenderer": {
+   "onSelectionChangeCommand": {
+   "updateMultiSelectStateCommand": {
+   "multiSelectParams": "CAISKU9MQUs1dXlfbE5WQmNqTnRpQ3dxLW45NXVveEotR2Q0dnNmTWt5Wk5z",
+   "multiSelectItem": "Ch8KC1JncnRfOG1Ycks4EhA3NUZDNDc0MDEwOTU3MzY1"
+   }
+   },
+   "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED"
+   }
+  }
+  }
+  },
+  {
+  "musicResponsiveListItemRenderer": {
+  "thumbnail": {
+   "musicThumbnailRenderer": {
+   "thumbnail": {
+   "thumbnails": [
+   {
+    "url": "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj",
+    "width": 120,
+    "height": 120
+   }
+   ]
+   }
+   }
+  },
+  "overlay": {
+   "musicItemThumbnailOverlayRenderer": {
+   "content": {
+   "musicPlayButtonRenderer": {
+   "playNavigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "wU26xVT_vBU",
+    "playlistId": "OLAK5uy_lNVBcjNtiCwq-n95uoxJ-Gd4vsfMkyZNs",
+    "playlistSetVideoId": "21E0EB26481F45DF",
+    "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+    }
+    }
+   },
+   "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+   "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+   }
+   },
+   "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+   "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+   }
+  },
+  "flexColumns": [
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "One More Time (Radio Edit)",
+    "navigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "wU26xVT_vBU",
+    "playlistId": "OLAK5uy_lNVBcjNtiCwq-n95uoxJ-Gd4vsfMkyZNs",
+    "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Daft Punk",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCRr1xG_2WIDs18a6cIiCxeA",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "868M plays"
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "One More Time",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "MPREb_uWQeJO6Z53u",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   }
+  ],
+  "fixedColumns": [
+   {
+   "musicResponsiveListItemFixedColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "5:21"
+    }
+   ]
+   },
+   "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+   }
+   }
+  ],
+  "playlistItemData": {
+   "playlistSetVideoId": "21E0EB26481F45DF",
+   "videoId": "wU26xVT_vBU",
+   "voteSortValue": 1798111275
+  },
+  "multiSelectCheckbox": {
+   "checkboxRenderer": {
+   "onSelectionChangeCommand": {
+   "updateMultiSelectStateCommand": {
+   "multiSelectParams": "CAISKU9MQUs1dXlfbE5WQmNqTnRpQ3dxLW45NXVveEotR2Q0dnNmTWt5Wk5z",
+   "multiSelectItem": "Ch8KC3dVMjZ4VlRfdkJVEhAyMUUwRUIyNjQ4MUY0NURG"
+   }
+   },
+   "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED"
+   }
+  }
+  }
+  },
+  {
+  "continuationItemRenderer": {
+  "continuationEndpoint": {
+   "continuationCommand": {
+   "token": "MORE-SONGS"
+   }
+  }
+  }
+  }
+  ],
+  "targetId": "OLAK5uy_lNVBcjNtiCwq-n95uoxJ-Gd4vsfMkyZNs"
+ }
+ }
+ ],
+ "targetId": "VLOLAK5uy_lNVBcjNtiCwq-n95uoxJ-Gd4vsfMkyZNs"
+ }
+},
+"tabs": [
+ {
+ "tabRenderer": {
+ "content": {
+ "sectionListRenderer": {
+  "contents": [
+  {
+  "musicResponsiveHeaderRenderer": {
+  "thumbnail": {
+   "musicThumbnailRenderer": {
+   "thumbnail": {
+   "thumbnails": [
+   {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-l90-rj",
+    "width": 544,
+    "height": 544
+   }
+   ]
+   }
+   }
+  },
+  "title": {
+   "runs": [
+   {
+   "text": "Top songs"
+   }
+   ]
+  },
+  "subtitle": {
+   "runs": [
+   {
+   "text": "Playlist"
+   },
+   {
+   "text": " • "
+   },
+   {
+   "text": "2026"
+   }
+   ]
+  },
+  "secondSubtitle": {
+   "runs": [
+   {
+   "text": "150 songs"
+   },
+   {
+   "text": " • "
+   },
+   {
+   "text": "11 hours, 51 minutes"
+   }
+   ]
+  },
+  "facepile": {
+   "avatarStackViewModel": {
+   "text": {
+   "content": "Daft Punk"
+   }
+   }
+  }
+  }
+  }
+  ],
+  "targetId": "VLOLAK5uy_lNVBcjNtiCwq-n95uoxJ-Gd4vsfMkyZNs_header"
+ }
+ }
+ }
+ }
+]
+}
+}
+}
