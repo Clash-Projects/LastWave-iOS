@@ -217,7 +217,7 @@ struct ListeningStatsTests {
 @MainActor
 struct StatsModelTests {
     @Observable
-    private final class FakeListens: ListenHistoryProviding {
+    final class FakeListens: ListenHistoryProviding {
         let localRevision = 0
         var answer: Result<ListenHistory, any Error> = .success(ListenHistory(listens: []))
         var starts: [Date] = []
