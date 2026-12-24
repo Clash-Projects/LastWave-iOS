@@ -107,7 +107,7 @@ struct SongCollectionView: View {
                 artwork
                 VStack(alignment: .leading, spacing: Metrics.gridGap) {
                     titles(alignment: .leading)
-                    PlayButtons(tracks: tracks).frame(maxWidth: 360)
+                    CollectionPlayButtons(tracks: tracks).frame(maxWidth: 360)
                     about
                 }
                 Spacer(minLength: 0)
@@ -116,7 +116,7 @@ struct SongCollectionView: View {
             VStack(spacing: Metrics.gridGap) {
                 artwork
                 titles(alignment: .center)
-                PlayButtons(tracks: tracks)
+                CollectionPlayButtons(tracks: tracks)
                 about
             }
             .frame(maxWidth: .infinity)
@@ -192,27 +192,34 @@ struct SongCollectionView: View {
 }
 
 /// Play and Shuffle side by side.
-struct PlayButtons: View {
+private struct CollectionPlayButtons: View {
     let tracks: [Track]
 
     @Environment(AppServices.self) private var services
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .headline) private var scaledHeight: CGFloat = 48
+    @State private var starts = 0
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Metrics.gridGap))
             : AnyLayout(HStackLayout(spacing: Metrics.gridGap))
         layout {
-            Button { services.player.play(tracks, shuffled: false) } label: { label("Play", "play.fill") }
+            Button { start(shuffled: false) } label: { label("Play", "play.fill").foregroundStyle(Color(.systemBackground)) }
                 .prominentAction()
                 .frame(height: max(48, scaledHeight))
-            Button { services.player.play(tracks, shuffled: true) } label: { label("Shuffle", "shuffle") }
+            Button { start(shuffled: true) } label: { label("Shuffle", "shuffle") }
                 .secondaryAction()
                 .frame(height: max(48, scaledHeight))
         }
         .buttonBorderShape(.capsule)
         .disabled(tracks.isEmpty)
+        .sensoryFeedback(.impact(weight: .light), trigger: starts)
+    }
+
+    private func start(shuffled: Bool) {
+        services.player.play(tracks, shuffled: shuffled)
+        starts += 1
     }
 
     private func label(_ title: String, _ symbol: String) -> some View {
