@@ -20,8 +20,7 @@ extension View {
 
     /// One row of a connected group in a `waveList`.
     func cardRow(index: Int, count: Int) -> some View {
-        listRowInsets(EdgeInsets(top: 4, leading: Metrics.margin + 12, bottom: 4, trailing: Metrics.margin + 12))
-            .connectedListRow(index: index, count: count)
+        modifier(CardRow(index: index, count: count))
     }
 
     /// A row of a `waveList` that brings its own surface, or needs none.
@@ -40,6 +39,21 @@ extension View {
             .background(isOn ? Color.waveAccent : Color.waveControl, in: .capsule)
             .frame(minHeight: Metrics.minTapTarget)
             .contentShape(.rect)
+    }
+}
+
+private struct CardRow: ViewModifier {
+    let index: Int
+    let count: Int
+    @Environment(\.editMode) private var editMode
+
+    func body(content: Content) -> some View {
+        // The system puts its delete and move controls near the screen edge, so the card grows to hold them.
+        let margin: CGFloat = editMode?.wrappedValue.isEditing == true ? 8 : Metrics.margin
+        content
+            .listRowInsets(EdgeInsets(top: 4, leading: Metrics.margin + 12, bottom: 4, trailing: Metrics.margin + 12))
+            .listRowBackground(Color.clear.connectedRow(index: index, count: count).padding(.horizontal, margin))
+            .listRowSeparator(.hidden)
     }
 }
 
