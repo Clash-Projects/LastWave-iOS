@@ -29,6 +29,14 @@ private struct FakeCatalog: MusicCatalog {
     func radio(for track: Track) async throws -> [Track] { radio }
 }
 
+@MainActor
+private final class FakeObserver: PlayObserving {
+    var started: [String] = []
+    var counted: [Listen] = []
+    func songStarted(_ track: Track) { started.append(track.id) }
+    func songCounted(_ listen: Listen) { counted.append(listen) }
+}
+
 private func tracks(_ names: String...) -> [Track] {
     names.map { Track(id: $0, title: $0, artists: [ArtistRef(name: "Tester")], duration: 3) }
 }
@@ -48,17 +56,21 @@ struct PlayerEngineTests {
         let resolver = FakeResolver()
         let engine = try makeEngine(resolver)
         let before = library.history.count
+        let observer = FakeObserver()
+        engine.observer = observer
         engine.play(tracks("a", "b"), startingAt: 0)
-        #expect(await eventually { engine.position > 0.2 && resolver.calls.count == 2 })
+        #expect(await eventually { engine.position > 0.1 && resolver.calls.count == 2 })
         #expect(engine.state == .playing)
         #expect(engine.streamProvider == "a")
-        engine.seek(to: 2.3)
+        engine.seek(to: 2.6)
         #expect(await eventually { engine.currentIndex == 1 && engine.isPlaying })
         #expect(engine.streamProvider == "b")
         // Half of a 3 s song; "a" was mostly skipped, so only "b" counts, and only once.
         #expect(await eventually { engine.position > 2.4 })
         #expect(library.history.count == before + 1)
         #expect(library.history.first?.track.id == "b")
+        #expect(observer.started == ["a", "b"])
+        #expect(observer.counted.isEmpty)
         #expect(await eventually { engine.state == .paused })
         #expect(engine.position == 0)
         #expect(resolver.calls == [.init(id: "a", fresh: false), .init(id: "b", fresh: false)])
@@ -134,6 +146,8 @@ struct PlayerEngineTests {
 
     @Test func repeatsOneSong() async throws {
         let engine = try makeEngine(FakeResolver())
+        let observer = FakeObserver()
+        engine.observer = observer
         engine.play(tracks("a", "b"), startingAt: 0)
         engine.setRepeatMode(.one)
         #expect(await eventually { engine.position > 0.1 })
@@ -141,6 +155,7 @@ struct PlayerEngineTests {
         #expect(await eventually { engine.position > 2.5 })
         #expect(await eventually { engine.position < 1 && engine.isPlaying })
         #expect(engine.currentIndex == 0)
+        #expect(await eventually { observer.started == ["a", "a"] })
     }
 
     @Test func sleepsAtTheEndOfTheSong() async throws {
@@ -192,5 +207,72 @@ struct PlayerEngineTests {
         #expect(await eventually { second.isPlaying })
         #expect(second.livePosition(at: .now) >= 1.1)
         second.pause()
+    }
+}
+
+@MainActor
+struct PlayProgressTests {
+    private let library = DemoLibrary()
+    private let observer = FakeObserver()
+    private let start = Date(timeIntervalSince1970: 1_000)
+
+    /// Plays in half-second steps from `position` on.
+    private func play(_ progress: inout PlayProgress, from position: Double = 0, seconds: Double, of duration: Double, rate: Double = 1) {
+        for step in 0..<Int(seconds * 2) {
+            let time = Double(step) / 2
+            progress.advance(
+                tracks("a")[0], from: position + time * rate, to: position + (time + 0.5) * rate, elapsed: 0.5, duration: duration,
+                now: start + time, library: library, observer: observer
+            )
+        }
+    }
+
+    @Test func countsOnceWithTheTimeItStarted() {
+        var progress = PlayProgress()
+        let before = library.history.count
+        play(&progress, seconds: 99, of: 200)
+        #expect(observer.counted.isEmpty)
+        #expect(library.history.count == before + 1)
+        play(&progress, from: 99, seconds: 101, of: 200)
+        #expect(observer.counted.count == 1)
+        #expect(observer.counted.first?.startedAt == start)
+        #expect(observer.counted.first?.duration == 200)
+        #expect(observer.started == ["a"])
+        #expect(library.history.count == before + 1)
+
+        // Repeat-one makes a new play of it.
+        var again = PlayProgress()
+        play(&again, seconds: 100, of: 200)
+        #expect(observer.counted.count == 2)
+        #expect(observer.started == ["a", "a"])
+    }
+
+    @Test func longSongsNeedFourMinutes() {
+        var progress = PlayProgress()
+        play(&progress, seconds: 239, of: 1_800)
+        #expect(observer.counted.isEmpty)
+        play(&progress, from: 239, seconds: 1, of: 1_800)
+        #expect(observer.counted.count == 1)
+    }
+
+    @Test func shortSongsNeverCount() {
+        var progress = PlayProgress()
+        play(&progress, seconds: 30, of: 30)
+        #expect(observer.counted.isEmpty)
+        #expect(observer.started == ["a"])
+    }
+
+    @Test func jumpsAndLoadingAreNotListening() {
+        var progress = PlayProgress()
+        func step(from old: Double, to new: Double, elapsed: Double) {
+            progress.advance(tracks("a")[0], from: old, to: new, elapsed: elapsed, duration: 200, library: library, observer: nil)
+        }
+        step(from: 1, to: 150, elapsed: 0.5)
+        step(from: 150, to: 10, elapsed: 0.5)
+        #expect(progress.heard == 0)
+        step(from: 10, to: 10.1, elapsed: 8)
+        #expect(abs(progress.heard - 0.1) < 0.001)
+        step(from: 11, to: 12, elapsed: 0.5)
+        #expect(abs(progress.heard - 0.6) < 0.001)
     }
 }

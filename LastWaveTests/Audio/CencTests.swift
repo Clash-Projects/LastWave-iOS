@@ -6,13 +6,6 @@ import Testing
 private let testKey: [UInt8] = Array(0..<16)
 private let sampleIV: [UInt8] = Array(16..<32)
 
-private func number(_ value: Int, _ count: Int = 4) -> [UInt8] { (0..<count).map { UInt8(truncatingIfNeeded: value >> (8 * (count - 1 - $0))) } }
-private func box(_ type: String, _ parts: [UInt8]...) -> [UInt8] {
-    let body = parts.flatMap { $0 }
-    return number(body.count + 8) + Array(type.utf8) + body
-}
-private func full(_ type: String, _ flags: Int, _ parts: [UInt8]...) -> [UInt8] { box(type, number(flags) + parts.flatMap { $0 }) }
-
 private func makeHeader(ivSize: Int, scheme: String = "cenc", constantIV: [UInt8] = [], defaultSize: Int = 0) -> [UInt8] {
     let ending: [UInt8] = constantIV.isEmpty ? [] : [UInt8(constantIV.count)] + constantIV
     let tenc = full("tenc", 0, [0, 0, 1, UInt8(ivSize)], sampleIV, ending)

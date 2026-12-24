@@ -13,10 +13,7 @@ struct MediaLayout: Sendable {
     var header: [UInt8]
     var pieces: [Piece] = []
     var decryptor: CencDecryptor?
-    var isFragmented = false
     var contentType = AVFileType.mp4.rawValue
-    /// Pieces to have under way beyond the one being read.
-    var readAhead = 5
     /// Download of the first piece, begun while the header was still on its way.
     var firstFetch: Task<RangeFetcher.Answer, any Error>?
 
@@ -24,7 +21,7 @@ struct MediaLayout: Sendable {
 
     /// Clear bytes of one piece, from disk when they were fetched before.
     func load(_ piece: Piece, over http: RangeFetcher) async throws -> Data {
-        let key = PieceCache.key("\(http.url.absoluteString) \(piece.range.start)-\(piece.range.end) \(piece.offset)")
+        let key = PieceCache.key("\(http.url.absoluteString) \(piece.range.start)-\(piece.range.end)")
         if let cached = await PieceCache.shared.data(for: key) { return cached }
         let data = try await fetch(piece, over: http)
         await PieceCache.shared.store(data, for: key)
@@ -38,92 +35,122 @@ struct MediaLayout: Sendable {
             try await http.fetch(piece.range).data
         }
         guard data.count == Int(piece.range.size) else { throw [UInt8].damaged }
-        let distance = isFragmented ? piece.offset - piece.range.start : 0
-        guard decryptor != nil || distance != 0 else { return data }
+        guard let decryptor else { return data }
         var bytes = [UInt8](data)
-        try decryptor?.decrypt(&bytes, at: piece.range.start)
-        if distance != 0 { try FragmentedMP4.relocate(&bytes, by: distance) }
+        try decryptor.decrypt(&bytes, at: piece.range.start)
         return Data(bytes)
     }
 }
 
 extension MediaLayout {
-    /// An addon's encrypted or clear fragments, laid out behind a header the player understands.
+    /// An addon's encrypted or clear fragments.
     static func hybrid(_ plan: HybridPlan, over http: RangeFetcher) async throws -> MediaLayout {
         guard let firstRange = plan.ranges.first, plan.initRange.isValid, plan.ranges.allSatisfy(\.isValid) else {
             throw LastWaveError.unplayable("The addon sent a song that can't be read.")
         }
-        // The file may carry its own index between the header and the first fragment. It stays right
-        // only while the layout matches the original byte for byte.
-        var headerRange = plan.initRange
-        let isContiguous = zip(plan.ranges, plan.ranges.dropFirst()).allSatisfy { $1.start == $0.end + 1 }
-        if headerRange.start == 0, isContiguous, (1...262_144).contains(firstRange.start - headerRange.end - 1) {
-            headerRange.end = firstRange.start - 1
-        }
         let firstFetch = Task { try await http.fetch(firstRange) }
-        var header = [UInt8](try await http.fetch(headerRange).data)
-        guard header.count == Int(headerRange.size) else { throw [UInt8].damaged }
-
+        async let scanned = fragments(in: plan.ranges, over: http)
+        var header = [UInt8](try await http.fetch(plan.initRange).data)
+        guard header.count == Int(plan.initRange.size) else { throw [UInt8].damaged }
         let decryptor = try plan.encrypted ? CencDecryptor(clearing: &header, plan: plan) : nil
-        let boxes = try header.boxes(in: 0..<header.count)
-        guard let moov = boxes.first(where: { $0.type == "moov" }) else { throw [UInt8].damaged }
-        try FragmentedMP4.clearDurations(in: &header, moov: moov)
-        // Playable without an index too, only slower to start.
-        if !boxes.contains(where: { $0.type == "sidx" }), let added = try? await index(for: plan.ranges, header: header, moov: moov, over: http) {
-            header += added
-        }
 
-        var offset = Int64(header.count)
-        let pieces = plan.ranges.map { range in
+        var offset: Int64 = 0
+        var pieces = plan.ranges.map { range in
             defer { offset += range.size }
             return Piece(offset: offset, range: range)
         }
-        return MediaLayout(header: header, pieces: pieces, decryptor: decryptor, isFragmented: true, firstFetch: firstFetch)
+        if let moov = try header.box("moov", in: 0..<header.count).flatMap({ try PlainMP4Header(header, moov: $0) }) {
+            header = try await plain(moov, pieces: pieces, fragments: scanned)
+        }
+        for index in pieces.indices { pieces[index].offset += Int64(header.count) }
+        return MediaLayout(header: header, pieces: pieces, decryptor: decryptor, firstFetch: firstFetch)
     }
 
-    /// Builds the missing index from the first bytes of every fragment.
-    private static func index(for ranges: [HybridRange], header: [UInt8], moov: MP4Box, over http: RangeFetcher) async throws -> [UInt8] {
-        guard let trak = try header.box("trak", in: moov.content), let tkhd = try header.box("tkhd", in: trak.content),
-              let mdhd = try header.box("mdia", "mdhd", in: trak.content)
-        else { throw [UInt8].damaged }
-        let track = try header.u32(at: tkhd.content.lowerBound + (header.number(at: tkhd.content.lowerBound, bytes: 1) == 1 ? 20 : 12))
-        let timescale = try header.u32(at: mdhd.content.lowerBound + (header.number(at: mdhd.content.lowerBound, bytes: 1) == 1 ? 20 : 12))
+    /// The fragments of every range, in order.
+    private static func fragments(in ranges: [HybridRange], over http: RangeFetcher) async throws -> [[FragmentScanner.Fragment]] {
+        try await withThrowingTaskGroup(of: (Int, [FragmentScanner.Fragment]).self) { group in
+            var waiting = ranges.enumerated().makeIterator()
+            func scanNext() {
+                guard let (index, range) = waiting.next() else { return }
+                group.addTask { (index, try await FragmentScanner.fragments(in: range, over: http)) }
+            }
+            // A few at a time: requests that queue behind hundreds of others would run into their timeout.
+            for _ in 0..<8 { scanNext() }
+            var found = [[FragmentScanner.Fragment]](repeating: [], count: ranges.count)
+            for try await (index, fragments) in group {
+                found[index] = fragments
+                scanNext()
+            }
+            return found
+        }
+    }
 
-        let timings = try await withThrowingTaskGroup(of: (Int, UInt64, UInt64).self) { group in
-            for (position, range) in ranges.enumerated() {
-                let isLast = position == ranges.count - 1
-                group.addTask {
-                    let length: Int64 = isLast ? 65_536 : 1_024
-                    let head = try await http.fetch(HybridRange(start: range.start, end: range.start + min(range.end - range.start, length - 1)))
-                    let timing = try FragmentedMP4.timing(of: [UInt8](head.data), needsDuration: isLast)
-                    return (position, timing.start, timing.duration)
+    /// `pieces` count from the end of the header, which is not written yet.
+    private static func plain(_ movie: PlainMP4Header, pieces: [Piece], fragments: [[FragmentScanner.Fragment]]) throws -> [UInt8] {
+        var runs: [SampleRun] = []
+        for (piece, fragments) in zip(pieces, fragments) {
+            for fragment in fragments {
+                let shift = Int(piece.offset + fragment.offset - piece.range.start)
+                for var run in try movie.runs(in: fragment.moof, at: fragment.offset, length: Int(piece.range.end - fragment.offset + 1)) {
+                    run.offset += shift
+                    runs.append(run)
                 }
             }
-            var timings = [(start: UInt64, duration: UInt64)](repeating: (0, 0), count: ranges.count)
-            for try await (position, start, duration) in group { timings[position] = (start, duration) }
-            return timings
         }
-        guard let last = timings.last else { throw [UInt8].damaged }
-        return try FragmentedMP4.index(
-            track: track, timescale: timescale,
-            segments: zip(timings, ranges).map { ($0.start, $1.size) }, end: last.start &+ last.duration
-        )
+        return try movie.bytes(for: runs, payload: pieces.last.map { $0.offset + $0.range.size } ?? 0)
     }
 
     /// Any other file on a server, read in chunks: googlevideo throttles or refuses larger and open-ended ranges.
     static func progressive(over http: RangeFetcher) async throws -> MediaLayout {
-        let chunk: Int64 = 524_288
-        let first = try await http.fetch(HybridRange(start: 0, end: chunk - 1))
-        guard let total = first.total, total >= Int64(first.data.count) else { throw LastWaveError.badResponse("The server didn't say how long the song is.") }
-        var header = [UInt8](first.data)
-        let isMP4 = (try? header.fourCC(at: 4)) == "ftyp"
-        if isMP4, let moov = try header.boxes(in: 0..<header.count, cutShort: true).first(where: { $0.type == "moov" }), moov.end < header.count {
-            try FragmentedMP4.clearDurations(in: &header, moov: moov)
+        let first = try await http.fetch(HybridRange(start: 0, end: 131_071))
+        let start = [UInt8](first.data)
+        guard let total = first.total, total >= Int64(start.count), total < Int64.max / 2 else {
+            throw LastWaveError.badResponse("The server didn't say how long the song is.")
         }
-        let pieces = stride(from: Int64(header.count), to: total, by: Int(chunk)).map {
-            Piece(offset: $0, range: HybridRange(start: $0, end: min($0 + chunk, total) - 1))
+        guard (try? start.fourCC(at: 4)) == "ftyp" else {
+            return MediaLayout(header: start, pieces: chunks(from: Int64(start.count), to: total), contentType: contentType(of: start, first.mimeType))
         }
-        return MediaLayout(header: header, pieces: pieces, contentType: isMP4 ? AVFileType.mp4.rawValue : contentType(of: header, first.mimeType), readAhead: 2)
+        if let (movie, ranges) = try fragmented(start, total: total), let begin = ranges.first?.start, let end = ranges.last?.end, end < total {
+            let whole = Piece(offset: 0, range: HybridRange(start: begin, end: end))
+            let scanned = try await fragments(in: ranges, over: http).flatMap(\.self)
+            let header = try plain(movie, pieces: [whole], fragments: [scanned])
+            var pieces = chunks(from: begin, to: end + 1)
+            // What the first request already brought becomes a piece of its own.
+            var firstFetch: Task<RangeFetcher.Answer, any Error>?
+            let known = min(Int64(start.count), end + 1)
+            if known > begin {
+                pieces = [Piece(offset: begin, range: HybridRange(start: begin, end: known - 1))] + chunks(from: known, to: end + 1)
+                let data = first.data.dropFirst(Int(begin)).prefix(Int(known - begin))
+                firstFetch = Task { RangeFetcher.Answer(data: Data(data)) }
+            }
+            for index in pieces.indices { pieces[index].offset += Int64(header.count) - begin }
+            return MediaLayout(header: header, pieces: pieces, firstFetch: firstFetch)
+        }
+        return MediaLayout(header: start, pieces: chunks(from: Int64(start.count), to: total))
+    }
+
+    private static func chunks(from start: Int64, to end: Int64) -> [Piece] {
+        stride(from: start, to: end, by: 524_288).map { Piece(offset: $0, range: HybridRange(start: $0, end: min($0 + 524_288, end) - 1)) }
+    }
+
+    /// The movie header and the places of the fragments, or nil when this is an ordinary MP4.
+    private static func fragmented(_ start: [UInt8], total: Int64) throws -> (PlainMP4Header, [HybridRange])? {
+        var movie: PlainMP4Header?
+        var offset = 0
+        while start.count - offset >= 16 {
+            let (type, size, header) = try start.boxHeader(at: offset)
+            // shortcut: without a sidx the fragments are walked one request at a time, slow to start for a long song; read the mfra if such sources turn up.
+            if type == "moof" { return movie.map { ($0, [HybridRange(start: Int64(offset), end: total - 1)]) } }
+            guard size >= UInt64(header), size <= UInt64(start.count - offset) else { return nil }
+            let box = MP4Box(type: type, start: offset, content: offset + header..<offset + Int(size))
+            if type == "moov" {
+                movie = try PlainMP4Header(start, moov: box)
+                if movie == nil { return nil }
+            }
+            if type == "sidx", let movie, let ranges = try FragmentScanner.ranges(in: box, of: start) { return (movie, ranges) }
+            offset = box.end
+        }
+        return nil
     }
 
     /// Servers often label music as plain bytes, so the content decides first.
@@ -167,10 +194,14 @@ actor StreamedMedia {
         let layout = try await self.layout()
         guard offset >= 0, offset < layout.length else { throw [UInt8].damaged }
         let index = layout.pieces.lastIndex { $0.offset <= offset }
-        let first = index ?? 0
-        for next in layout.pieces.indices.dropFirst(first).prefix(layout.readAhead + 1) where !fetched.contains(next) { download(next, of: layout) }
-        guard let index else { return Data(layout.header[Int(offset)...]) }
-        return try await download(index, of: layout).value.dropFirst(Int(offset - layout.pieces[index].offset))
+        guard let index else {
+            if layout.pieces.indices.contains(0), !fetched.contains(0) { download(0, of: layout) }
+            return Data(layout.header[Int(offset)...])
+        }
+        let data = try await download(index, of: layout).value
+        // Only now, so that what the player waits for has the line to itself.
+        for next in layout.pieces.indices.dropFirst(index + 1).prefix(2) where !fetched.contains(next) { download(next, of: layout) }
+        return data.dropFirst(Int(offset - layout.pieces[index].offset))
     }
 
     @discardableResult
