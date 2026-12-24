@@ -55,18 +55,18 @@ jobs:
 
       - name: Test
         run: |
-          set -o pipefail
+          set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
           xcodebuild test -project LastWave.xcodeproj -scheme LastWave \
             -destination "id=$SIM_UDID" -derivedDataPath build/sim \
-            -resultBundlePath build/tests.xcresult 2>&1 | tee build-test.log | grep -E "error:|warning: .*LastWave|✘|✔|Test run|TEST (SUCC|FAIL)|BUILD FAILED" || true
+            -resultBundlePath build/tests.xcresult 2>&1 | tee build-test.log | grep -E "error:|warning: .*LastWave|✘|✔|Test run|TEST (SUCC|FAIL)|BUILD FAILED"
           exit "${PIPESTATUS[0]}"
 
       - name: Build unsigned device app
         if: github.ref == 'refs/heads/feat/native-swiftui'
         run: |
-          set -o pipefail
+          set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
           xcodebuild build -project LastWave.xcodeproj -scheme LastWave -configuration Release \
-            -destination "generic/platform=iOS" -derivedDataPath build/device 2>&1 | tee build-device.log | grep -E "error:|BUILD" || true
+            -destination "generic/platform=iOS" -derivedDataPath build/device 2>&1 | tee build-device.log | grep -E "error:|BUILD"
           exit "${PIPESTATUS[0]}"
 
       - name: Package unsigned IPA
