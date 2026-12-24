@@ -145,4 +145,15 @@ struct PlayerShellTests {
         queue.show(.queue)
         #expect(queue.isNowPlayingOpen && queue.nowPlayingPanel == .queue)
     }
+
+    @Test func widgetLinksOpenThePlayer() {
+        let navigator = Navigator()
+        navigator.open(AppLink.nowPlaying, hasSong: false)
+        #expect(!navigator.isNowPlayingOpen)
+        navigator.open(AppLink.nowPlaying, hasSong: true)
+        #expect(navigator.isNowPlayingOpen)
+        navigator.tab = .library
+        navigator.open(AppLink.home, hasSong: true)
+        #expect(!navigator.isNowPlayingOpen && navigator.tab == .home)
+    }
 }

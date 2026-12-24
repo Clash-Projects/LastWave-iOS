@@ -16,6 +16,7 @@ struct RootView: View {
             }
         }
         .environment(navigator)
+        .onOpenURL { navigator.open($0, hasSong: services.player.current != nil) }
     }
 
     private var shell: some View {
@@ -153,6 +154,17 @@ extension Navigator {
         case .queue:
             nowPlayingPanel = .queue
             isNowPlayingOpen = true
+        }
+    }
+
+    /// Links from the widgets and the Live Activity.
+    func open(_ url: URL, hasSong: Bool) {
+        switch url {
+        case AppLink.nowPlaying: isNowPlayingOpen = hasSong
+        case AppLink.home:
+            isNowPlayingOpen = false
+            tab = .home
+        default: break
         }
     }
 

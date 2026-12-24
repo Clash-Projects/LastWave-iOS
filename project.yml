@@ -107,3 +107,6 @@ schemes:
     test:
       config: Debug
       targets: [LastWaveTests]
+      # The app hosts the tests; demo data keeps it off the network and the keychain.
+      commandLineArguments:
+        "-demo YES": true
