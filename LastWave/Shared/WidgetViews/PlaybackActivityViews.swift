@@ -52,7 +52,7 @@ struct ActivityControls: View {
             PlaybackProgress(snapshot: snapshot)
             HStack(spacing: 32) {
                 CommandButton("Previous", symbol: "backward.fill", size: 24, intent: PreviousTrackIntent())
-                PlayPauseButton(isPlaying: snapshot.isPlaying, size: 32)
+                WidgetPlayPauseButton(isPlaying: snapshot.isPlaying, size: 32)
                 CommandButton("Next", symbol: "forward.fill", size: 24, intent: NextTrackIntent())
             }
         }

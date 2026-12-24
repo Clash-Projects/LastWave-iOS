@@ -3,6 +3,7 @@ import SwiftUI
 struct RootView: View {
     let initialScreen: LaunchOptions.Screen?
 
+    @Environment(AppServices.self) private var services
     @State private var navigator = Navigator()
     @Namespace private var zoom
 
@@ -39,7 +40,9 @@ struct RootView: View {
         .playlistPickerSheet(navigator, isActive: !navigator.isNowPlayingOpen)
         .onAppear {
             guard let initialScreen else { return }
-            withTransaction(\.disablesAnimations, true) { navigator.show(initialScreen) }
+            withTransaction(\.disablesAnimations, true) {
+                navigator.show(initialScreen, userPlaylist: services.library.playlists.first?.id)
+            }
         }
     }
 
@@ -120,7 +123,7 @@ private extension View {
 
 extension Navigator {
     /// Opens a screen by name, for screenshots.
-    func show(_ screen: LaunchOptions.Screen) {
+    func show(_ screen: LaunchOptions.Screen, userPlaylist: UserPlaylist.ID? = nil) {
         switch screen {
         case .home, .widgets, .liveActivity: break
         case .search: tab = .search
@@ -128,9 +131,15 @@ extension Navigator {
             tab = .search
             searchQuery = "mira vale"
         case .library: tab = .library
-        case .downloads:
+        case .downloads: openLibrary(.downloads)
+        case .likedSongs: openLibrary(.likedSongs)
+        case .history: openLibrary(.history)
+        case .savedAlbums: openLibrary(.savedAlbums)
+        case .savedArtists: openLibrary(.savedArtists)
+        case .userPlaylist: if let userPlaylist { openLibrary(.userPlaylist(userPlaylist)) }
+        case .playlistPicker:
             tab = .library
-            paths[.library] = [.downloads]
+            playlistPicker = .init(tracks: Array(DemoContent.tracks.prefix(1)))
         case .playlist: paths[.home] = DemoContent.playlists.prefix(1).map(Route.playlist)
         case .album: paths[.home] = DemoContent.albums.prefix(1).map(Route.album)
         case .artist: paths[.home] = DemoContent.artists.prefix(1).map(Route.artist)
@@ -145,5 +154,10 @@ extension Navigator {
             nowPlayingPanel = .queue
             isNowPlayingOpen = true
         }
+    }
+
+    private func openLibrary(_ route: Route) {
+        tab = .library
+        paths[.library] = [route]
     }
 }

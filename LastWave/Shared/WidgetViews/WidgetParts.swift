@@ -78,7 +78,7 @@ struct CommandButton<Command: AppIntent>: View {
     }
 }
 
-struct PlayPauseButton: View {
+struct WidgetPlayPauseButton: View {
     let isPlaying: Bool
     let size: CGFloat
 
