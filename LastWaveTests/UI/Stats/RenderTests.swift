@@ -5,9 +5,9 @@ import UIKit
 
 @MainActor
 struct RenderTests {
-    private func shoot(_ name: String, _ view: some View, _ size: CGSize, _ style: UIUserInterfaceStyle, _ text: UIContentSizeCategory = .large) async throws {
+    private func shoot(_ name: String, _ view: some View, _ size: CGSize, _ style: UIUserInterfaceStyle, _ text: UIContentSizeCategory = .large, services: AppServices = .demo()) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let host = UIHostingController(rootView: view.environment(AppServices.demo()).environment(Navigator()))
+        let host = UIHostingController(rootView: view.environment(services).environment(Navigator()))
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(origin: .zero, size: size)
         window.overrideUserInterfaceStyle = style
@@ -47,7 +47,7 @@ struct RenderTests {
                 HeroCard(stats: stats, isComplete: isComplete)
                 TimelineCard(stats: stats)
                 HoursCard(stats: stats)
-                RecordsSection(stats: stats, isComplete: isComplete)
+                RecordsSection(stats: stats)
                 TopSection(stats: stats)
             }
             .padding(20)
@@ -63,6 +63,20 @@ struct RenderTests {
         try await shoot("today", cards(listens, .today), phone, .light)
         try await shoot("week", cards(listens.map { var copy = $0; copy.duration = 0; copy.trackID = nil; return copy }, .week, isComplete: false), phone, .dark)
         try await shoot("year", cards(listens.enumerated().map { var copy = $1; if $0 % 9 == 0 { copy.duration = 0 }; return copy }, .year), phone, .light)
+        func services(_ answer: Result<ListenHistory, any Error>) -> AppServices {
+            let demo = AppServices.demo()
+            let fake = StatsModelTests.FakeListens()
+            fake.answer = answer
+            return AppServices(
+                settings: demo.settings, catalog: demo.catalog, lyrics: demo.lyrics, player: demo.player, library: demo.library,
+                downloads: demo.downloads, addons: demo.addons, listens: fake, scrobbler: demo.scrobbler
+            )
+        }
+        let short = CGSize(width: 375, height: 760)
+        try await shoot("empty", StatsView(), short, .light, services: services(.success(ListenHistory(listens: []))))
+        try await shoot("failed", StatsView(), short, .dark, services: services(.failure(LastWaveError.http(status: 503))))
+        try await shoot("saved", StatsView(), short, .dark, services: services(.success(ListenHistory(listens: listens, isComplete: false, savedAt: .now))))
+        try await shoot("axday", cards(listens, .today), short, .dark, .accessibilityLarge)
         Issue.record("Only here to keep the log")
     }
 }

@@ -155,6 +155,16 @@ struct ListeningStatsTests {
         #expect(ListeningStats(listens, range: .today, calendar: calendar, now: now, since: since).currentStreak == .init(days: 60))
     }
 
+    @Test func onlyStreaksThatUnknownDaysCouldChangeAreCut() throws {
+        let calendar = try calendar()
+        let listens = try ["2026-03-20", "2026-03-10", "2026-03-09", "2026-03-08"].map { listen(try date($0, calendar)) }
+        let stats = ListeningStats(
+            listens, range: .month, calendar: calendar, now: try date("2026-03-20 12:00", calendar), since: try date("2026-03-07 15:00", calendar)
+        )
+        #expect(stats.currentStreak == .init(days: 1))
+        #expect(stats.longestStreak == .init(days: 3, isCut: true))
+    }
+
     // MARK: Lengths
 
     @Test func missingLengthsAreCountedAndNotInvented() throws {

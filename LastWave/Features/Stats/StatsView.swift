@@ -158,7 +158,7 @@ private struct StatsContent: View {
                 TimelineCard(stats: stats)
                 HoursCard(stats: stats)
             }
-            RecordsSection(stats: stats, isComplete: snapshot.isComplete)
+            RecordsSection(stats: stats)
             TopSection(stats: stats)
         }
     }

@@ -130,13 +130,14 @@ struct TimelineCard: View {
         Chart(stats.timeline) { bar in
             BarMark(x: .value("Time", bar.start, unit: stats.range.barUnit), y: .value("Amount", value(bar)))
                 .cornerRadius(4)
-                .foregroundStyle(Color.waveAccent.opacity(bar.start == selected?.start ? 1 : 0.45))
+                // Mixed, not see-through: the grid runs behind the bars.
+                .foregroundStyle(bar.start == selected?.start ? Color.waveAccent : Color.waveAccent.mix(with: .waveCard, by: 0.55))
                 .accessibilityLabel(stats.range.barTitle(bar.start))
                 .accessibilityValue(text(bar, isSpoken: true))
         }
         .chartXAxis {
             AxisMarks(values: labelledDates) { _ in
-                AxisValueLabel(format: axisFormat, centered: stats.range == .week || stats.range == .year)
+                AxisValueLabel(format: axisFormat, anchor: .top)
             }
         }
         .chartYAxis {
@@ -168,13 +169,19 @@ struct TimelineCard: View {
         shownMetric == .plays ? counted(bar.totals.plays, "play") : listeningTime(bar.totals.time, isSpoken: isSpoken)
     }
 
+    /// The middle of the bars that get a label. None in the last days of a month, where it would not fit.
     private var labelledDates: [Date] {
         let step = switch stats.range {
-        case .today: 6
+        case .today: size.isAccessibilitySize ? 12 : 6
         case .month: 7
         case .week, .year: 1
         }
-        return stride(from: 0, to: stats.timeline.count, by: step).map { stats.timeline[$0].start }
+        let half: TimeInterval = switch stats.range {
+        case .today: 1_800
+        case .week, .month: 43_200
+        case .year: 15 * 86_400
+        }
+        return stride(from: 0, to: min(28, stats.timeline.count), by: step).map { stats.timeline[$0].start.addingTimeInterval(half) }
     }
 
     private var axisFormat: Date.FormatStyle {
@@ -191,6 +198,8 @@ struct HoursCard: View {
     private static let height: CGFloat = 96
 
     let stats: ListeningStats
+
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         if let busiest = stats.busiestHour {
@@ -214,7 +223,7 @@ struct HoursCard: View {
                 }
                 .frame(height: Self.height, alignment: .bottom)
                 HStack(spacing: 0) {
-                    ForEach([0, 6, 12, 18], id: \.self) { hour in
+                    ForEach(size.isAccessibilitySize ? [0, 12] : [0, 6, 12, 18], id: \.self) { hour in
                         Text(hourName(hour, minutes: false))
                             .font(.caption)
                             .lineLimit(1)
@@ -232,7 +241,6 @@ struct HoursCard: View {
 
 struct RecordsSection: View {
     let stats: ListeningStats
-    let isComplete: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -262,8 +270,7 @@ struct RecordsSection: View {
     }
 
     private func text(_ streak: ListeningStats.Streak) -> String {
-        // With plays missing at the old end, any streak could go on there.
-        streak.days > 0 && (streak.isCut || !isComplete) ? "\(streak.days.formatted())+ days" : counted(streak.days, "day")
+        streak.days > 0 && streak.isCut ? "\(streak.days.formatted())+ days" : counted(streak.days, "day")
     }
 }
 
