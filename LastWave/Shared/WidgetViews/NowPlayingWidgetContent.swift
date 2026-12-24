@@ -88,7 +88,7 @@ private struct MediumNowPlaying: View {
                 HStack(spacing: 0) {
                     CommandButton("Previous", symbol: "backward.fill", size: 18, intent: PreviousTrackIntent())
                     Spacer(minLength: 0)
-                    WidgetPlayPauseButton(isPlaying: snapshot.isPlaying, size: 18, width: 64)
+                    WidgetPlayPauseButton(isPlaying: snapshot.isPlaying, size: 18, width: 44)
                     Spacer(minLength: 0)
                     CommandButton("Next", symbol: "forward.fill", size: 18, intent: NextTrackIntent())
                     Spacer(minLength: 0)
@@ -146,7 +146,7 @@ private struct NothingPlaying: View {
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                     .background(.fill.secondary, in: .capsule)
                     .frame(minHeight: 44)
             }
