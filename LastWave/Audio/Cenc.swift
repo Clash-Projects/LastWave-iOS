@@ -91,7 +91,7 @@ struct CencDecryptor: Sendable {
         }
         if flags & 0x2 != 0 { cursor += 4 }
         if flags & 0x8 != 0 { cursor += 4 }
-        let sampleSize = flags & 0x10 != 0 ? try segment.u32(at: cursor) : defaultSampleSize
+        let sampleSize = try flags & 0x10 != 0 ? segment.u32(at: cursor) : defaultSampleSize
 
         var samples: [Protection] = []
         if let senc = boxes.first(where: { $0.type == "senc" }) {
@@ -227,17 +227,17 @@ struct CounterStream {
             CCOperation(kCCDecrypt), CCMode(kCCModeCTR), CCAlgorithm(kCCAlgorithmAES), CCPadding(ccNoPadding),
             counter, key, key.count, nil, 0, 0, CCModeOptions(kCCModeOptionCTR_BE), &created
         )
-        guard status == kCCSuccess, let cryptor = created else { throw LastWaveError.unplayable("The song could not be decrypted.") }
+        guard status == CCCryptorStatus(kCCSuccess), let cryptor = created else { throw LastWaveError.unplayable("The song could not be decrypted.") }
         defer { CCCryptorRelease(cryptor) }
         var moved = 0
         var skipped = [UInt8](repeating: 0, count: 16)
         if used > 0 { status = CCCryptorUpdate(cryptor, counter, used, &skipped, 16, &moved) }
-        if status == kCCSuccess {
+        if status == CCCryptorStatus(kCCSuccess) {
             status = buffer.withUnsafeMutableBytes { bytes in
                 let start = bytes.baseAddress?.advanced(by: range.lowerBound)
                 return CCCryptorUpdate(cryptor, start, range.count, start, range.count, &moved)
             }
         }
-        guard status == kCCSuccess else { throw LastWaveError.unplayable("The song could not be decrypted.") }
+        guard status == CCCryptorStatus(kCCSuccess) else { throw LastWaveError.unplayable("The song could not be decrypted.") }
     }
 }

@@ -19,7 +19,8 @@ struct EqualizerTests {
         let list = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
         let step = interleaved ? 2 : 1
         let left = try #require(list[0].mData?.assumingMemoryBound(to: Float.self))
-        let right = interleaved ? left + 1 : try #require(list[1].mData?.assumingMemoryBound(to: Float.self))
+        let second = list.count > 1 ? list[1].mData?.assumingMemoryBound(to: Float.self) : left + 1
+        let right = try #require(second)
         var input: [Float] = []
         var output: [Float] = []
         for round in 0..<60 {
@@ -47,11 +48,14 @@ struct EqualizerTests {
         settings.isEnabled = true
         settings.gains[band] = wanted
         let centre = EqualizerSettings.frequencies[band]
-        #expect(abs(gain(try run(settings, frequency: centre)) - wanted) < 0.1)
-        #expect(abs(gain(try run(settings, frequency: centre, interleaved: true)) - wanted) < 0.1)
+        let boost = try gain(run(settings, frequency: centre))
+        #expect(abs(boost - wanted) < 0.1)
+        let interleavedBoost = try gain(run(settings, frequency: centre, interleaved: true))
+        #expect(abs(interleavedBoost - wanted) < 0.1)
         // Three octaves away hardly anything changes.
         let far = band < 5 ? centre * 8 : centre / 8
-        #expect(abs(gain(try run(settings, frequency: far))) < 0.7)
+        let leak = try gain(run(settings, frequency: far))
+        #expect(abs(leak) < 0.7)
     }
 
     @Test func flatOrSwitchedOffLeavesSamplesAlone() throws {
@@ -65,9 +69,11 @@ struct EqualizerTests {
         var settings = EqualizerSettings()
         settings.isEnabled = true
         settings.preamp = -4
-        #expect(abs(gain(try run(settings, trackGain: -3, frequency: 1_000)) + 7) < 0.05)
+        let both = try gain(run(settings, trackGain: -3, frequency: 1_000))
+        #expect(abs(both + 7) < 0.05)
         settings.isEnabled = false
-        #expect(abs(gain(try run(settings, trackGain: -3, frequency: 1_000)) + 3) < 0.05)
+        let trackOnly = try gain(run(settings, trackGain: -3, frequency: 1_000))
+        #expect(abs(trackOnly + 3) < 0.05)
     }
 
     @Test func neverClips() throws {
@@ -86,7 +92,8 @@ struct EqualizerTests {
         var settings = EqualizerSettings()
         settings.isEnabled = true
         settings.gains[9] = 12
-        #expect(abs(gain(try run(settings, frequency: 5_000, sampleRate: 22_050))) < 0.01)
+        let change = try gain(run(settings, frequency: 5_000, sampleRate: 22_050))
+        #expect(abs(change) < 0.01)
     }
 
     /// Runs a real tap over decoded music, which the unit tests above cannot show.
@@ -114,6 +121,7 @@ struct EqualizerTests {
         let control = EqualizerControl()
         control.set(EqualizerSettings(), trackGain: -6)
         let mix = try #require(control.audioMix(for: track))
-        #expect(abs(10 * log10(try power(mix) / power(nil)) + 6) < 0.1)
+        let change = try 10 * log10(power(mix) / power(nil))
+        #expect(abs(change + 6) < 0.1)
     }
 }

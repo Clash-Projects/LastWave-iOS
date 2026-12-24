@@ -64,7 +64,7 @@ extension MediaLayout {
         var header = [UInt8](try await http.fetch(headerRange).data)
         guard header.count == Int(headerRange.size) else { throw [UInt8].damaged }
 
-        let decryptor = plan.encrypted ? try CencDecryptor(clearing: &header, plan: plan) : nil
+        let decryptor = try plan.encrypted ? CencDecryptor(clearing: &header, plan: plan) : nil
         let boxes = try header.boxes(in: 0..<header.count)
         guard let moov = boxes.first(where: { $0.type == "moov" }) else { throw [UInt8].damaged }
         try FragmentedMP4.clearDurations(in: &header, moov: moov)
@@ -164,7 +164,7 @@ actor StreamedMedia {
 
     /// Everything from `offset` to the end of the piece that holds it.
     func data(at offset: Int64) async throws -> Data {
-        let layout = try await layout()
+        let layout = try await self.layout()
         guard offset >= 0, offset < layout.length else { throw [UInt8].damaged }
         let index = layout.pieces.lastIndex { $0.offset <= offset }
         let first = index ?? 0

@@ -69,7 +69,8 @@ private func be(_ value: Int, _ count: Int = 4) -> [UInt8] { (0..<count).map { U
             let mvex = try #require(try head.box("mvex", in: moov.content))
             try head.write(UInt64(moov.end - moov.start + 16), at: moov.start, bytes: 4)
             try head.write(UInt64(mvex.end - mvex.start + 16), at: mvex.start, bytes: 4)
-            head.insert(contentsOf: be(16) + Array("mehd".utf8) + be(0) + be(180_000), at: mvex.content.lowerBound)
+            let mehdBox: [UInt8] = [be(16), Array("mehd".utf8), be(0), be(180_000)].flatMap { $0 }
+            head.insert(contentsOf: mehdBox, at: mvex.content.lowerBound)
         }
         var body: [UInt8] = []
         var starts: [(Int, Int)] = []
@@ -84,19 +85,29 @@ private func be(_ value: Int, _ count: Int = 4) -> [UInt8] { (0..<count).map { U
             body += part
         }
         if sidx {
-            var box = be(32 + 12 * starts.count) + Array("sidx".utf8) + be(0) + be(1) + be(scale) + be(0) + be(0) + be(starts.count)
+            let fields: [[UInt8]] = [be(32 + 12 * starts.count), Array("sidx".utf8), be(0), be(1), be(scale), be(0), be(0), be(starts.count)]
+            var box: [UInt8] = fields.flatMap { $0 }
             for (index, start) in starts.enumerated() {
-                let next = index + 1 < starts.count ? starts[index + 1] : (body.count, one * repeats)
-                box += be(next.0 - start.0) + be(next.1 - start.1) + be(0x9000_0000)
+                let next: (Int, Int) = index + 1 < starts.count ? starts[index + 1] : (body.count, one * repeats)
+                box += be(next.0 - start.0)
+                box += be(next.1 - start.1)
+                box += be(0x9000_0000)
             }
             head += box
         }
         var tail: [UInt8] = []
         if mfra {
             var entries: [UInt8] = []
-            for start in starts { entries += be(start.1, 8) + be(start.0 + head.count, 8) + [1, 1, 1] }
-            let tfra = be(24 + entries.count) + Array("tfra".utf8) + [1, 0, 0, 0] + be(1) + be(0) + be(starts.count) + entries
-            tail = be(8 + tfra.count + 16) + Array("mfra".utf8) + tfra + be(16) + Array("mfro".utf8) + be(0) + be(8 + tfra.count + 16)
+            for start in starts {
+                entries += be(start.1, 8)
+                entries += be(start.0 + head.count, 8)
+                entries += [1, 1, 1]
+            }
+            let tfraFields: [[UInt8]] = [be(24 + entries.count), Array("tfra".utf8), [1, 0, 0, 0], be(1), be(0), be(starts.count), entries]
+            let tfra: [UInt8] = tfraFields.flatMap { $0 }
+            let size = 8 + tfra.count + 16
+            let tailFields: [[UInt8]] = [be(size), Array("mfra".utf8), tfra, be(16), Array("mfro".utf8), be(0), be(size)]
+            tail = tailFields.flatMap { $0 }
         }
         return head + body + tail
     }
