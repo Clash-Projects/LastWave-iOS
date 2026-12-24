@@ -4,76 +4,90 @@ import SwiftUI
 struct EqualizerView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Leaves a cut-off band at the edge of every phone, which shows that there are more.
     @ScaledMetric(relativeTo: .caption) private var bandWidth: CGFloat = 52
 
     var body: some View {
         @Bindable var settings = services.settings
-        Form {
-            Group {
-                Section {
-                    presetPicker(settings)
-                }
-                Section {
+        WaveScrollPage {
+            ConnectedGroup {
+                Toggle("Equalizer", isOn: $settings.equalizer.isEnabled).waveToggle()
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                WaveSectionTitle("Presets")
+                presets(settings)
+                    // Chips run off both edges of the screen.
+                    .padding(.horizontal, -Metrics.margin)
+            }
+            .modifier(OffState(isOn: settings.equalizer.isEnabled))
+            VStack(alignment: .leading, spacing: 12) {
+                WaveSectionTitle("Response")
+                VStack(spacing: Metrics.gridGap) {
                     ResponseChart(points: responseCurve(settings.equalizer.gains))
                         .frame(height: Metrics.cardArtwork)
-                        .listRowSeparator(.hidden)
+                        .padding(.horizontal, 16)
                     ViewThatFits(in: .horizontal) {
-                        bands($settings.equalizer.gains)
-                        ScrollView(.horizontal) { bands($settings.equalizer.gains) }
-                            .scrollIndicators(.hidden)
+                        faders($settings.equalizer)
+                        ScrollView(.horizontal) { faders($settings.equalizer) }.scrollIndicators(.hidden)
                     }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 12, trailing: 0))
                 }
-                Section {
-                    LabeledContent("Preamp", value: "\(gainLabel(settings.equalizer.preamp)) dB")
-                        .accessibilityHidden(true)
-                    Slider(value: halfSteps($settings.equalizer.preamp), in: EqualizerSettings.gainRange) {
-                        Text("Preamp")
-                    }
-                    .accessibilityValue("\(gainLabel(settings.equalizer.preamp)) decibels")
-                    .listRowSeparator(.hidden)
-                } footer: {
-                    Text("Lower this if raised bands sound distorted.")
-                }
+                .padding(.vertical, 16)
+                .background(Color.waveCard)
+                .clipShape(.rect(cornerRadius: Metrics.cardRadius, style: .continuous))
+                Text("Lower the preamp if raised bands sound distorted.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
-            .disabled(!settings.equalizer.isEnabled)
+            .modifier(OffState(isOn: settings.equalizer.isEnabled))
         }
         .navigationTitle("Equalizer")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            Toggle("Equalizer", isOn: $settings.equalizer.isEnabled)
-                .toggleStyle(.switch)
-                .labelsHidden()
-        }
     }
 
-    private func presetPicker(_ settings: AppSettings) -> some View {
-        let selection = Binding<EqualizerPreset?> {
-            EqualizerPreset.matching(settings.equalizer.gains)
-        } set: { preset in
-            guard let preset else { return }
-            withAnimation(reduceMotion ? nil : .smooth) { settings.equalizer.gains = preset.gains }
+    private func presets(_ settings: AppSettings) -> some View {
+        let current = EqualizerPreset.matching(settings.equalizer.gains)
+        return ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                if current == nil { Text("Custom").waveChip(isOn: true).accessibilityAddTraits(.isSelected) }
+                ForEach(EqualizerPreset.all) { preset in
+                    Button {
+                        withAnimation(reduceMotion ? nil : .snappy) { settings.equalizer.gains = preset.gains }
+                    } label: {
+                        Text(preset.name).waveChip(isOn: preset == current)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(preset == current ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, Metrics.margin)
         }
-        return Picker("Preset", selection: selection) {
-            if selection.wrappedValue == nil { Text("Custom").tag(EqualizerPreset?.none) }
-            ForEach(EqualizerPreset.all) { Text($0.name).tag(Optional($0)) }
-        }
+        .scrollIndicators(.hidden)
+        .sensoryFeedback(.selection, trigger: current)
     }
 
-    private func bands(_ gains: Binding<[Double]>) -> some View {
+    private func faders(_ equalizer: Binding<EqualizerSettings>) -> some View {
         HStack(spacing: 0) {
+            fader("Pre", spoken: "Preamp", gain: equalizer.preamp)
+            Rectangle().fill(Color.waveControl).frame(width: 1)
             ForEach(Array(EqualizerSettings.frequencies.enumerated()), id: \.offset) { index, frequency in
-                BandSlider(frequency: frequency, gain: gains[index])
-                    .frame(minWidth: max(Metrics.minTapTarget, bandWidth), maxWidth: .infinity)
+                fader(frequencyLabel(frequency), spoken: spokenFrequency(frequency), gain: equalizer.gains[index])
             }
         }
+        .padding(.horizontal, 8)
     }
 
-    // A stepped `Slider` would draw a tick for each of its 49 steps.
-    private func halfSteps(_ value: Binding<Double>) -> Binding<Double> {
-        Binding { value.wrappedValue } set: { value.wrappedValue = ($0 * 2).rounded() / 2 }
+    private func fader(_ label: String, spoken: String, gain: Binding<Double>) -> some View {
+        Fader(label: label, spokenLabel: spoken, gain: gain)
+            .frame(minWidth: max(Metrics.minTapTarget, bandWidth), maxWidth: .infinity)
     }
+
+    private func spokenFrequency(_ frequency: Double) -> String {
+        Measurement(value: frequency, unit: UnitFrequency.hertz).formatted(.measurement(width: .wide, usage: .asProvided))
+    }
+}
+
+private struct OffState: ViewModifier {
+    let isOn: Bool
+    func body(content: Content) -> some View { content.disabled(!isOn).opacity(isOn ? 1 : 0.4) }
 }
 
 private struct ResponseChart: View {
@@ -82,9 +96,9 @@ private struct ResponseChart: View {
     var body: some View {
         Chart(points) { point in
             AreaMark(x: .value("Frequency", point.frequency), yStart: .value("Zero", 0), yEnd: .value("Gain", point.gain))
-                .foregroundStyle(Color.accentColor.opacity(0.16))
+                .foregroundStyle(Color.waveAccent.opacity(0.16))
             LineMark(x: .value("Frequency", point.frequency), y: .value("Gain", point.gain))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.waveAccent)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
         }
         .chartXScale(domain: 20.0...20_000, type: .log)
@@ -93,7 +107,7 @@ private struct ResponseChart: View {
         .chartXAxis {
             AxisMarks(values: [100.0, 1_000, 10_000]) { value in
                 AxisGridLine()
-                AxisValueLabel { Text("\(frequencyLabel(value.as(Double.self) ?? 0)) Hz") }
+                AxisValueLabel(anchor: .top) { Text(frequencyLabel(value.as(Double.self) ?? 0)) }
             }
         }
         .chartYAxis {
@@ -107,38 +121,40 @@ private struct ResponseChart: View {
     }
 }
 
-private struct BandSlider: View {
+/// Upright slider that fills from zero.
+private struct Fader: View {
     private static let trackHeight: CGFloat = 200
-    private static let knob = CGSize(width: 24, height: 38)
+    private static let knobHeight: CGFloat = 12
 
-    let frequency: Double
+    let label: String
+    let spokenLabel: String
     @Binding var gain: Double
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         let range = EqualizerSettings.gainRange
-        let pointsPerDecibel = (Self.trackHeight - Self.knob.height) / (range.upperBound - range.lowerBound)
+        let pointsPerDecibel = (Self.trackHeight - Self.knobHeight) / (range.upperBound - range.lowerBound)
         let offset = -gain * pointsPerDecibel
-        VStack(spacing: 4) {
-            Text(gainLabel(gain)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+        VStack(spacing: 8) {
+            Text(gainLabel(gain)).monospacedDigit().foregroundStyle(.secondary)
             ZStack {
-                Capsule().fill(.quaternary).frame(width: 6)
-                Capsule().fill(.tint).frame(width: 6, height: abs(offset)).offset(y: offset / 2)
-                Capsule().fill(.white)
-                    .shadow(color: .black.opacity(0.24), radius: 3, y: 1)
-                    .frame(width: Self.knob.width, height: Self.knob.height)
+                Capsule().fill(Color.waveControl).frame(width: 14)
+                Rectangle().fill(Color.waveAccent).frame(width: 14, height: abs(offset)).offset(y: offset / 2)
+                // The ring in the card's colour parts the knob from the fill.
+                Capsule().fill(Color.waveAccent).strokeBorder(Color.waveCard, lineWidth: 3)
+                    .frame(width: 36, height: Self.knobHeight)
                     .offset(y: offset)
             }
             .frame(maxWidth: .infinity)
             .frame(height: Self.trackHeight)
-            .opacity(isEnabled ? 1 : 0.5)
             .contentShape(.rect)
             .gesture(VerticalDrag(isEnabled: isEnabled, pointsPerDecibel: pointsPerDecibel, gain: $gain))
-            Text(frequencyLabel(frequency)).font(.caption)
+            Text(label)
         }
+        .font(.caption)
         .lineLimit(1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Measurement(value: frequency, unit: UnitFrequency.hertz).formatted(.measurement(width: .wide, usage: .asProvided)))
+        .accessibilityLabel(spokenLabel)
         .accessibilityValue("\(gainLabel(gain)) decibels")
         .accessibilityAdjustableAction { direction in
             switch direction {

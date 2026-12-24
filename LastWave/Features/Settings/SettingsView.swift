@@ -3,80 +3,118 @@ import SwiftUI
 struct SettingsView: View {
     private static let source = URL(string: "https://github.com/Clash-Projects/LastWave-iOS")
     private static let license = URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")
+    private static let fontLicense = URL(string: "https://openfontlicense.org")
 
     @Environment(AppServices.self) private var services
 
     var body: some View {
         @Bindable var settings = services.settings
-        Form {
-            Section {
-                Picker("Appearance", selection: $settings.appearance) {
-                    ForEach(AppearanceMode.allCases) { mode in
-                        Text(mode == .system ? "Automatic" : mode.rawValue.capitalized).tag(mode)
-                    }
-                }
+        WaveScrollPage {
+            VStack(alignment: .leading, spacing: 12) {
+                WaveSectionTitle("Appearance")
+                WaveSegments(options: AppearanceMode.allCases, selection: $settings.appearance) { $0.rawValue.capitalized }
             }
-            Section {
-                qualityPicker("Wi-Fi Streaming", $settings.wifiQuality)
-                qualityPicker("Cellular Streaming", $settings.cellularQuality)
-                NavigationLink(value: Route.equalizer) {
-                    LabeledContent("Equalizer", value: equalizerSummary(settings.equalizer))
-                }
-                Toggle("Normalize Volume", isOn: $settings.normalizeLoudness)
-                Toggle("Autoplay", isOn: $settings.autoplay)
-            } header: {
-                Text("Audio")
-            } footer: {
-                Text("Lossless and higher use much more data. Autoplay continues with similar songs when the queue ends.")
+            ConnectedGroup(
+                title: "Audio",
+                footer: "Lossless and higher use much more data. Autoplay continues with similar songs when the queue ends."
+            ) {
+                QualityRow(title: "Wi-Fi Streaming", quality: $settings.wifiQuality)
+                QualityRow(title: "Cellular Streaming", quality: $settings.cellularQuality)
+                RouteRow(title: "Equalizer", value: equalizerSummary(settings.equalizer), route: .equalizer)
+                Toggle("Normalize Volume", isOn: $settings.normalizeLoudness).waveToggle()
+                Toggle("Autoplay", isOn: $settings.autoplay).waveToggle()
             }
-            Section("Downloads") {
-                qualityPicker("Download Quality", $settings.downloadQuality)
-                Toggle("Download over Cellular", isOn: $settings.downloadsOnCellular)
+            ConnectedGroup(title: "Downloads") {
+                QualityRow(title: "Download Quality", quality: $settings.downloadQuality)
+                Toggle("Download over Cellular", isOn: $settings.downloadsOnCellular).waveToggle()
             }
-            Section {
-                Toggle("Romanized Lyrics", isOn: $settings.showRomanizedLyrics)
-            } header: {
-                Text("Lyrics")
-            } footer: {
-                Text("Shows how lines in other scripts sound, in Latin letters.")
+            ConnectedGroup(title: "Lyrics", footer: "Shows how lines in other scripts sound, in Latin letters.") {
+                Toggle("Romanized Lyrics", isOn: $settings.showRomanizedLyrics).waveToggle()
             }
-            Section {
-                NavigationLink(value: Route.addons) {
-                    LabeledContent("Addons", value: services.addons.addons.count, format: .number)
-                }
-            } footer: {
-                Text("Addons find songs in other places, often in better quality.")
+            ConnectedGroup(title: "Addons", footer: "Addons find songs in other places, often in better quality.") {
+                RouteRow(title: "Installed", value: services.addons.addons.count.formatted(), route: .addons)
             }
-            Section {
-                Toggle("Live Activities", isOn: $settings.liveActivities)
-            } footer: {
-                Text("Shows the current song on the Lock Screen and in the Dynamic Island.")
+            ConnectedGroup(title: "Scrobbling", footer: "Sends what you play to your listening profile.") {
+                RouteRow(title: "Connected", value: connectedServices, route: .scrobbling)
             }
-            Section {
-                LabeledContent("Version", value: version)
-                if let source = Self.source { Link("Source Code", destination: source) }
-                if let license = Self.license { Link("License", destination: license) }
-            } header: {
-                Text("About")
-            } footer: {
-                Text("LastWave is free software under the GNU General Public License, version 3. It comes with no warranty.")
+            ConnectedGroup(title: "Live Activities", footer: "Also in the Dynamic Island, on iPhones that have one.") {
+                Toggle("Show on Lock Screen", isOn: $settings.liveActivities).waveToggle()
+            }
+            ConnectedGroup(
+                title: "About",
+                footer: "LastWave is free software under the GNU General Public License, version 3. It comes with no warranty."
+            ) {
+                ValueRow(title: "Version") { Text(version).foregroundStyle(.secondary) }
+                if let source = Self.source { LinkRow(title: "Source Code", url: source) }
+                if let license = Self.license { LinkRow(title: "License", url: license) }
+                if let fontLicense = Self.fontLicense { LinkRow(title: "Google Sans Flex License", url: fontLicense) }
             }
         }
         .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
-    private func qualityPicker(_ title: String, _ selection: Binding<AudioQuality>) -> some View {
-        Picker(title, selection: selection) {
-            ForEach(AudioQuality.allCases) { Text($0.title).tag($0) }
-        }
+    private var connectedServices: String {
+        let names = services.scrobbler.accounts.map(\.service.title)
+        return names.isEmpty ? "None" : names.formatted(.list(type: .and, width: .narrow))
     }
 
     private func equalizerSummary(_ equalizer: EqualizerSettings) -> String {
         equalizer.isEnabled ? EqualizerPreset.matching(equalizer.gains)?.name ?? "Custom" : "Off"
+    }
+}
+
+private struct RouteRow: View {
+    let title: String
+    let value: String
+    let route: Route
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        Button { navigator.open(route) } label: {
+            ValueRow(title: title) { Text(value).foregroundStyle(.secondary) }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct LinkRow: View {
+    let title: String
+    let url: URL
+
+    var body: some View {
+        Link(destination: url) {
+            ValueRow(title: title) {
+                Image(systemName: "arrow.up.right").font(.footnote.bold()).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct QualityRow: View {
+    let title: String
+    @Binding var quality: AudioQuality
+
+    var body: some View {
+        ValueRow(title: title) {
+            Menu {
+                Picker(title, selection: $quality) {
+                    ForEach(AudioQuality.allCases) { Text($0.title).tag($0) }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(quality.title)
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                }
+                .waveChip()
+            }
+            .accessibilityLabel(title)
+            .accessibilityValue(quality.title)
+        }
     }
 }
