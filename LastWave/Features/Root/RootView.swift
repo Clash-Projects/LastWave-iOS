@@ -24,7 +24,7 @@ struct RootView: View {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 stack(.home) { HomeView() }
             }
-            Tab("Library", systemImage: "music.note.square.stack.fill", value: AppTab.library) {
+            Tab("Library", systemImage: "square.stack.fill", value: AppTab.library) {
                 stack(.library) { LibraryView() }
             }
             Tab(value: AppTab.search, role: .search) {

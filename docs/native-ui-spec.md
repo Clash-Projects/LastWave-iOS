@@ -20,7 +20,7 @@ The bar: someone who opens LastWave next to Apple Music should not be able to te
 
 ## Shell (player track)
 
-- `TabView` with `Tab`: Home `house.fill`, Library `music.note.square.stack.fill`, and Search with `role: .search`.
+- `TabView` with `Tab`: Home `house.fill`, Library `square.stack.fill`, and Search with `role: .search`.
 - iOS 26: `.tabViewBottomAccessory { MiniPlayer() }` and `.tabBarMinimizeBehavior(.onScrollDown)`. Show no accessory while nothing is loaded.
 - iOS 18: the mini player floats above the tab bar in a `safeAreaInset(edge: .bottom)` placed inside each tab, 8 pt side inset, 56 pt high, 14 pt continuous corners, `floatingGlass`. Lists must scroll clear of it.
 - Each tab owns a `NavigationStack` bound to `navigator.path(for:)`.

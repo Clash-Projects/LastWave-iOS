@@ -2,7 +2,7 @@ name: Native iOS CI
 
 on:
   push:
-    branches: ["feat/native-swiftui", "native/**", "!native/integration"]
+    branches: ["feat/native-swiftui", "native/**"]
     paths: ["LastWave/**", "LastWaveWidgets/**", "LastWaveTests/**", "scripts/**", "project.yml", ".github/workflows/ios-ci.yml"]
   workflow_dispatch:
 
@@ -20,6 +20,7 @@ env:
 jobs:
   test:
     name: Build, test and screenshots
+    if: github.ref_name != 'native/integration'  # only packages, for a quick IPA
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -153,8 +154,9 @@ jobs:
 
   package:
     name: Unsigned IPA
-    if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["feat/native-swiftui", "native/ci"]'), github.ref_name)
-    runs-on: macos-latest
+    if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["feat/native-swiftui", "native/ci", "native/integration"]'), github.ref_name)
+    # Needs no simulator, and these runners are free much sooner than the Apple silicon ones.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1

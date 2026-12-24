@@ -44,8 +44,9 @@ struct TrackRow: View {
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
 
             Menu { TrackMenu(track: track) } label: {
+                // `.secondary` alone would be a paler accent colour inside a menu.
                 Image(systemName: "ellipsis")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
                     .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
                     .contentShape(.rect)
             }
