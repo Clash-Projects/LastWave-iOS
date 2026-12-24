@@ -20,9 +20,6 @@ env:
 jobs:
   test:
     name: Build, test and screenshots
-    if: github.ref_name != 'native/integration'  # only packages, for a quick IPA
-    # GitHub's own Apple silicon runners can take 20 minutes to start or never do. This one is paid for after 75 minutes
-    # a month, so only the slowest job uses it.
     runs-on: blacksmith-12vcpu-macos-26
     timeout-minutes: 45
     steps:
@@ -81,7 +78,7 @@ jobs:
         # native/ci is where this workflow itself is worked on.
         if: >-
           !cancelled() && steps.build.outcome == 'success' && (github.event_name == 'workflow_dispatch' ||
-          contains(fromJSON('["feat/native-swiftui", "native/player", "native/browse", "native/library", "native/widgets", "native/ci"]'), github.ref_name))
+          contains(fromJSON('["feat/native-swiftui", "native/player", "native/browse", "native/library", "native/widgets", "native/ci", "native/integration"]'), github.ref_name))
         run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots main
 
       - uses: actions/upload-artifact@v7.0.2
@@ -101,9 +98,9 @@ jobs:
 
   ios18:
     name: iOS 18 screenshots
-    if: contains(fromJSON('["feat/native-swiftui", "native/player"]'), github.ref_name)
+    if: contains(fromJSON('["feat/native-swiftui", "native/player", "native/integration"]'), github.ref_name)
     # The newer image has no iOS 18 simulators.
-    runs-on: macos-15
+    runs-on: blacksmith-12vcpu-macos-15
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -157,8 +154,7 @@ jobs:
   package:
     name: Unsigned IPA
     if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["feat/native-swiftui", "native/ci", "native/integration"]'), github.ref_name)
-    # Needs no simulator, and these runners are free much sooner than the Apple silicon ones.
-    runs-on: macos-26-intel
+    runs-on: blacksmith-12vcpu-macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
