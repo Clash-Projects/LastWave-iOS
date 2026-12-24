@@ -23,6 +23,8 @@ final class Navigator {
     var isNowPlayingOpen = false
     /// Songs waiting for the "Add to Playlist" sheet.
     var playlistPicker: PlaylistPicker?
+    /// Text in the search field; set it to open Search with results.
+    var searchQuery = ""
     /// Sheet Now Playing opens with, set by screenshots.
     var nowPlayingPanel: NowPlayingPanel?
 

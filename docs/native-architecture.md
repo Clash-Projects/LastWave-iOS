@@ -12,12 +12,15 @@ SwiftUI, Swift 6 with complete concurrency checking, iOS 18+. No third-party pac
 
 | Path | Owner | Must provide |
 |---|---|---|
-| `LastWave/App`, `Contracts`, `Shared`, `Demo`, `Generated`, `project.yml`, `docs` | Lead (locked) | |
+| `LastWave/App`, `Contracts`, `Shared/*.swift`, `Demo`, `Generated`, `project.yml`, `docs` | Lead (locked) | |
 | `LastWave/Audio`, `LastWaveTests/Audio` | Audio | `PlayerEngine`, `HybridFileWriter` |
 | `LastWave/Services/YouTube`, `LastWaveTests/YouTube` | YouTube | `YouTubeCatalog`, `YouTubeStreamResolver` |
 | `LastWave/Services/{Addons,Lyrics,Storage,Downloads}`, `LastWaveTests/Services` | Addons and data | `AddonStore`, `AddonStreamResolver`, `LyricsRepository`, `LibraryStore`, `DownloadManager` |
-| `LastWave/Features`, `LastWave/DesignSystem`, `LastWave/Resources`, `LastWaveTests/UI` | UI | `RootView` |
-| `LastWaveWidgets`, `LastWave/LiveActivity`, `LastWaveTests/Widgets` | Widgets | `NowPlayingBridge` |
+| `LastWave/DesignSystem`, `LastWave/Resources` | Lead (locked) | |
+| `LastWave/Features/{Root,Player}`, `LastWaveTests/UI/Player` | Player UI | `RootView`, `MiniPlayer`, `NowPlayingView` |
+| `LastWave/Features/Browse`, `LastWaveTests/UI/Browse` | Browse UI | Home, Search, album, artist and playlist views |
+| `LastWave/Features/{Library,Settings}`, `LastWaveTests/UI/Library` | Library UI | Library, lists, Downloads, Settings, Addons, Equaliser |
+| `LastWaveWidgets`, `LastWave/LiveActivity`, `LastWave/Shared/WidgetViews`, `LastWaveTests/Widgets` | Widgets | `NowPlayingBridge`, `WidgetPreviewScreen` |
 | `.github/workflows/ios-ci.yml`, `scripts` | CI and visual QA | Screenshots, IPA |
 
 Someone who needs a change in another owner's path asks the lead; they do not edit it.
