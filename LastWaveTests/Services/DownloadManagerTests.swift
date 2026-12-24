@@ -7,7 +7,7 @@ private struct StubResolver: StreamResolving {
     var answer: @Sendable (Track, Bool) async throws -> StreamSource
 
     func stream(for track: Track, quality: AudioQuality, fresh: Bool) async throws -> AudioStream {
-        AudioStream(source: try await answer(track, fresh), quality: StreamQuality(codec: .flac, bitDepth: 16), provider: "Test")
+        AudioStream(source: try await answer(track, fresh), quality: StreamQuality(codec: .flac, bitDepth: 16), provider: "Test", duration: 200)
     }
 }
 
@@ -138,6 +138,7 @@ struct DownloadManagerTests {
         #expect(second.items.map(\.id) == ["b"])
         #expect(second.state(for: "b") == .done(bytes: 100))
         #expect(second.localStream(for: "b")?.quality.codec == .flac)
+        #expect(second.localStream(for: "b")?.duration == 200)
         second.remove("b")
         await second.finishSaving()
         #expect(makeManager().items.isEmpty)

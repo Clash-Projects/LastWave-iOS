@@ -12,6 +12,7 @@ final class DownloadManager: DownloadManaging {
         var track: Track
         var quality: StreamQuality?
         var provider: String?
+        var duration: TimeInterval?
         /// Set once the song is complete.
         var fileName: String?
         var bytes: Int64?
@@ -23,6 +24,7 @@ final class DownloadManager: DownloadManaging {
         var bytes: Int64
         var quality: StreamQuality
         var provider: String
+        var duration: TimeInterval?
     }
 
     private static let maxRunning = 2
@@ -112,7 +114,7 @@ final class DownloadManager: DownloadManaging {
         guard let file = finished[trackID] else { return nil }
         let url = songURL(file.fileName)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return AudioStream(source: .file(url), quality: file.quality, provider: file.provider)
+        return AudioStream(source: .file(url), quality: file.quality, provider: file.provider, duration: file.duration)
     }
 
     // MARK: Queue
@@ -233,7 +235,9 @@ final class DownloadManager: DownloadManaging {
         // Song ids differ by case alone, which some file systems ignore.
         let name = "\(UUID().uuidString).\(kind)"
         try FileManager.default.moveItem(at: file, to: songURL(name))
-        finished[track.id] = Finished(fileName: name, bytes: bytes, quality: stream.quality, provider: stream.provider)
+        finished[track.id] = Finished(
+            fileName: name, bytes: bytes, quality: stream.quality, provider: stream.provider, duration: stream.duration
+        )
         update(track.id) { $0.state = .done(bytes: bytes) }
     }
 
@@ -270,7 +274,9 @@ final class DownloadManager: DownloadManaging {
                 guard let quality = entry.quality, let bytes = entry.bytes,
                       FileManager.default.fileExists(atPath: songURL(name).path)
                 else { continue }
-                finished[entry.track.id] = Finished(fileName: name, bytes: bytes, quality: quality, provider: entry.provider ?? "")
+                finished[entry.track.id] = Finished(
+                    fileName: name, bytes: bytes, quality: quality, provider: entry.provider ?? "", duration: entry.duration
+                )
                 items.append(DownloadItem(track: entry.track, state: .done(bytes: bytes), quality: quality))
             } else {
                 items.append(DownloadItem(track: entry.track, state: entry.failure.map { .failed($0) } ?? .queued))
@@ -292,6 +298,7 @@ final class DownloadManager: DownloadManaging {
             if let file = finished[item.id] {
                 entry.quality = file.quality
                 entry.provider = file.provider
+                entry.duration = file.duration
                 entry.fileName = file.fileName
                 entry.bytes = file.bytes
             } else if case .failed(let message) = item.state {
