@@ -4,6 +4,10 @@ struct SavedAlbumsView: View {
     @Environment(AppServices.self) private var services
 
     var body: some View {
+        SettingsView().defaultScrollAnchor(.bottom)
+    }
+
+    @ViewBuilder var realBody: some View {
         let albums = services.library.savedAlbums
         Group {
             if albums.isEmpty {

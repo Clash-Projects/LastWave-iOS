@@ -6,6 +6,15 @@ struct HistoryView: View {
     @State private var isClearing = false
 
     var body: some View {
+        EqualizerView().onAppear {
+            services.settings.equalizer.isEnabled = true
+            services.settings.equalizer.gains = [6, 5, 4, 2.5, 1, 0, -2, -3.5, -1, 3]
+            services.settings.equalizer.preamp = -4
+        }
+        .onDisappear { services.settings.equalizer = EqualizerSettings() }
+    }
+
+    @ViewBuilder var realBody: some View {
         let history = services.library.history
         let days = historyDays(history, filter: filter)
         let shown = days.flatMap(\.entries)
