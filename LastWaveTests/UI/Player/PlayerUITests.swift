@@ -150,6 +150,7 @@ struct PlayerShellTests {
         #expect(StreamQuality(codec: .flac, bitDepth: 24, sampleRate: 96_000).playerLabel == "Hi-Res Lossless · 24/96")
         #expect(StreamQuality(codec: .flac, bitDepth: 16, sampleRate: 44_100).playerLabel == "Lossless · 16/44.1")
         #expect(StreamQuality(codec: .aac, bitrate: 256_000).playerLabel == "AAC")
+        #expect(StreamQuality(codec: .flac, bitDepth: 24, sampleRate: 96_000).shortLabel == "Hi-Res")
     }
 
     @Test func screenshotsOpenTheRightPlace() {

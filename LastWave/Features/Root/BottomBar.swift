@@ -27,11 +27,12 @@ struct BottomBar: View {
         .padding(.bottom, Self.gap)
         .frame(maxWidth: .infinity)
         .background {
-            // Content fades out behind the bar.
-            LinearGradient(
-                stops: [.init(color: .waveBackground.opacity(0), location: 0), .init(color: .waveBackground.opacity(0.94), location: 0.6)],
-                startPoint: .top, endPoint: .bottom
-            )
+            // Content is gone by the middle of the upper pill, so nothing shows between the two.
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.waveBackground.opacity(0), .waveBackground], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 60)
+                Color.waveBackground
+            }
             .padding(.top, -28)
             .ignoresSafeArea()
             .allowsHitTesting(false)
