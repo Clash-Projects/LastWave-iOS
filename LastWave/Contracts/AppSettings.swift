@@ -1,0 +1,66 @@
+import Foundation
+import Observation
+import SwiftUI
+
+enum AppearanceMode: String, CaseIterable, Identifiable, Sendable {
+    case system, light, dark
+    var id: Self { self }
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
+struct EqualizerSettings: Codable, Hashable, Sendable {
+    static let frequencies: [Double] = [32, 64, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000]
+    static let gainRange: ClosedRange<Double> = -12...12
+
+    var isEnabled = false
+    /// In dB.
+    var preamp = 0.0
+    /// In dB, one per entry of `frequencies`.
+    var gains = Array(repeating: 0.0, count: EqualizerSettings.frequencies.count)
+}
+
+@MainActor
+@Observable
+final class AppSettings {
+    var appearance: AppearanceMode { didSet { store.set(appearance.rawValue, forKey: "appearance") } }
+    var wifiQuality: AudioQuality { didSet { store.set(wifiQuality.rawValue, forKey: "wifiQuality") } }
+    var cellularQuality: AudioQuality { didSet { store.set(cellularQuality.rawValue, forKey: "cellularQuality") } }
+    var downloadQuality: AudioQuality { didSet { store.set(downloadQuality.rawValue, forKey: "downloadQuality") } }
+    var downloadsOnCellular: Bool { didSet { store.set(downloadsOnCellular, forKey: "downloadsOnCellular") } }
+    /// Keeps playing similar songs when the queue ends.
+    var autoplay: Bool { didSet { store.set(autoplay, forKey: "autoplay") } }
+    var normalizeLoudness: Bool { didSet { store.set(normalizeLoudness, forKey: "normalizeLoudness") } }
+    var showRomanizedLyrics: Bool { didSet { store.set(showRomanizedLyrics, forKey: "showRomanizedLyrics") } }
+    var liveActivities: Bool { didSet { store.set(liveActivities, forKey: "liveActivities") } }
+    var equalizer: EqualizerSettings {
+        didSet { store.set(try? JSONEncoder().encode(equalizer), forKey: "equalizer") }
+    }
+
+    @ObservationIgnored private let store: UserDefaults
+
+    init(store: UserDefaults = .standard) {
+        self.store = store
+        func value<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
+            store.string(forKey: key).flatMap(T.init(rawValue:)) ?? fallback
+        }
+        func flag(_ key: String, _ fallback: Bool) -> Bool { store.object(forKey: key) as? Bool ?? fallback }
+
+        appearance = value("appearance", .system)
+        wifiQuality = value("wifiQuality", .lossless)
+        cellularQuality = value("cellularQuality", .high)
+        downloadQuality = value("downloadQuality", .lossless)
+        downloadsOnCellular = flag("downloadsOnCellular", false)
+        autoplay = flag("autoplay", true)
+        normalizeLoudness = flag("normalizeLoudness", true)
+        showRomanizedLyrics = flag("showRomanizedLyrics", true)
+        liveActivities = flag("liveActivities", true)
+        let saved = store.data(forKey: "equalizer").flatMap { try? JSONDecoder().decode(EqualizerSettings.self, from: $0) }
+        equalizer = saved.flatMap { $0.gains.count == EqualizerSettings.frequencies.count ? $0 : nil } ?? EqualizerSettings()
+    }
+}

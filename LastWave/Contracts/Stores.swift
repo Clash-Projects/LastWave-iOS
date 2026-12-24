@@ -1,0 +1,176 @@
+import Foundation
+import Observation
+
+// UI reads these through existentials. Every implementation is an `@Observable` class.
+
+enum PlaybackState: Hashable, Sendable {
+    case idle, loading, playing, paused
+    case failed(String)
+}
+
+enum RepeatMode: String, Codable, CaseIterable, Sendable { case off, all, one }
+
+enum SleepTimer: Hashable, Sendable {
+    case at(Date)
+    case endOfTrack
+}
+
+struct QueueEntry: Codable, Hashable, Identifiable, Sendable {
+    /// Unique per queue slot, since one song can be queued twice.
+    var id = UUID()
+    var track: Track
+}
+
+/// Implemented by `PlayerEngine`.
+@MainActor
+protocol PlayerControlling: AnyObject, Observable {
+    var state: PlaybackState { get }
+    /// In play order, including already played entries.
+    var queue: [QueueEntry] { get }
+    var currentIndex: Int? { get }
+    var duration: TimeInterval { get }
+    /// Refreshed about twice a second; use `livePosition(at:)` for animation.
+    var position: TimeInterval { get }
+    var isShuffled: Bool { get }
+    var repeatMode: RepeatMode { get }
+    var rate: Float { get }
+    var sleepTimer: SleepTimer? { get }
+    var streamQuality: StreamQuality? { get }
+    var streamProvider: String? { get }
+
+    /// Frame-accurate position, for word-synced lyrics.
+    func livePosition(at date: Date) -> TimeInterval
+
+    func play(_ tracks: [Track], startingAt index: Int)
+    func resume()
+    func pause()
+    func next()
+    /// Restarts the song when more than three seconds in.
+    func previous()
+    func seek(to position: TimeInterval)
+    func jump(to entryID: QueueEntry.ID)
+
+    func playNext(_ tracks: [Track])
+    func append(_ tracks: [Track])
+    func removeFromQueue(_ entryID: QueueEntry.ID)
+    /// Same semantics as `Array.move(fromOffsets:toOffset:)` on `queue`.
+    func moveQueue(fromOffsets source: IndexSet, toOffset destination: Int)
+
+    func setShuffled(_ on: Bool)
+    func setRepeatMode(_ mode: RepeatMode)
+    func setRate(_ rate: Float)
+    func setSleepTimer(_ timer: SleepTimer?)
+}
+
+extension PlayerControlling {
+    var current: Track? { currentEntry?.track }
+    var currentEntry: QueueEntry? {
+        guard let currentIndex, queue.indices.contains(currentIndex) else { return nil }
+        return queue[currentIndex]
+    }
+    var isPlaying: Bool { state == .playing }
+    func togglePlayPause() { state == .playing || state == .loading ? pause() : resume() }
+}
+
+struct UserPlaylist: Codable, Hashable, Identifiable, Sendable {
+    var id: UUID
+    var name: String
+    var tracks: [Track]
+    var modifiedAt: Date
+}
+
+struct HistoryEntry: Codable, Hashable, Identifiable, Sendable {
+    var id: UUID
+    var track: Track
+    var playedAt: Date
+}
+
+/// Implemented by `LibraryStore`.
+@MainActor
+protocol LibraryStoring: AnyObject, Observable {
+    /// Newest first, as are all lists here.
+    var liked: [Track] { get }
+    var playlists: [UserPlaylist] { get }
+    var savedAlbums: [AlbumSummary] { get }
+    var savedArtists: [ArtistSummary] { get }
+    var history: [HistoryEntry] { get }
+    var recentSearches: [String] { get }
+
+    func isLiked(_ trackID: Track.ID) -> Bool
+    func setLiked(_ track: Track, _ liked: Bool)
+    func isSaved(_ item: CatalogItem) -> Bool
+    /// Albums and artists only; other kinds are ignored.
+    func setSaved(_ item: CatalogItem, _ saved: Bool)
+
+    @discardableResult
+    func createPlaylist(named name: String, tracks: [Track]) -> UserPlaylist
+    func renamePlaylist(_ id: UserPlaylist.ID, to name: String)
+    func deletePlaylist(_ id: UserPlaylist.ID)
+    func add(_ tracks: [Track], to id: UserPlaylist.ID)
+    func removeTracks(at offsets: IndexSet, from id: UserPlaylist.ID)
+    func moveTracks(in id: UserPlaylist.ID, fromOffsets source: IndexSet, toOffset destination: Int)
+
+    func recordPlay(_ track: Track)
+    func clearHistory()
+    func recordSearch(_ query: String)
+    func clearRecentSearches()
+}
+
+struct DownloadItem: Hashable, Identifiable, Sendable {
+    enum State: Hashable, Sendable {
+        case queued
+        case downloading(Double)
+        case done(bytes: Int64)
+        case failed(String)
+    }
+
+    var track: Track
+    var state: State
+    var quality: StreamQuality?
+    var id: Track.ID { track.id }
+}
+
+/// Implemented by `DownloadManager`.
+@MainActor
+protocol DownloadManaging: AnyObject, Observable {
+    var items: [DownloadItem] { get }
+    var totalBytes: Int64 { get }
+    func state(for trackID: Track.ID) -> DownloadItem.State?
+    func download(_ tracks: [Track])
+    /// Cancels a running download, or deletes a finished one.
+    func remove(_ trackID: Track.ID)
+    func removeAll()
+    func localStream(for trackID: Track.ID) -> AudioStream?
+}
+
+struct InstalledAddon: Codable, Hashable, Identifiable, Sendable {
+    var id: UUID
+    var name: String
+    var version: String
+    /// Often holds a personal token: keep it in the Keychain and never show or log it whole.
+    var baseURL: URL
+    var isEnabled: Bool
+
+    var host: String { baseURL.host() ?? "Addon" }
+}
+
+enum AddonHealth: Hashable, Sendable {
+    case unknown, checking
+    case ok(String)
+    case failed(String)
+}
+
+/// Implemented by `AddonStore`.
+@MainActor
+protocol AddonManaging: AnyObject, Observable {
+    /// In priority order.
+    var addons: [InstalledAddon] { get }
+    func health(of id: InstalledAddon.ID) -> AddonHealth
+    /// Accepts any address a person might paste, with or without `/manifest.json`.
+    @discardableResult
+    func install(from address: String) async throws -> InstalledAddon
+    func remove(_ id: InstalledAddon.ID)
+    func setEnabled(_ id: InstalledAddon.ID, _ enabled: Bool)
+    func move(fromOffsets source: IndexSet, toOffset destination: Int)
+    func checkHealth(of id: InstalledAddon.ID) async
+}
