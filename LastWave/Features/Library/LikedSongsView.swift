@@ -23,7 +23,8 @@ struct LikedSongsView: View {
                 }
             }
         }
+        .wavePage()
         .navigationTitle("Liked Songs")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

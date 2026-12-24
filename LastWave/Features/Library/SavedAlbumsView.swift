@@ -9,19 +9,18 @@ struct SavedAlbumsView: View {
             if albums.isEmpty {
                 ContentUnavailableView("No Albums", systemImage: "square.stack", description: Text("Albums you save will appear here."))
             } else {
-                ScrollView {
+                WaveScrollPage {
                     AlbumGrid(albums: albums) { album in
                         Button("Remove from Library", systemImage: "trash", role: .destructive) {
                             services.library.setSaved(.album(album), false)
                         }
                     }
-                    .padding(.horizontal, Metrics.margin)
-                    .padding(.vertical, 12)
                 }
             }
         }
+        .wavePage()
         .navigationTitle("Albums")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

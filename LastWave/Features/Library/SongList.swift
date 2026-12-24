@@ -1,9 +1,5 @@
 import SwiftUI
 
-extension EdgeInsets {
-    static let listRow = EdgeInsets(top: 0, leading: Metrics.margin, bottom: 0, trailing: Metrics.margin)
-}
-
 /// Play and Shuffle above song rows that can be sorted, filtered, removed and, in stored order, moved.
 struct SongList<Header: View>: View {
     let tracks: [Track]
@@ -11,6 +7,7 @@ struct SongList<Header: View>: View {
     /// Offsets into `tracks`, whatever is shown.
     let remove: (IndexSet) -> Void
     var move: ((IndexSet, Int) -> Void)?
+    /// Rows of a `waveList`.
     @ViewBuilder let header: Header
 
     @Environment(AppServices.self) private var services
@@ -22,25 +19,17 @@ struct SongList<Header: View>: View {
         let shown = items.map(\.track)
         List {
             if filter.isEmpty {
-                Group {
-                    header
-                    if !tracks.isEmpty {
-                        PlayButtons(tracks: shown).padding(.vertical, 12).listRowSeparator(.hidden)
-                    }
-                }
-                .listRowInsets(.listRow)
+                header
+                if !tracks.isEmpty { PlayButtons(tracks: shown) }
             }
-            ForEach(items) { item in
-                TrackRow(track: item.track) {
-                    services.player.play(shown, startingAt: items.firstIndex { $0.id == item.id } ?? 0)
-                }
-                .listRowInsets(.listRow)
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                TrackRow(track: item.track) { services.player.play(shown, startingAt: index) }
+                    .cardRow(index: index, count: items.count)
             }
             .onDelete { offsets in remove(IndexSet(offsets.map { items[$0].index })) }
             .onMove(perform: moveAction)
         }
-        .listStyle(.plain)
-        .environment(\.defaultMinListRowHeight, 0)
+        .waveList()
         .overlay {
             if items.isEmpty, !filter.isEmpty { ContentUnavailableView.search(text: filter) }
         }
@@ -70,6 +59,7 @@ extension View {
     }
 }
 
+/// Play and Shuffle as a row of a `waveList`.
 struct PlayButtons: View {
     let tracks: [Track]
 
@@ -84,25 +74,17 @@ struct PlayButtons: View {
         }
         .frame(maxWidth: sizeClass == .regular ? 2 * Metrics.cardArtwork : .infinity)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12)
         .sensoryFeedback(.impact(weight: .light), trigger: starts)
+        .openRow()
     }
 
     @ViewBuilder
     private var buttons: some View {
-        Button { start(shuffled: false) } label: {
-            label("Play", symbol: "play.fill").foregroundStyle(Color(.systemBackground))
-        }
-        .prominentAction()
-        Button { start(shuffled: true) } label: { label("Shuffle", symbol: "shuffle") }
-            .secondaryAction()
-    }
-
-    private func label(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.headline)
-            .lineLimit(1)
-            // The button style adds 7 pt above and below, which makes 48.
-            .frame(maxWidth: .infinity, minHeight: 34)
+        Button("Play", systemImage: "play.fill") { start(shuffled: false) }
+            .buttonStyle(WavePillStyle(fillsWidth: true))
+        Button("Shuffle", systemImage: "shuffle") { start(shuffled: true) }
+            .buttonStyle(WavePillStyle(isProminent: false, fillsWidth: true))
     }
 
     private func start(shuffled: Bool) {
@@ -125,21 +107,5 @@ struct SongSortPicker: View {
             }
         }
         .pickerStyle(.menu)
-    }
-}
-
-/// Section title as a normal list row, so it scrolls away instead of sticking to the top.
-struct ListHeading: View {
-    let title: String
-    init(_ title: String) { self.title = title }
-
-    var body: some View {
-        Text(title)
-            .font(.title2.bold())
-            .accessibilityAddTraits(.isHeader)
-            .padding(.top, Metrics.sectionGap)
-            .padding(.bottom, 12)
-            .listRowInsets(.listRow)
-            .listRowSeparator(.hidden)
     }
 }

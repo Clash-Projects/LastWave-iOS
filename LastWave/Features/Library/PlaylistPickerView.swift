@@ -9,27 +9,26 @@ struct PlaylistPickerView: View {
 
     var body: some View {
         NavigationStack {
+            let playlists = services.library.playlists
             List {
-                Group {
-                    NewPlaylistButton { name in
-                        services.library.createPlaylist(named: name, tracks: tracks)
-                        close()
-                    }
-                    ForEach(services.library.playlists) { playlist in
-                        Button {
-                            services.library.add(tracks, to: playlist.id)
-                            close()
-                        } label: {
-                            PlaylistRow(playlist: playlist)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                NewPlaylistButton { name in
+                    services.library.createPlaylist(named: name, tracks: tracks)
+                    close()
                 }
-                .listRowInsets(.listRow)
+                .cardRow(index: 0, count: playlists.count + 1)
+                ForEach(Array(playlists.enumerated()), id: \.element.id) { index, playlist in
+                    Button {
+                        services.library.add(tracks, to: playlist.id)
+                        close()
+                    } label: {
+                        PlaylistRow(playlist: playlist)
+                    }
+                    .buttonStyle(.plain)
+                    .cardRow(index: index + 1, count: playlists.count + 1)
+                }
             }
-            .listStyle(.plain)
+            .waveList()
+            .wavePage()
             .navigationTitle("Add to Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

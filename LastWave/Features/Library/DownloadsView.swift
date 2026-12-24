@@ -17,8 +17,9 @@ struct DownloadsView: View {
                 list(groups)
             }
         }
+        .wavePage()
         .navigationTitle("Downloads")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func list(_ groups: DownloadGroups) -> some View {
@@ -26,19 +27,28 @@ struct DownloadsView: View {
             for index in offsets { services.downloads.remove(groups.finished[index].id) }
         } header: {
             if !groups.finished.isEmpty {
-                let size = services.downloads.totalBytes.formatted(.byteCount(style: .file))
-                Text("\(songCount(groups.finished.count)) · \(size) used")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .listRowSeparator(.hidden)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(services.downloads.totalBytes, format: .byteCount(style: .file)).waveFont(.display)
+                    Text("\(songCount(groups.finished.count)) on this device")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .waveCard()
+                .padding(.top, 12)
+                .openRow()
             }
             if !groups.active.isEmpty {
                 ListHeading("Downloading")
-                ForEach(groups.active) { ActiveDownloadRow(item: $0) }
+                ForEach(Array(groups.active.enumerated()), id: \.element.id) { index, item in
+                    ActiveDownloadRow(item: item).cardRow(index: index, count: groups.active.count)
+                }
             }
             if !groups.failed.isEmpty {
                 ListHeading("Couldn't Download")
-                ForEach(groups.failed) { FailedDownloadRow(item: $0) }
+                ForEach(Array(groups.failed.enumerated()), id: \.element.id) { index, item in
+                    FailedDownloadRow(item: item).cardRow(index: index, count: groups.failed.count)
+                }
             }
             if !groups.finished.isEmpty, !groups.active.isEmpty || !groups.failed.isEmpty {
                 ListHeading("Downloaded")
@@ -88,7 +98,7 @@ private struct ActiveDownloadRow: View {
         DownloadRow(track: item.track, status: status) {
             Button { services.downloads.remove(item.id) } label: {
                 ZStack {
-                    Circle().stroke(.quaternary, lineWidth: 3)
+                    Circle().stroke(Color.waveControl, lineWidth: 3)
                     Circle()
                         .trim(from: 0, to: progress ?? 0)
                         .stroke(.tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
@@ -118,8 +128,8 @@ private struct FailedDownloadRow: View {
 
     var body: some View {
         DownloadRow(track: item.track, status: reason, isError: true) {
-            Button("Retry") { services.downloads.download([item.track]) }
-                .buttonStyle(.bordered)
+            Button { services.downloads.download([item.track]) } label: { Text("Retry").waveChip() }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Retry \(item.track.title)")
         }
         .swipeActions {

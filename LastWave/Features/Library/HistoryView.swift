@@ -16,22 +16,18 @@ struct HistoryView: View {
                 List {
                     if filter.isEmpty {
                         PlayButtons(tracks: shown.map(\.track))
-                            .padding(.vertical, 12)
-                            .listRowInsets(.listRow)
-                            .listRowSeparator(.hidden)
                     }
                     ForEach(days) { day in
-                        Section(title(of: day.id)) {
-                            ForEach(day.entries) { entry in
-                                TrackRow(track: entry.track) {
-                                    services.player.play(shown.map(\.track), startingAt: shown.firstIndex { $0.id == entry.id } ?? 0)
-                                }
-                                .listRowInsets(.listRow)
+                        ListHeading(title(of: day.id))
+                        ForEach(Array(day.entries.enumerated()), id: \.element.id) { index, entry in
+                            TrackRow(track: entry.track) {
+                                services.player.play(shown.map(\.track), startingAt: shown.firstIndex { $0.id == entry.id } ?? 0)
                             }
+                            .cardRow(index: index, count: day.entries.count)
                         }
                     }
                 }
-                .listStyle(.plain)
+                .waveList()
                 .overlay {
                     if days.isEmpty { ContentUnavailableView.search(text: filter) }
                 }
@@ -44,8 +40,9 @@ struct HistoryView: View {
                 }
             }
         }
+        .wavePage()
         .navigationTitle("History")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func title(of day: Date) -> String {
