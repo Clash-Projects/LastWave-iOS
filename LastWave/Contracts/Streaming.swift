@@ -108,6 +108,8 @@ struct AudioStream: Hashable, Sendable {
     var expiresAt: Date?
     /// Loudness correction to apply, in dB.
     var gain: Double?
+    /// Real length in seconds. `AVPlayer` can report twice this for YouTube's audio-only MP4, so end playback here.
+    var duration: TimeInterval?
 }
 
 /// Turns a track into something playable. Throws `LastWaveError.unplayable` when it has nothing.

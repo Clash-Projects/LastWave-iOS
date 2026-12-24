@@ -1,0 +1,85 @@
+{
+"contents": [
+{
+"sectionListRenderer": {
+ "contents": [
+ {
+ "musicShelfRenderer": {
+ "contents": [
+  {
+  "searchSuggestionRenderer": {
+  "suggestion": {
+  "runs": [
+   {
+   "text": "daft p",
+   "bold": true
+   },
+   {
+   "text": "unk"
+   }
+  ]
+  },
+  "navigationEndpoint": {
+  "searchEndpoint": {
+   "query": "daft punk"
+  }
+  },
+  "icon": {
+  "iconType": "SEARCH"
+  }
+  }
+  },
+  {
+  "searchSuggestionRenderer": {
+  "suggestion": {
+  "runs": [
+   {
+   "text": "daft p",
+   "bold": true
+   },
+   {
+   "text": "unk instant crush"
+   }
+  ]
+  },
+  "navigationEndpoint": {
+  "searchEndpoint": {
+   "query": "daft punk instant crush"
+  }
+  },
+  "icon": {
+  "iconType": "SEARCH"
+  }
+  }
+  },
+  {
+  "searchSuggestionRenderer": {
+  "suggestion": {
+  "runs": [
+   {
+   "text": "daft p",
+   "bold": true
+   },
+   {
+   "text": "unk veridis quo"
+   }
+  ]
+  },
+  "navigationEndpoint": {
+  "searchEndpoint": {
+   "query": "daft punk veridis quo"
+  }
+  },
+  "icon": {
+  "iconType": "SEARCH"
+  }
+  }
+  }
+ ]
+ }
+ }
+ ]
+}
+}
+]
+}

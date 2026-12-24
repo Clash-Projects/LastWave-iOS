@@ -1,0 +1,491 @@
+{
+"contents": {
+"twoColumnBrowseResultsRenderer": {
+"secondaryContents": {
+ "sectionListRenderer": {
+ "contents": [
+ {
+ "musicPlaylistShelfRenderer": {
+  "playlistId": "PLZ0oqv-_vPEM",
+  "header": {
+  "musicSideAlignedItemRenderer": {
+  "startItems": [
+  {
+   "sortFilterSubMenuRenderer": {
+   "subMenuItems": [
+   {
+   "title": "Top voted",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "Ej5tdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTFowb3F2LV92UEVNX1RPUF9WT1RFRCDxAigB"
+    }
+   }
+   },
+   {
+   "title": "Default ordering",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "EjxtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTFowb3F2LV92UEVNX05PX1NPUlQg8QIoAQ%3D%3D"
+    }
+   }
+   },
+   {
+   "title": "Newest first",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "EkFtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTFowb3F2LV92UEVNX05FV0VTVF9BRERFRCDxAigB"
+    }
+   }
+   },
+   {
+   "title": "Oldest first",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "EkFtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTFowb3F2LV92UEVNX09MREVTVF9BRERFRCDxAigB"
+    }
+   }
+   },
+   {
+   "title": "Title",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "Ej5tdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTFowb3F2LV92UEVNX0FfWl9USVRMRSDxAigB"
+    }
+   }
+   },
+   {
+   "title": "Artist",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "Ej9tdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTFowb3F2LV92UEVNX0FfWl9BUlRJU1Qg8QIoAQ%3D%3D"
+    }
+   }
+   },
+   {
+   "title": "Album",
+   "navigationEndpoint": {
+    "executeEntityCommand": {
+    "commandEntityKey": "EkBtdXNpY19zb3J0X29wdGlvbl9jb21tYW5kX2VudGl0eV9rZXlfVkxQTFowb3F2LV92UEVNX0FfWl9SRUxFQVNFIPECKAE%3D"
+    }
+   }
+   }
+   ],
+   "title": "Sort",
+   "icon": {
+   "iconType": "SORT"
+   }
+   }
+  }
+  ]
+  }
+  },
+  "contents": [
+  {
+  "musicResponsiveListItemRenderer": {
+  "thumbnail": {
+   "musicThumbnailRenderer": {
+   "thumbnail": {
+   "thumbnails": [
+   {
+    "url": "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj",
+    "width": 120,
+    "height": 120
+   }
+   ]
+   }
+   }
+  },
+  "overlay": {
+   "musicItemThumbnailOverlayRenderer": {
+   "content": {
+   "musicPlayButtonRenderer": {
+   "playNavigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "4D7u5KF7SP8",
+    "playlistId": "PLZ0oqv-_vPEM",
+    "playlistSetVideoId": "56B44F6D10557CC6",
+    "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+    }
+    }
+   },
+   "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+   "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+   }
+   },
+   "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+   "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+   }
+  },
+  "flexColumns": [
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Get Lucky (feat. Pharrell Williams and Nile Rodgers)",
+    "navigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "4D7u5KF7SP8",
+    "playlistId": "PLZ0oqv-_vPEM",
+    "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Daft Punk",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCRr1xG_2WIDs18a6cIiCxeA",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+    }
+    }
+    }
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Pharrell Williams",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCJw8VyO6e3v6S0327AsgwcQ",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+    }
+    }
+    }
+    },
+    {
+    "text": " & "
+    },
+    {
+    "text": "Nile Rodgers",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCThde8ccpEr6sP8dIHZ-ceQ",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Random Access Memories",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "MPREb_K8qWMWVqXGi",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   }
+  ],
+  "fixedColumns": [
+   {
+   "musicResponsiveListItemFixedColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "6:10"
+    }
+   ]
+   },
+   "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+   }
+   }
+  ],
+  "playlistItemData": {
+   "playlistSetVideoId": "56B44F6D10557CC6",
+   "videoId": "4D7u5KF7SP8",
+   "voteSortValue": 1789475917
+  },
+  "multiSelectCheckbox": {
+   "checkboxRenderer": {
+   "onSelectionChangeCommand": {
+   "updateMultiSelectStateCommand": {
+   "multiSelectParams": "CAISDVBMWjBvcXYtX3ZQRU0=",
+   "multiSelectItem": "Ch8KCzREN3U1S0Y3U1A4EhA1NkI0NEY2RDEwNTU3Q0M2"
+   }
+   },
+   "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED"
+   }
+  }
+  }
+  },
+  {
+  "musicResponsiveListItemRenderer": {
+  "thumbnail": {
+   "musicThumbnailRenderer": {
+   "thumbnail": {
+   "thumbnails": [
+   {
+    "url": "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj",
+    "width": 120,
+    "height": 120
+   }
+   ]
+   }
+   }
+  },
+  "overlay": {
+   "musicItemThumbnailOverlayRenderer": {
+   "content": {
+   "musicPlayButtonRenderer": {
+   "playNavigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "OWiVJMgms9E",
+    "playlistId": "PLZ0oqv-_vPEM",
+    "playlistSetVideoId": "289F4A46DF0A30D2",
+    "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+    }
+    }
+   },
+   "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+   "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+   }
+   },
+   "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+   "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+   }
+  },
+  "flexColumns": [
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Voyager",
+    "navigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "OWiVJMgms9E",
+    "playlistId": "PLZ0oqv-_vPEM",
+    "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Daft Punk",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCRr1xG_2WIDs18a6cIiCxeA",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "Discovery",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "MPREb_7ltM34kr0mH",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+    }
+    }
+    }
+    }
+   ]
+   }
+   }
+   }
+  ],
+  "fixedColumns": [
+   {
+   "musicResponsiveListItemFixedColumnRenderer": {
+   "text": {
+   "runs": [
+    {
+    "text": "3:48"
+    }
+   ]
+   },
+   "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+   }
+   }
+  ],
+  "playlistItemData": {
+   "playlistSetVideoId": "289F4A46DF0A30D2",
+   "videoId": "OWiVJMgms9E",
+   "voteSortValue": 1789475932
+  },
+  "multiSelectCheckbox": {
+   "checkboxRenderer": {
+   "onSelectionChangeCommand": {
+   "updateMultiSelectStateCommand": {
+   "multiSelectParams": "CAISDVBMWjBvcXYtX3ZQRU0=",
+   "multiSelectItem": "Ch8KC09XaVZKTWdtczlFEhAyODlGNEE0NkRGMEEzMEQy"
+   }
+   },
+   "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED"
+   }
+  }
+  }
+  },
+  {
+  "continuationItemRenderer": {
+  "continuationEndpoint": {
+   "continuationCommand": {
+   "token": "PLAYLIST-2"
+   }
+  }
+  }
+  }
+  ],
+  "targetId": "PLZ0oqv-_vPEM"
+ }
+ }
+ ],
+ "continuations": [
+ {
+ "nextContinuationData": {
+  "continuation": "PLAYLIST-2"
+ }
+ }
+ ],
+ "targetId": "VLPLZ0oqv-_vPEM"
+ }
+},
+"tabs": [
+ {
+ "tabRenderer": {
+ "content": {
+ "sectionListRenderer": {
+  "contents": [
+  {
+  "musicResponsiveHeaderRenderer": {
+  "thumbnail": {
+   "musicThumbnailRenderer": {
+   "thumbnail": {
+   "thumbnails": [
+   {
+    "url": "https://yt3.googleusercontent.com/cover=s1200",
+    "width": 1200,
+    "height": 1200
+   }
+   ]
+   }
+   }
+  },
+  "title": {
+   "runs": [
+   {
+   "text": "Daft Punk"
+   }
+   ]
+  },
+  "subtitle": {
+   "runs": [
+   {
+   "text": "Playlist"
+   },
+   {
+   "text": " • "
+   },
+   {
+   "text": "2026"
+   }
+   ]
+  },
+  "secondSubtitle": {
+   "runs": [
+   {
+   "text": "1K views"
+   },
+   {
+   "text": " • "
+   },
+   {
+   "text": "6 tracks"
+   },
+   {
+   "text": " • "
+   },
+   {
+   "text": "30 minutes"
+   }
+   ]
+  },
+  "facepile": {
+   "avatarStackViewModel": {
+   "text": {
+   "content": "Some Curator"
+   }
+   }
+  }
+  }
+  }
+  ],
+  "targetId": "VLPLZ0oqv-_vPEM_header"
+ }
+ }
+ }
+ }
+]
+}
+}
+}

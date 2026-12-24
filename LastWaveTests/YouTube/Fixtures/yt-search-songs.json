@@ -1,0 +1,443 @@
+{
+"contents": {
+"tabbedSearchResultsRenderer": {
+"tabs": [
+ {
+ "tabRenderer": {
+ "content": {
+ "sectionListRenderer": {
+  "contents": [
+  {
+  "musicShelfRenderer": {
+  "title": {
+   "runs": [
+   {
+   "text": "Songs"
+   }
+   ]
+  },
+  "contents": [
+   {
+   "musicResponsiveListItemRenderer": {
+   "thumbnail": {
+   "musicThumbnailRenderer": {
+    "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj",
+    "width": 120,
+    "height": 120
+    }
+    ]
+    }
+   }
+   },
+   "overlay": {
+   "musicItemThumbnailOverlayRenderer": {
+    "content": {
+    "musicPlayButtonRenderer": {
+    "playNavigationEndpoint": {
+    "watchEndpoint": {
+     "videoId": "khnokW3Mw24",
+     "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+     }
+    }
+    },
+    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+    "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+    }
+    },
+    "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+    "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+   }
+   },
+   "flexColumns": [
+   {
+    "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+    "runs": [
+    {
+     "text": "Instant Crush (feat. Julian Casablancas)",
+     "navigationEndpoint": {
+     "watchEndpoint": {
+     "videoId": "khnokW3Mw24",
+     "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+     }
+     }
+     }
+    }
+    ]
+    }
+    }
+   },
+   {
+    "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+    "runs": [
+    {
+     "text": "Daft Punk",
+     "navigationEndpoint": {
+     "browseEndpoint": {
+     "browseId": "UCRr1xG_2WIDs18a6cIiCxeA",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+     }
+     }
+    },
+    {
+     "text": " & "
+    },
+    {
+     "text": "Julian Casablancas",
+     "navigationEndpoint": {
+     "browseEndpoint": {
+     "browseId": "UCWhpbdGLnR8XtXLr0yl2nYA",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+     }
+     }
+    },
+    {
+     "text": " • "
+    },
+    {
+     "text": "Random Access Memories",
+     "navigationEndpoint": {
+     "browseEndpoint": {
+     "browseId": "MPREb_K8qWMWVqXGi",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+     }
+     }
+     }
+    },
+    {
+     "text": " • "
+    },
+    {
+     "text": "5:38"
+    }
+    ]
+    }
+    }
+   },
+   {
+    "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+    "runs": [
+    {
+     "text": "1.2B plays"
+    }
+    ]
+    }
+    }
+   }
+   ],
+   "playlistItemData": {
+   "videoId": "khnokW3Mw24"
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemRenderer": {
+   "thumbnail": {
+   "musicThumbnailRenderer": {
+    "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj",
+    "width": 120,
+    "height": 120
+    }
+    ]
+    }
+   }
+   },
+   "overlay": {
+   "musicItemThumbnailOverlayRenderer": {
+    "content": {
+    "musicPlayButtonRenderer": {
+    "playNavigationEndpoint": {
+    "watchEndpoint": {
+     "videoId": "4D7u5KF7SP8",
+     "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+     }
+    }
+    },
+    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+    "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+    }
+    },
+    "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+    "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+   }
+   },
+   "flexColumns": [
+   {
+    "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+    "runs": [
+    {
+     "text": "Get Lucky (feat. Pharrell Williams and Nile Rodgers)",
+     "navigationEndpoint": {
+     "watchEndpoint": {
+     "videoId": "4D7u5KF7SP8",
+     "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+     }
+     }
+     }
+    }
+    ]
+    }
+    }
+   },
+   {
+    "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+    "runs": [
+    {
+     "text": "Daft Punk",
+     "navigationEndpoint": {
+     "browseEndpoint": {
+     "browseId": "UCRr1xG_2WIDs18a6cIiCxeA",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+     }
+     }
+    },
+    {
+     "text": ", "
+    },
+    {
+     "text": "Pharrell Williams",
+     "navigationEndpoint": {
+     "browseEndpoint": {
+     "browseId": "UCJw8VyO6e3v6S0327AsgwcQ",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+     }
+     }
+    },
+    {
+     "text": " & "
+    },
+    {
+     "text": "Nile Rodgers",
+     "navigationEndpoint": {
+     "browseEndpoint": {
+     "browseId": "UCThde8ccpEr6sP8dIHZ-ceQ",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+     }
+     }
+    },
+    {
+     "text": " • "
+    },
+    {
+     "text": "Random Access Memories",
+     "navigationEndpoint": {
+     "browseEndpoint": {
+     "browseId": "MPREb_K8qWMWVqXGi",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+     }
+     }
+     }
+    },
+    {
+     "text": " • "
+    },
+    {
+     "text": "6:10"
+    }
+    ]
+    }
+    }
+   },
+   {
+    "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+    "runs": [
+    {
+     "text": "1.9B plays"
+    }
+    ]
+    }
+    }
+   }
+   ],
+   "playlistItemData": {
+   "videoId": "4D7u5KF7SP8"
+   }
+   }
+   },
+   {
+   "musicResponsiveListItemRenderer": {
+   "thumbnail": {
+   "musicThumbnailRenderer": {
+    "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj",
+    "width": 120,
+    "height": 120
+    }
+    ]
+    }
+   }
+   },
+   "overlay": {
+   "musicItemThumbnailOverlayRenderer": {
+    "content": {
+    "musicPlayButtonRenderer": {
+    "playNavigationEndpoint": {
+    "watchEndpoint": {
+     "videoId": "qe8Q7mjxjig",
+     "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+     }
+    }
+    },
+    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+    "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+    }
+    },
+    "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+    "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+   }
+   },
+   "flexColumns": [
+   {
+    "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+    "runs": [
+    {
+     "text": "Veridis Quo",
+     "navigationEndpoint": {
+     "watchEndpoint": {
+     "videoId": "qe8Q7mjxjig",
+     "watchEndpointMusicSupportedConfigs": {
+     "watchEndpointMusicConfig": {
+      "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+     }
+     }
+     }
+     }
+    }
+    ]
+    }
+    }
+   },
+   {
+    "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+    "runs": [
+    {
+     "text": "Daft Punk",
+     "navigationEndpoint": {
+     "browseEndpoint": {
+     "browseId": "UCRr1xG_2WIDs18a6cIiCxeA",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+     }
+     }
+    },
+    {
+     "text": " • "
+    },
+    {
+     "text": "Something About Us (Love Theme from Interstella)",
+     "navigationEndpoint": {
+     "browseEndpoint": {
+     "browseId": "MPREb_DYSzDJvUSDu",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+     }
+     }
+     }
+    },
+    {
+     "text": " • "
+    },
+    {
+     "text": "5:46"
+    }
+    ]
+    }
+    }
+   },
+   {
+    "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+    "runs": [
+    {
+     "text": "116M plays"
+    }
+    ]
+    }
+    }
+   }
+   ],
+   "playlistItemData": {
+   "videoId": "qe8Q7mjxjig"
+   }
+   }
+   }
+  ],
+  "continuations": [
+   {
+   "nextContinuationData": {
+   "continuation": "SONGS-2"
+   }
+   }
+  ]
+  }
+  }
+  ]
+ }
+ }
+ }
+ }
+]
+}
+}
+}
