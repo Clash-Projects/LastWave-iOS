@@ -1,0 +1,234 @@
+import Foundation
+
+struct HTTPTransport: Sendable {
+    var data: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+    /// Reads only the first bytes, so a body that stalls right after its headers counts as a failure.
+    var probe: @Sendable (URLRequest) async throws -> HTTPURLResponse
+
+    static let live: HTTPTransport = {
+        let configuration = URLSessionConfiguration.ephemeral
+        // Requests carry their own consent cookie; stored ones would replace it.
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        let session = URLSession(configuration: configuration)
+        return HTTPTransport(
+            data: { request in
+                let (data, response) = try await session.data(for: request)
+                return (data, try HTTPTransport.httpResponse(response))
+            },
+            probe: { request in
+                let (bytes, response) = try await session.bytes(for: request)
+                defer { bytes.task.cancel() }
+                var count = 0
+                for try await _ in bytes {
+                    count += 1
+                    if count == YouTubeStreamResolver.probeReadBytes { break }
+                }
+                guard count > 0 else { throw URLError(.zeroByteResource) }
+                return try HTTPTransport.httpResponse(response)
+            }
+        )
+    }()
+
+    private static func httpResponse(_ response: URLResponse) throws -> HTTPURLResponse {
+        guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return response
+    }
+}
+
+/// YouTube's private API, signed out. Holds the visitor session that the catalogue and the player share.
+actor InnerTube {
+    static let shared = InnerTube()
+
+    typealias Fields = [String: any Sendable]
+
+    struct Client: Sendable {
+        var id: String
+        var name: String
+        var number: String
+        var version: String
+        var key: String
+        var userAgent: String
+        var device: [String: String] = [:]
+        var usesMusicHost = true
+        var mediaHeaders: [String: String] = [:]
+        /// Only offers audio inside a video file.
+        var isProgressive = false
+
+        var origin: String { usesMusicHost ? "https://music.youtube.com" : "https://www.youtube.com" }
+
+        static func webMusic(version: String, key: String) -> Client {
+            Client(id: "WEB_REMIX", name: "WEB_REMIX", number: "67", version: version, key: key, userAgent: InnerTube.webUserAgent)
+        }
+    }
+
+    private struct Config {
+        var key = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
+        var version = "1.20260707.12.00"
+        var visitorData: String?
+    }
+
+    nonisolated let transport: HTTPTransport
+    private var config: Config?
+    private var loading: Task<Config, Never>?
+    private var lastLoad = Date.distantPast
+
+    private static let webUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
+    /// Answers the EU consent page, which otherwise replaces every response.
+    private static let consentCookie = "CONSENT=YES+cb.20210328-17-p0.en+FX+100; SOCS=CAISEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg"
+
+    init(transport: HTTPTransport = .live) { self.transport = transport }
+
+    /// Posts as `client`, or as YouTube Music on the web when nil.
+    func post(
+        _ endpoint: String, _ fields: Fields, as client: Client? = nil,
+        attempts: Int = 2, timeout: TimeInterval = 15
+    ) async throws -> Data {
+        let config = await currentConfig()
+        let client = client ?? .webMusic(version: config.version, key: config.key)
+        var clean = false
+        var failures = 0
+        while true {
+            do {
+                let request = try makeRequest(endpoint, fields, client, visitorData: config.visitorData, clean: clean, timeout: timeout)
+                let (data, response) = try await transport.data(request)
+                switch response.statusCode {
+                case 200..<300:
+                    remember(data, afterCleanRetry: clean, sent: config.visitorData)
+                    return data
+                case 400 where !clean:
+                    // Nearly always the device's language or a stale visitor: resend once without them.
+                    clean = true
+                case let status:
+                    throw LastWaveError.http(status: status)
+                }
+            } catch {
+                failures += 1
+                guard failures < attempts, !Task.isCancelled, Self.isTransient(error) else { throw error }
+                try await Task.sleep(for: .milliseconds(250 * failures))
+            }
+        }
+    }
+
+    /// Drops the visitor session so that the next call starts a new one.
+    func forgetVisitor() {
+        config = nil
+        lastLoad = .distantPast
+    }
+
+    private func remember(_ data: Data, afterCleanRetry clean: Bool, sent: String?) {
+        if clean, let sent, config?.visitorData == sent { config?.visitorData = nil }
+        guard config != nil, config?.visitorData == nil else { return }
+        config?.visitorData = Self.visitor(JSONNode(data)["responseContext", "visitorData"].string)
+    }
+
+    private static func isTransient(_ error: any Error) -> Bool {
+        if case LastWaveError.http(let status) = error { return [403, 408, 429].contains(status) || status >= 500 }
+        return error is URLError
+    }
+
+    // MARK: Requests
+
+    private func makeRequest(
+        _ endpoint: String, _ fields: Fields, _ client: Client,
+        visitorData: String?, clean: Bool, timeout: TimeInterval
+    ) throws -> URLRequest {
+        guard let url = URL(string: "\(client.origin)/youtubei/v1/\(endpoint)?key=\(client.key)&prettyPrint=false") else {
+            throw URLError(.badURL)
+        }
+        let (language, region) = clean ? ("en", "US") : Self.languageAndRegion(for: .current)
+        let visitorData = clean ? nil : visitorData
+        var context: [String: String] = client.device
+        context["clientName"] = client.name
+        context["clientVersion"] = client.version
+        context["hl"] = language
+        context["gl"] = region
+        context["visitorData"] = visitorData
+        var body = fields
+        body["context"] = ["client": context]
+
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        for (name, value) in [
+            "Content-Type": "application/json",
+            "User-Agent": client.userAgent,
+            "Origin": client.origin,
+            "X-Origin": client.origin,
+            "Referer": client.origin + "/",
+            "X-Goog-Api-Format-Version": "1",
+            "X-YouTube-Client-Name": client.number,
+            "X-YouTube-Client-Version": client.version,
+            "Accept-Language": "\(language)-\(region),\(language);q=0.9,en;q=0.8",
+            "Cookie": Self.consentCookie,
+        ] { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue(visitorData, forHTTPHeaderField: "X-Goog-Visitor-Id")
+        return request
+    }
+
+    /// InnerTube refuses language and region codes it does not know.
+    static func languageAndRegion(for locale: Locale) -> (String, String) {
+        let code = locale.region?.identifier ?? "US"
+        let isUsable = code.count == 2 && code.allSatisfy { $0.isASCII && $0.isUppercase }
+            && !["CN", "RU", "IR", "KP", "CU", "SY", "BY", "XA", "XB", "XC", "XK", "ZZ"].contains(code)
+        let language = switch locale.language.languageCode?.identifier ?? "en" {
+        case "zh" where code == "HK": "zh-HK"
+        case "zh" where code == "TW" || locale.language.script == .hanTraditional: "zh-TW"
+        case "zh": "zh-CN"
+        case "pt" where code == "PT": "pt-PT"
+        case let other: other
+        }
+        return (language, isUsable ? code : "US")
+    }
+
+    // MARK: Visitor session
+
+    private func currentConfig() async -> Config {
+        if let config, config.visitorData != nil || Date.now.timeIntervalSince(lastLoad) < 30 { return config }
+        if let loading { return await loading.value }
+        let task = Task { await loadConfig() }
+        loading = task
+        let loaded = await task.value
+        loading = nil
+        lastLoad = .now
+        config = loaded
+        return loaded
+    }
+
+    private func loadConfig() async -> Config {
+        var config = Config()
+        if let url = URL(string: "https://music.youtube.com/") {
+            var request = URLRequest(url: url, timeoutInterval: 6)
+            request.setValue(Self.webUserAgent, forHTTPHeaderField: "User-Agent")
+            request.setValue(Self.consentCookie, forHTTPHeaderField: "Cookie")
+            if let (page, response) = try? await transport.data(request), response.statusCode == 200 {
+                config.key = Self.setting("INNERTUBE_API_KEY", in: page) ?? config.key
+                config.version = Self.setting("INNERTUBE_CONTEXT_CLIENT_VERSION", in: page) ?? config.version
+                config.visitorData = Self.visitor(Self.setting("VISITOR_DATA", in: page) ?? Self.setting("EOM_VISITOR_DATA", in: page))
+            }
+        }
+        if config.visitorData == nil {
+            let client = Client.webMusic(version: config.version, key: config.key)
+            if let request = try? makeRequest("visitor_id", [:], client, visitorData: nil, clean: true, timeout: 6),
+               let (data, response) = try? await transport.data(request), response.statusCode == 200 {
+                config.visitorData = Self.visitor(JSONNode(data)["responseContext", "visitorData"].string)
+            }
+        }
+        return config
+    }
+
+    /// The value of `"name":"value"` in the web player's page.
+    private static func setting(_ name: String, in page: Data) -> String? {
+        guard let start = page.range(of: Data("\"\(name)\":\"".utf8))?.upperBound,
+              let end = page[start...].firstIndex(of: UInt8(ascii: "\"")) else { return nil }
+        return String(decoding: page[start..<end], as: UTF8.self)
+            .replacing("\\u003d", with: "=").replacing("\\x3d", with: "=").replacing("\\/", with: "/")
+    }
+
+    private static func visitor(_ token: String?) -> String? {
+        guard let token, token.count >= 15,
+              token.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+/=-_%~".contains($0)) }) else { return nil }
+        return token
+    }
+}
