@@ -11,12 +11,10 @@ final class MediaLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
     deinit { running.withLock { $0.values.forEach { $0.cancel() } } }
 
     func resourceLoader(_ loader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-        // Not marked Sendable, but AVFoundation accepts answers from any thread and only this task uses it.
-        nonisolated(unsafe) let request = loadingRequest
         let id = ObjectIdentifier(loadingRequest)
         running.withLock { running in
             running[id] = Task { [weak self, media] in
-                await Self.answer(request, from: media)
+                await Self.answer(loadingRequest, from: media)
                 guard let self else { return }
                 self.running.withLock { $0[id] = nil }
             }
@@ -31,6 +29,7 @@ final class MediaLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
     private static func answer(_ request: AVAssetResourceLoadingRequest, from media: StreamedMedia) async {
         do {
             let layout = try await media.layout()
+            // AVFoundation first asks for two bytes, only to learn the type and length and that ranges work.
             if let information = request.contentInformationRequest {
                 information.contentType = layout.contentType
                 information.contentLength = layout.length

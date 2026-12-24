@@ -32,25 +32,27 @@ extension [UInt8] {
     /// Turns a box into padding of the same size, so no offset in the file moves.
     mutating func free(_ box: MP4Box) { replaceSubrange(box.start + 4..<box.start + 8, with: Array("free".utf8)) }
 
-    /// With `cutShort`, the last box may reach past the end; its content then stops there.
-    func boxes(in range: Range<Int>, cutShort: Bool = false) throws -> [MP4Box] {
+    /// Type, whole size and header size of the box at `offset`; a size of 0 means it runs to the end of what holds it.
+    func boxHeader(at offset: Int) throws -> (type: String, size: UInt64, header: Int) {
+        let size = try number(at: offset, bytes: 4)
+        let type = try fourCC(at: offset + 4)
+        guard size == 1 else { return (type, size, 8) }
+        let long = try number(at: offset + 8, bytes: 8)
+        guard long >= 16 else { throw Self.damaged }
+        return (type, long, 16)
+    }
+
+    func boxes(in range: Range<Int>) throws -> [MP4Box] {
         guard range.lowerBound >= 0, range.upperBound <= count else { throw Self.damaged }
         var found: [MP4Box] = []
         var offset = range.lowerBound
         while range.upperBound - offset >= 8 {
-            var size = try number(at: offset, bytes: 4)
-            var header = 8
-            if size == 1 {
-                if cutShort, range.upperBound - offset < 16 { break }
-                size = try number(at: offset + 8, bytes: 8)
-                header = 16
-            } else if size == 0 {
-                size = UInt64(range.upperBound - offset)
-            }
-            let available = range.upperBound - offset
-            guard size >= UInt64(header), cutShort || size <= UInt64(available) else { throw Self.damaged }
-            let end = offset + Int(Swift.min(size, UInt64(available)))
-            found.append(MP4Box(type: try fourCC(at: offset + 4), start: offset, content: offset + header..<end))
+            let (type, stated, header) = try boxHeader(at: offset)
+            let available = UInt64(range.upperBound - offset)
+            let size = stated == 0 ? available : stated
+            guard size >= UInt64(header), size <= available else { throw Self.damaged }
+            let end = offset + Int(size)
+            found.append(MP4Box(type: type, start: offset, content: offset + header..<end))
             offset = end
         }
         return found

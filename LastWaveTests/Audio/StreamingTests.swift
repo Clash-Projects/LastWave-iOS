@@ -33,7 +33,9 @@ struct StreamingTests {
         try await HybridFileWriter(session: StubServer.session).write(encrypted(name), to: file) { step in steps.withLock { $0.append(step) } }
 
         let written = [UInt8](try Data(contentsOf: file))
-        #expect(try soundData(written) == soundData(Fixture.bytes("\(name)-clear")))
+        let content = try #require(try written.box("mdat", in: 0..<written.count)).content
+        #expect(try soundData(Array(written[content])) == soundData(Fixture.bytes("\(name)-clear")))
+        #expect(try written.box("moov", "mvex", in: 0..<written.count) == nil)
         let samples = try await Fixture.samples(of: file)
         #expect(samples.count > 44_100 * 4 * 2)
         #expect(try await samples == Fixture.samples(of: Fixture.url("\(name)-clear")))
@@ -82,9 +84,8 @@ struct StreamingTests {
         let (asset, loader) = PreparedSong.loaded(media)
         let item = AVPlayerItem(asset: asset)
         let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
-        let control = EqualizerControl()
-        control.set(EqualizerSettings(), trackGain: -6)
-        item.audioMix = try #require(control.audioMix(for: track))
+        let meter = SoundMeter()
+        item.audioMix = try meter.audioMix(for: track)
         let player = AVPlayer(playerItem: item)
         player.actionAtItemEnd = .pause
         player.play()
@@ -94,7 +95,103 @@ struct StreamingTests {
         #expect(player.currentTime().seconds >= 2)
         #expect(await eventually { player.currentTime().seconds > 2.9 })
         #expect(item.error == nil)
+        #expect(meter.heard.load(ordering: .relaxed) > 30_000)
         withExtendedLifetime(loader) {}
+    }
+
+    enum Source: String, CaseIterable { case flacEncrypted, flacClear, aacEncrypted, aacClear, youTube, withoutIndex, plainFLAC }
+
+    /// How much must arrive over a slow line before a three-minute song plays, and after a jump to its end.
+    @Test(arguments: Source.allCases)
+    @MainActor func startsAndSeeksWithoutTheWholeSong(source: Source) async throws {
+        let bytes: Data, duration: Double
+        var ranges: [HybridRange]?
+        switch source {
+        case .flacEncrypted, .flacClear, .aacEncrypted, .aacClear:
+            let name = source.rawValue.hasPrefix("flac") ? "flac" : "aac"
+            let song = try LongSong("\(name)-\(source.rawValue.hasSuffix("Clear") ? "clear" : "cenc")")
+            (bytes, duration, ranges) = (Data(song.bytes), song.duration, song.ranges)
+        case .youTube:
+            let song = try LongSong("aac-clear", hasIndex: true, statesLength: true)
+            (bytes, duration) = (Data(song.bytes), song.duration)
+        case .withoutIndex:
+            let song = try LongSong("flac-clear")
+            (bytes, duration) = (Data(song.bytes), song.duration)
+        case .plainFLAC:
+            (bytes, duration) = (try noiseFLAC(seconds: 60), 60)
+        }
+        // The whole song takes eight seconds to arrive.
+        let url = try StubServer.host(.init(data: bytes, mimeType: source == .plainFLAC ? "audio/flac" : "audio/mp4", bytesPerSecond: bytes.count / 8))
+        let media: StreamedMedia
+        if let ranges, let first = ranges.first {
+            let encrypted = source.rawValue.hasSuffix("Encrypted")
+            let plan = HybridPlan(cdnUrl: url, initRange: HybridRange(start: 0, end: first.start - 1), ranges: ranges, key: encrypted ? Fixture.key : "", ivSize: 8, constantIv: "", encrypted: encrypted)
+            media = StreamedMedia(plan, session: StubServer.session)
+        } else {
+            media = StreamedMedia(url, headers: [:], session: StubServer.session)
+        }
+        func share() -> Double { Double(StubServer.site(url)?.served ?? 0) / Double(bytes.count) }
+
+        let clock = ContinuousClock(), begin = clock.now
+        let (asset, loader) = PreparedSong.loaded(media)
+        let item = AVPlayerItem(asset: asset)
+        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        let meter = SoundMeter()
+        item.audioMix = try meter.audioMix(for: track)
+        let player = AVPlayer(playerItem: item)
+        player.play()
+        #expect(await eventually { item.status == .readyToPlay })
+        let ready = (share(), clock.now - begin)
+        #expect(await eventually { player.currentTime().seconds > 0.1 })
+        let playing = (share(), clock.now - begin)
+        #expect(abs(item.duration.seconds - duration) < 0.5)
+
+        let seekBegin = clock.now, target = duration * 0.85
+        let heard = meter.heard.load(ordering: .relaxed)
+        await player.seek(to: CMTime(seconds: target, preferredTimescale: 44_100), toleranceBefore: .zero, toleranceAfter: .zero)
+        #expect(await eventually { player.currentTime().seconds > target + 0.3 })
+        let seeked = (share(), clock.now - seekBegin)
+        #expect(await eventually { meter.heard.load(ordering: .relaxed) > heard + 5_000 })
+        print("✔ MEASURED \(source) bytes=\(bytes.count) ready=\(ready) playing=\(playing) seeked=\(seeked) requests=\(StubServer.site(url)?.requests.count ?? 0)")
+
+        #expect(ready.0 < 0.5)
+        #expect(playing.0 < 0.6)
+        // Music in the stretch that was jumped over is never fetched; looking at fragment headers is fine.
+        let skipped = Int64(Double(bytes.count) * 0.65)
+        #expect(StubServer.site(url)?.requests.contains { $0.size > 8_192 && $0.start <= skipped && $0.end >= skipped } == false)
+        #expect(item.error == nil)
+        withExtendedLifetime(loader) {}
+    }
+
+    private func noiseFLAC(seconds: Int) throws -> Data {
+        let url = URL.temporaryDirectory.appending(path: "\(UUID()).flac")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2, AVEncoderBitDepthHintKey: 16]
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: settings)
+            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 44_100))
+            buffer.frameLength = 44_100
+            let channels = try #require(buffer.floatChannelData)
+            var random = SeededGenerator(state: 3)
+            for channel in 0..<2 {
+                for frame in 0..<44_100 { channels[channel][frame] = Float(Int16(truncatingIfNeeded: random.next())) / 131_072 }
+            }
+            for _ in 0..<seconds { try file.write(from: buffer) }
+        }
+        return try Data(contentsOf: url)
+    }
+
+    @Test func downloadedLongSongIsAnOrdinaryFile() async throws {
+        let song = try LongSong("aac-cenc", seconds: 40)
+        let url = try StubServer.host(.init(data: Data(song.bytes)))
+        let first = try #require(song.ranges.first)
+        let plan = HybridPlan(cdnUrl: url, initRange: HybridRange(start: 0, end: first.start - 1), ranges: song.ranges, key: Fixture.key, ivSize: 8, constantIv: "", encrypted: true)
+        let folder = Fixture.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "song.m4a")
+        try await HybridFileWriter(session: StubServer.session).write(plan, to: file) { _ in }
+        #expect(abs(try await AVURLAsset(url: file).load(.duration).seconds - song.duration) < 0.1)
+        #expect(abs(try await Double(Fixture.samples(of: file).count) / 4 / 44_100 - song.duration) < 0.1)
     }
 
     @Test func badMomentsAreRetried() async throws {

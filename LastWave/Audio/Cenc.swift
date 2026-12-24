@@ -7,8 +7,7 @@ struct CencDecryptor: Sendable {
     let ivSize: Int
     /// Used for every sample when `ivSize` is zero, otherwise empty.
     let constantIV: [UInt8]
-    /// Sample size from the movie header, for fragments that do not state one.
-    let defaultSampleSize: Int
+    let defaults: SampleDefaults
 
     /// Rewrites the init segment as clear media and reads how its samples are encrypted.
     init(clearing header: inout [UInt8], plan: HybridPlan) throws {
@@ -52,13 +51,10 @@ struct CencDecryptor: Sendable {
         }
 
         for box in try header.boxes(in: moov.content) where box.type == "pssh" { header.free(box) }
-        var sampleSize = 0
-        if let trex = try header.box("mvex", "trex", in: moov.content) { sampleSize = try header.u32(at: trex.content.lowerBound + 16) }
-
+        defaults = try header.sampleDefaults(in: moov)
         self.key = key
         self.ivSize = ivSize
         self.constantIV = constantIV
-        defaultSampleSize = sampleSize
     }
 
     /// `offset` is where `segment` starts in the original file.
@@ -78,20 +74,7 @@ struct CencDecryptor: Sendable {
 
     private func decrypt(track: MP4Box, of moof: MP4Box, in segment: inout [UInt8], at offset: Int64) throws {
         let boxes = try segment.boxes(in: track.content)
-        guard let tfhd = boxes.first(where: { $0.type == "tfhd" }) else { throw [UInt8].damaged }
-        let flags = try segment.u32(at: tfhd.content.lowerBound) & 0xFF_FFFF
-        var cursor = tfhd.content.lowerBound + 8
-        var base = moof.start
-        if flags & 0x1 != 0 {
-            guard let absolute = Int64(exactly: try segment.number(at: cursor, bytes: 8)),
-                  absolute >= offset, absolute - offset <= Int64(segment.count)
-            else { throw [UInt8].damaged }
-            base = Int(absolute - offset)
-            cursor += 8
-        }
-        if flags & 0x2 != 0 { cursor += 4 }
-        if flags & 0x8 != 0 { cursor += 4 }
-        let sampleSize = try flags & 0x10 != 0 ? segment.u32(at: cursor) : defaultSampleSize
+        let runs = try segment.sampleRuns(in: track, of: moof, at: offset, limit: segment.count, defaults: defaults)
 
         var samples: [Protection] = []
         if let senc = boxes.first(where: { $0.type == "senc" }) {
@@ -102,26 +85,9 @@ struct CencDecryptor: Sendable {
         }
 
         var sample = 0
-        var position = base
-        for run in boxes where run.type == "trun" {
-            let flags = try segment.u32(at: run.content.lowerBound) & 0xFF_FFFF
-            let count = try segment.u32(at: run.content.lowerBound + 4)
-            var cursor = run.content.lowerBound + 8
-            if flags & 0x1 != 0 {
-                position = base + Int(Int32(truncatingIfNeeded: try segment.u32(at: cursor)))
-                cursor += 4
-            }
-            if flags & 0x4 != 0 { cursor += 4 }
-            for _ in 0..<count {
-                if flags & 0x100 != 0 { cursor += 4 }
-                var size = sampleSize
-                if flags & 0x200 != 0 {
-                    size = try segment.u32(at: cursor)
-                    cursor += 4
-                }
-                if flags & 0x400 != 0 { cursor += 4 }
-                if flags & 0x800 != 0 { cursor += 4 }
-                guard cursor <= run.end, size > 0, position >= moof.end, size <= segment.count - position else { throw [UInt8].damaged }
+        for run in runs {
+            var position = run.offset
+            for size in run.sizes {
                 if samples.isEmpty, !constantIV.isEmpty {
                     try decrypt(Protection(iv: constantIV), in: &segment, at: position, size: size)
                 } else {
