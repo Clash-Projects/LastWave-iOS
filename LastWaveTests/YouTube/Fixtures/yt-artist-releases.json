@@ -1,0 +1,269 @@
+{
+"contents": {
+"singleColumnBrowseResultsRenderer": {
+"tabs": [
+ {
+ "tabRenderer": {
+ "content": {
+ "sectionListRenderer": {
+  "contents": [
+  {
+  "gridRenderer": {
+  "items": [
+   {
+   "musicTwoRowItemRenderer": {
+   "thumbnailRenderer": {
+   "musicThumbnailRenderer": {
+    "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-l90-rj",
+    "width": 544,
+    "height": 544
+    }
+    ]
+    }
+   }
+   },
+   "title": {
+   "runs": [
+    {
+    "text": "Veridis Quo",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "MPREb_ACdoDdB5hLk",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+    }
+    }
+    }
+    }
+   ]
+   },
+   "subtitle": {
+   "runs": [
+    {
+    "text": "Single"
+    },
+    {
+    "text": " • "
+    },
+    {
+    "text": "2024"
+    }
+   ]
+   },
+   "navigationEndpoint": {
+   "browseEndpoint": {
+    "browseId": "MPREb_ACdoDdB5hLk",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+    }
+    }
+   }
+   },
+   "thumbnailOverlay": {
+   "musicItemThumbnailOverlayRenderer": {
+    "content": {
+    "musicPlayButtonRenderer": {
+    "playNavigationEndpoint": {
+    "watchPlaylistEndpoint": {
+     "playlistId": "OLAK5uy_lPt8jDQNz75LxHYp0hsLuKvITbiGNAGis"
+    }
+    },
+    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+    "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+    }
+    },
+    "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_BOTTOM_RIGHT",
+    "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_HOVER"
+   }
+   }
+   }
+   },
+   {
+   "musicTwoRowItemRenderer": {
+   "thumbnailRenderer": {
+   "musicThumbnailRenderer": {
+    "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-l90-rj",
+    "width": 544,
+    "height": 544
+    }
+    ]
+    }
+   }
+   },
+   "title": {
+   "runs": [
+    {
+    "text": "GLBTM (Studio Outtakes)",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "MPREb_X1DQ1j0PPrX",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+    }
+    }
+    }
+    }
+   ]
+   },
+   "subtitle": {
+   "runs": [
+    {
+    "text": "Single"
+    },
+    {
+    "text": " • "
+    },
+    {
+    "text": "2023"
+    }
+   ]
+   },
+   "navigationEndpoint": {
+   "browseEndpoint": {
+    "browseId": "MPREb_X1DQ1j0PPrX",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+    }
+    }
+   }
+   },
+   "thumbnailOverlay": {
+   "musicItemThumbnailOverlayRenderer": {
+    "content": {
+    "musicPlayButtonRenderer": {
+    "playNavigationEndpoint": {
+    "watchPlaylistEndpoint": {
+     "playlistId": "OLAK5uy_k29fGfk85tfMcdDEJPdinu2E9VgdHuCIU"
+    }
+    },
+    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+    "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+    }
+    },
+    "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_BOTTOM_RIGHT",
+    "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_HOVER"
+   }
+   }
+   }
+   },
+   {
+   "musicTwoRowItemRenderer": {
+   "thumbnailRenderer": {
+   "musicThumbnailRenderer": {
+    "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-l90-rj",
+    "width": 544,
+    "height": 544
+    }
+    ]
+    }
+   }
+   },
+   "title": {
+   "runs": [
+    {
+    "text": "The Writing of Fragments of Time",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "MPREb_7VGCTgAVWt7",
+    "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+    }
+    }
+    }
+    }
+   ]
+   },
+   "subtitle": {
+   "runs": [
+    {
+    "text": "Single"
+    },
+    {
+    "text": " • "
+    },
+    {
+    "text": "2023"
+    }
+   ]
+   },
+   "navigationEndpoint": {
+   "browseEndpoint": {
+    "browseId": "MPREb_7VGCTgAVWt7",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+    }
+    }
+   }
+   },
+   "thumbnailOverlay": {
+   "musicItemThumbnailOverlayRenderer": {
+    "content": {
+    "musicPlayButtonRenderer": {
+    "playNavigationEndpoint": {
+    "watchPlaylistEndpoint": {
+     "playlistId": "OLAK5uy_kZSZ7JthhPSEh7UDM4impL-zOFvT6o_bk"
+    }
+    },
+    "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_MEDIUM",
+    "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+    }
+    },
+    "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_BOTTOM_RIGHT",
+    "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_HOVER"
+   }
+   }
+   }
+   }
+  ]
+  }
+  }
+  ],
+  "header": {
+  "musicSideAlignedItemRenderer": {
+  "startItems": [
+  {}
+  ],
+  "endItems": [
+  {
+   "musicSortFilterButtonRenderer": {
+   "title": {
+   "runs": [
+   {
+    "text": "Default"
+   }
+   ]
+   },
+   "icon": {
+   "iconType": "CHEVRON_DOWN"
+   }
+   }
+  }
+  ]
+  }
+  }
+ }
+ }
+ }
+ }
+]
+}
+}
+}
