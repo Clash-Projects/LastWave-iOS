@@ -1,0 +1,158 @@
+import AVFoundation
+import MediaPlayer
+import UIKit
+
+/// The lock screen, Control Center, AirPods and the audio session. Lives as long as the app.
+@MainActor
+final class SystemControls {
+    enum Command: Sendable {
+        case play, pause, toggle, next, previous, like
+        case seek(TimeInterval)
+    }
+
+    enum SessionEvent: Sendable {
+        case interrupted
+        case interruptionEnded(shouldResume: Bool)
+        case outputRemoved
+        case servicesReset
+        case enteredBackground
+    }
+
+    struct Status {
+        var track: Track
+        var position: TimeInterval
+        var duration: TimeInterval
+        /// Zero while nothing is heard.
+        var rate: Float
+        var defaultRate: Float
+        var isLiked: Bool
+        var hasNext: Bool
+    }
+
+    private let commands: [MPRemoteCommand]
+    private var isSessionActive = false
+    private var artwork: (url: URL, image: MPMediaItemArtwork)?
+    private var artworkTask: Task<Void, Never>?
+    private var artworkURL: URL?
+    private var shown: Status?
+
+    init(onCommand: @escaping @MainActor @Sendable (Command) -> Void, onEvent: @escaping @MainActor @Sendable (SessionEvent) -> Void) {
+        let center = MPRemoteCommandCenter.shared()
+        let simple: [(MPRemoteCommand, Command)] = [
+            (center.playCommand, .play), (center.pauseCommand, .pause), (center.togglePlayPauseCommand, .toggle),
+            (center.nextTrackCommand, .next), (center.previousTrackCommand, .previous), (center.likeCommand, .like),
+        ]
+        commands = simple.map { $0.0 } + [center.changePlaybackPositionCommand]
+        // The system may call these off the main thread, so they must not inherit this type's isolation.
+        for (remote, command) in simple {
+            remote.addTarget { @Sendable _ in
+                Task { await onCommand(command) }
+                return .success
+            }
+        }
+        center.changePlaybackPositionCommand.addTarget { @Sendable event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            let position = event.positionTime
+            Task { await onCommand(.seek(position)) }
+            return .success
+        }
+        center.likeCommand.localizedTitle = "Like"
+
+        func observe(_ name: Notification.Name, read: @escaping @Sendable (Notification) -> SessionEvent?) {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { @Sendable note in
+                guard let event = read(note) else { return }
+                MainActor.assumeIsolated { onEvent(event) }
+            }
+        }
+        observe(AVAudioSession.interruptionNotification) { Self.interruption($0) }
+        observe(AVAudioSession.routeChangeNotification) { note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+            return reason == .oldDeviceUnavailable ? .outputRemoved : nil
+        }
+        observe(AVAudioSession.mediaServicesWereResetNotification) { _ in .servicesReset }
+        observe(UIApplication.didEnterBackgroundNotification) { _ in .enteredBackground }
+        clear()
+    }
+
+    nonisolated static func interruption(_ note: Notification) -> SessionEvent? {
+        guard let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init(rawValue:)) else { return nil }
+        guard type == .ended else { return .interrupted }
+        let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+        return .interruptionEnded(shouldResume: options.contains(.shouldResume))
+    }
+
+    /// Called right before sound starts, so opening the app never stops another app's music.
+    /// False when the system refuses, during a phone call for example.
+    func activateSession() -> Bool {
+        guard !isSessionActive else { return true }
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+            try session.setActive(true)
+            isSessionActive = true
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func sessionWasLost() { isSessionActive = false }
+
+    func endSession() {
+        guard isSessionActive else { return }
+        isSessionActive = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    func clear() {
+        shown = nil
+        artworkTask?.cancel()
+        artworkURL = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        for command in commands { command.isEnabled = false }
+    }
+
+    func show(_ status: Status) {
+        shown = status
+        let center = MPRemoteCommandCenter.shared()
+        for command in commands { command.isEnabled = true }
+        center.nextTrackCommand.isEnabled = status.hasNext
+        center.changePlaybackPositionCommand.isEnabled = status.duration > 0
+        center.likeCommand.isActive = status.isLiked
+        loadArtwork(status.track.artworkURL)
+        publish()
+    }
+
+    private func publish() {
+        guard let shown else { return }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: shown.track.title,
+            MPMediaItemPropertyArtist: shown.track.artistLine,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: shown.position,
+            MPNowPlayingInfoPropertyPlaybackRate: shown.rate,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: shown.defaultRate,
+        ]
+        if let album = shown.track.album?.title { info[MPMediaItemPropertyAlbumTitle] = album }
+        if shown.duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = shown.duration }
+        if let artwork, artwork.url == shown.track.artworkURL { info[MPMediaItemPropertyArtwork] = artwork.image }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func loadArtwork(_ url: URL?) {
+        guard url != artworkURL else { return }
+        artworkURL = url
+        artworkTask?.cancel()
+        guard let url, artwork?.url != url else { return }
+        artworkTask = Task {
+            guard let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data), !Task.isCancelled else { return }
+            artwork = (url, Self.artwork(image))
+            publish()
+        }
+    }
+
+    /// Nonisolated because the system asks for the image on its own queue.
+    private nonisolated static func artwork(_ image: UIImage) -> sending MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+    }
+}
