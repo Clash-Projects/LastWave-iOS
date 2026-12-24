@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The page of an album or playlist: artwork, Play and Shuffle, songs, totals.
+/// The page of an album or playlist: cover, Play, songs, total time.
 struct SongCollectionView: View {
     /// What the page was opened with; shown until the full page has loaded.
     let item: CatalogItem
@@ -15,7 +15,6 @@ struct SongCollectionView: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var page: Page?
-    @State private var isTitleInBar = false
 
     private var shown: CatalogItem { page?.item ?? item }
     private var tracks: [Track] { page?.tracks ?? [] }
@@ -27,38 +26,34 @@ struct SongCollectionView: View {
     private var isAlbum: Bool { if case .album = item { true } else { false } }
 
     var body: some View {
-        List {
-            header
-                .padding(.bottom, Metrics.gridGap)
-                .listRowInsets(EdgeInsets(top: 8, leading: Metrics.margin, bottom: 0, trailing: Metrics.margin))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-            if page == nil {
-                loader.listRowSeparator(.hidden)
-            } else if tracks.isEmpty {
-                ContentUnavailableView("No Songs", systemImage: "music.note.list").listRowSeparator(.hidden)
-            } else {
-                songs
-                Text(SongTotals.text(for: tracks))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, Metrics.gridGap)
-                    .listRowInsets(EdgeInsets(top: 0, leading: Metrics.margin, bottom: 0, trailing: Metrics.margin))
-                    .listRowSeparator(.hidden, edges: .bottom)
+        CoverPage(artworkURL: shown.artworkURL, title: shown.title) { gap in
+            List {
+                header
+                    .padding(.top, gap)
+                    .padding(.bottom, Metrics.gridGap)
+                    .bareListRow()
+                if page == nil {
+                    loader.bareListRow()
+                } else if tracks.isEmpty {
+                    ContentUnavailableView("No Songs", systemImage: "music.note.list").bareListRow()
+                } else {
+                    songs
+                    if let length = SongTotals.length(of: tracks) {
+                        Text(length)
+                            .font(.footnote)
+                            .foregroundStyle(Color.waveSecondary)
+                            .padding(.vertical, Metrics.gridGap)
+                            .bareListRow()
+                    }
+                }
             }
+            .listStyle(.plain)
+            .listRowSpacing(Metrics.connectedGap)
+            .environment(\.defaultMinListRowHeight, 0)
         }
-        .listStyle(.plain)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            // By then the artwork and the title under it are behind the bar.
-            geometry.contentOffset.y + geometry.contentInsets.top > Metrics.detailArtwork + 48
-        } action: { _, isPast in
-            isTitleInBar = isPast
-        }
-        .collapsingTitle(shown.title, isInBar: isTitleInBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 SaveButton(item: shown) { $0(tracks) }.disabled(tracks.isEmpty && !isAlbum)
-                DownloadButton(tracks: tracks)
                 Menu("More", systemImage: "ellipsis") { moreMenu }
             }
         }
@@ -92,8 +87,7 @@ struct SongCollectionView: View {
             TrackRow(track: track, leading: isAlbum ? .number(index + 1) : .artwork) {
                 services.player.play(tracks, startingAt: index)
             }
-            .listRowInsets(EdgeInsets(top: 0, leading: Metrics.margin, bottom: 0, trailing: Metrics.margin))
-            .alignmentGuide(.listRowSeparatorLeading) { [isAlbum] _ in isAlbum ? 40 : Metrics.rowArtwork + 12 }
+            .tintedListRow(index: index, count: tracks.count)
             .queueSwipe(track, player: services.player)
         }
     }
@@ -104,40 +98,30 @@ struct SongCollectionView: View {
     private var header: some View {
         if sizeClass == .regular {
             HStack(spacing: Metrics.sectionGap) {
-                artwork
-                VStack(alignment: .leading, spacing: Metrics.gridGap) {
-                    titles(alignment: .leading)
-                    CollectionPlayButtons(tracks: tracks).frame(maxWidth: 360)
-                    about
-                }
-                Spacer(minLength: 0)
+                Artwork(url: shown.artworkURL, side: Metrics.detailArtwork)
+                details
             }
         } else {
-            VStack(spacing: Metrics.gridGap) {
-                artwork
-                titles(alignment: .center)
-                CollectionPlayButtons(tracks: tracks)
-                about
-            }
-            .frame(maxWidth: .infinity)
+            details
         }
     }
 
-    private var artwork: some View {
-        Artwork(url: shown.artworkURL, side: Metrics.detailArtwork)
-            .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
-    }
-
-    private func titles(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(shown.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                if shown.isExplicit { ExplicitBadge() }
+    private var details: some View {
+        VStack(alignment: .leading, spacing: Metrics.gridGap) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(shown.title).waveFont(.display).accessibilityAddTraits(.isHeader)
+                    if shown.isExplicit { ExplicitBadge() }
+                }
+                if !artists.isEmpty { artistButton.font(.title3.weight(.semibold)) }
+                Text(meta).font(.subheadline).foregroundStyle(Color.waveSecondary)
             }
-            if !artists.isEmpty { artistButton.font(.title3) }
-            Text(meta).font(.footnote).foregroundStyle(.secondary)
+            PlayBar(tracks: tracks)
+            if let text = page?.about {
+                ExpandableText(text: text).font(.footnote).foregroundStyle(Color.waveSecondary)
+            }
         }
-        .multilineTextAlignment(alignment == .center ? .center : .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -145,11 +129,11 @@ struct SongCollectionView: View {
         let linked = artists.filter { $0.id != nil }
         let label = Text(artists.line).padding(.vertical, 10).contentShape(.rect).padding(.vertical, -10)
         if linked.isEmpty {
-            Text(artists.line).foregroundStyle(.secondary)
+            Text(artists.line)
         } else if linked.count == 1 {
-            Button { open(linked[0]) } label: { label }.buttonStyle(.borderless)
+            Button { open(linked[0]) } label: { label }.buttonStyle(.plain)
         } else {
-            Menu { artistMenu(linked) } label: { label }.buttonStyle(.borderless)
+            Menu { artistMenu(linked) } label: { label }.buttonStyle(.plain)
         }
     }
 
@@ -164,16 +148,13 @@ struct SongCollectionView: View {
         navigator.open(.artist(ArtistSummary(id: id, name: artist.name)))
     }
 
+    /// For example "Album · 2026 · 12 songs".
     private var meta: String {
-        if case .album(let album) = shown { return ["Album", album.year].compactMap(\.self).joined(separator: " · ") }
-        return shown.labelledCaption
-    }
-
-    @ViewBuilder
-    private var about: some View {
-        if let text = page?.about {
-            ExpandableText(text: text).font(.footnote).foregroundStyle(.secondary)
-        }
+        var parts = [shown.labelledCaption]
+        if case .album(let album) = shown { parts = ["Album"] + [album.year].compactMap(\.self) }
+        // The catalogue's playlist lines often hold the count already.
+        if !tracks.isEmpty, !parts[0].localizedCaseInsensitiveContains("song") { parts.append(SongTotals.count(tracks.count)) }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -191,45 +172,6 @@ struct SongCollectionView: View {
     }
 }
 
-/// Play and Shuffle side by side.
-private struct CollectionPlayButtons: View {
-    let tracks: [Track]
-
-    @Environment(AppServices.self) private var services
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .headline) private var scaledHeight: CGFloat = 48
-    @State private var starts = 0
-
-    var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: Metrics.gridGap))
-            : AnyLayout(HStackLayout(spacing: Metrics.gridGap))
-        layout {
-            Button { start(shuffled: false) } label: { label("Play", "play.fill").foregroundStyle(Color(.systemBackground)) }
-                .prominentAction()
-                .frame(height: max(48, scaledHeight))
-            Button { start(shuffled: true) } label: { label("Shuffle", "shuffle") }
-                .secondaryAction()
-                .frame(height: max(48, scaledHeight))
-        }
-        .buttonBorderShape(.capsule)
-        .disabled(tracks.isEmpty)
-        .sensoryFeedback(.impact(weight: .light), trigger: starts)
-    }
-
-    private func start(shuffled: Bool) {
-        services.player.play(tracks, shuffled: shuffled)
-        starts += 1
-    }
-
-    private func label(_ title: String, _ symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.headline)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
 /// Downloads what is missing, stops what is running, or removes what is there.
 struct DownloadButton: View {
     let tracks: [Track]
@@ -243,16 +185,15 @@ struct DownloadButton: View {
         Group {
             switch DownloadProgress(of: tracks.map { states[$0.id] }) {
             case .incomplete:
-                Button("Download", systemImage: "arrow.down.circle") { downloads.download(tracks) }
+                Button("Download", systemImage: "arrow.down") { downloads.download(tracks) }
             case .running:
-                Button("Stop Downloading", systemImage: "stop.circle") {
+                Button("Stop Downloading", systemImage: "stop.fill") {
                     for track in tracks where !DownloadProgress.isDone(states[track.id]) { downloads.remove(track.id) }
                 }
             case .done:
-                Button("Remove Downloads", systemImage: "arrow.down.circle.fill") { isConfirming = true }
+                Button("Remove Downloads", systemImage: "checkmark") { isConfirming = true }
             }
         }
-        .disabled(tracks.isEmpty)
         .confirmationDialog("Remove Downloads?", isPresented: $isConfirming, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { for track in tracks { downloads.remove(track.id) } }
         }
@@ -281,47 +222,12 @@ enum DownloadProgress {
 }
 
 enum SongTotals {
-    /// For example "12 songs, 48 minutes".
-    static func text(for tracks: [Track]) -> String {
-        let count = tracks.count == 1 ? "1 song" : "\(tracks.count.formatted()) songs"
+    static func count(_ count: Int) -> String { count == 1 ? "1 song" : "\(count.formatted()) songs" }
+
+    /// For example "1 hour, 12 minutes"; nil when no length is known.
+    static func length(of tracks: [Track]) -> String? {
         let seconds = tracks.reduce(0) { $0 + ($1.duration ?? 0) }
-        guard seconds > 0 else { return count }
-        let length = Duration.seconds(max(60, seconds)).formatted(.units(allowed: [.hours, .minutes], width: .wide))
-        return "\(count), \(length)"
-    }
-}
-
-/// Three lines that open on a tap.
-struct ExpandableText: View {
-    let text: String
-    @State private var isExpanded = false
-
-    var body: some View {
-        Button { withAnimation(.snappy) { isExpanded.toggle() } } label: {
-            Text(text)
-                .lineLimit(isExpanded ? nil : 3)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget, alignment: .leading)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-extension View {
-    /// An inline title that stays out of the bar while the page header still shows it.
-    func collapsingTitle(_ title: String, isInBar: Bool) -> some View {
-        navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text(title)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .opacity(isInBar ? 1 : 0)
-                        .animation(.smooth(duration: 0.2), value: isInBar)
-                        .accessibilityHidden(!isInBar)
-                }
-            }
+        guard seconds > 0 else { return nil }
+        return Duration.seconds(max(60, seconds)).formatted(.units(allowed: [.hours, .minutes], width: .wide))
     }
 }

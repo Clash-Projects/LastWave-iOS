@@ -25,7 +25,7 @@ struct LoadingView<Value: Sendable, Content: View>: View {
                         result = nil
                         attempt += 1
                     }
-                    .buttonStyle(.bordered)
+                    .secondaryAction()
                 }
             }
         }

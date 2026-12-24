@@ -32,10 +32,9 @@ struct ShelfView: View {
         LazyHStack(alignment: .top, spacing: Metrics.gridGap) {
             ForEach(Array(stride(from: 0, to: shelf.items.count, by: 4)), id: \.self) { start in
                 let column = shelf.items[start..<min(start + 4, shelf.items.count)]
-                VStack(spacing: 0) {
-                    ForEach(column) { item in
-                        if item.id != column.first?.id { Divider().padding(.leading, Metrics.rowArtwork + 12) }
-                        ItemRow(item: item) { play(item) }
+                VStack(spacing: Metrics.connectedGap) {
+                    ForEach(Array(column.enumerated()), id: \.element.id) { index, item in
+                        ItemRow(item: item) { play(item) }.tintedRow(index: index, count: column.count)
                     }
                 }
                 .containerRelativeFrame(.horizontal) { length, _ in
@@ -86,18 +85,33 @@ struct ShelfHeader: View {
         HStack(alignment: .lastTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 if let subtitle {
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    Text(subtitle).font(.subheadline).foregroundStyle(Color.waveSecondary)
                 }
-                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                WaveSectionTitle(title)
             }
             Spacer(minLength: Metrics.gridGap)
             if let button {
-                Button(action: button.action) {
-                    Text(button.title).padding(12).contentShape(.rect).padding(-12)
-                }
-                .buttonStyle(.borderless)
+                Button(button.title, action: button.action).buttonStyle(ChipStyle()).padding(.vertical, -10)
             }
         }
+    }
+}
+
+/// Small pill for choices and side actions.
+struct ChipStyle: ButtonStyle {
+    var isOn = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .waveFont(.label)
+            .lineLimit(1)
+            .foregroundStyle(isOn ? Color.waveOnAccent : Color.primary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .background(isOn ? Color.waveAccent : Color.waveControl, in: .capsule)
+            .frame(minHeight: Metrics.minTapTarget)
+            .contentShape(.rect)
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
@@ -133,11 +147,11 @@ private struct CardText: View {
     var body: some View {
         VStack(alignment: item.isArtist ? .center : .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(item.title).font(.subheadline).lineLimit(2)
+                Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                 if item.isExplicit { ExplicitBadge() }
             }
             if let caption = item.caption(on: pageArtist), !caption.isEmpty {
-                Text(caption).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                Text(caption).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
             }
         }
         .multilineTextAlignment(item.isArtist ? .center : .leading)
@@ -163,18 +177,16 @@ struct ItemRow: View {
                     Artwork(url: item.artworkURL, side: Metrics.rowArtwork, isCircle: item.isArtist)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
-                            Text(item.title).lineLimit(1)
+                            Text(item.title).font(.body.weight(.medium)).lineLimit(1)
                             if item.isExplicit { ExplicitBadge() }
                         }
-                        Text(item.labelledCaption).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text(item.labelledCaption).font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.forward")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
                 }
-                .frame(minHeight: 56)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(minHeight: 64)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
