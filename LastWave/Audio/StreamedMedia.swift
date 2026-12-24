@@ -14,8 +14,6 @@ struct MediaLayout: Sendable {
     var pieces: [Piece] = []
     var decryptor: CencDecryptor?
     var contentType = AVFileType.mp4.rawValue
-    /// Pieces to have under way beyond the one being read.
-    var readAhead = 5
     /// Download of the first piece, begun while the header was still on its way.
     var firstFetch: Task<RangeFetcher.Answer, any Error>?
 
@@ -71,11 +69,18 @@ extension MediaLayout {
     /// The fragments of every range, in order.
     private static func fragments(in ranges: [HybridRange], over http: RangeFetcher) async throws -> [[FragmentScanner.Fragment]] {
         try await withThrowingTaskGroup(of: (Int, [FragmentScanner.Fragment]).self) { group in
-            for (index, range) in ranges.enumerated() {
+            var waiting = ranges.enumerated().makeIterator()
+            func scanNext() {
+                guard let (index, range) = waiting.next() else { return }
                 group.addTask { (index, try await FragmentScanner.fragments(in: range, over: http)) }
             }
+            // A few at a time: requests that queue behind hundreds of others would run into their timeout.
+            for _ in 0..<8 { scanNext() }
             var found = [[FragmentScanner.Fragment]](repeating: [], count: ranges.count)
-            for try await (index, fragments) in group { found[index] = fragments }
+            for try await (index, fragments) in group {
+                found[index] = fragments
+                scanNext()
+            }
             return found
         }
     }
@@ -103,7 +108,7 @@ extension MediaLayout {
             throw LastWaveError.badResponse("The server didn't say how long the song is.")
         }
         guard (try? start.fourCC(at: 4)) == "ftyp" else {
-            return MediaLayout(header: start, pieces: chunks(from: Int64(start.count), to: total), contentType: contentType(of: start, first.mimeType), readAhead: 2)
+            return MediaLayout(header: start, pieces: chunks(from: Int64(start.count), to: total), contentType: contentType(of: start, first.mimeType))
         }
         if let (movie, ranges) = try fragmented(start, total: total), let begin = ranges.first?.start, let end = ranges.last?.end, end < total {
             let whole = Piece(offset: 0, range: HybridRange(start: begin, end: end))
@@ -119,9 +124,9 @@ extension MediaLayout {
                 firstFetch = Task { RangeFetcher.Answer(data: Data(data)) }
             }
             for index in pieces.indices { pieces[index].offset += Int64(header.count) - begin }
-            return MediaLayout(header: header, pieces: pieces, readAhead: 2, firstFetch: firstFetch)
+            return MediaLayout(header: header, pieces: pieces, firstFetch: firstFetch)
         }
-        return MediaLayout(header: start, pieces: chunks(from: Int64(start.count), to: total), readAhead: 2)
+        return MediaLayout(header: start, pieces: chunks(from: Int64(start.count), to: total))
     }
 
     private static func chunks(from start: Int64, to end: Int64) -> [Piece] {
@@ -195,7 +200,7 @@ actor StreamedMedia {
         }
         let data = try await download(index, of: layout).value
         // Only now, so that what the player waits for has the line to itself.
-        for next in layout.pieces.indices.dropFirst(index + 1).prefix(layout.readAhead) where !fetched.contains(next) { download(next, of: layout) }
+        for next in layout.pieces.indices.dropFirst(index + 1).prefix(2) where !fetched.contains(next) { download(next, of: layout) }
         return data.dropFirst(Int(offset - layout.pieces[index].offset))
     }
 
