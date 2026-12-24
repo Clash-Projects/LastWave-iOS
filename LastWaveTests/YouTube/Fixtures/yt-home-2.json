@@ -1,0 +1,276 @@
+{
+"continuationContents": {
+"sectionListContinuation": {
+"contents": [
+ {
+ "musicCarouselShelfRenderer": {
+ "header": {
+ "musicCarouselShelfBasicHeaderRenderer": {
+  "title": {
+  "runs": [
+  {
+  "text": "Song mixes"
+  }
+  ]
+  },
+  "headerStyle": "MUSIC_CAROUSEL_SHELF_BASIC_HEADER_STYLE_DEFAULT",
+  "moreContentButton": {
+  "buttonRenderer": {
+  "style": "STYLE_TEXT",
+  "text": {
+  "runs": [
+   {
+   "text": "Play all"
+   }
+  ]
+  },
+  "navigationEndpoint": {
+  "watchEndpoint": {
+   "videoId": "fRyhqobl0sk"
+  }
+  }
+  }
+  }
+ }
+ },
+ "contents": [
+ {
+  "musicResponsiveListItemRenderer": {
+  "thumbnail": {
+  "musicThumbnailRenderer": {
+  "thumbnail": {
+   "thumbnails": [
+   {
+   "url": "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj",
+   "width": 120,
+   "height": 120
+   }
+   ]
+  }
+  }
+  },
+  "overlay": {
+  "musicItemThumbnailOverlayRenderer": {
+  "content": {
+   "musicPlayButtonRenderer": {
+   "playNavigationEndpoint": {
+   "watchEndpoint": {
+   "videoId": "fRyhqobl0sk",
+   "playlistId": "RDAMVMfRyhqobl0sk",
+   "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+   }
+   }
+   },
+   "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+   "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+   }
+  },
+  "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+  "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+  }
+  },
+  "flexColumns": [
+  {
+  "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+   {
+   "text": "All I Want for Christmas Is You",
+   "navigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "fRyhqobl0sk",
+    "playlistId": "RDAMVMfRyhqobl0sk",
+    "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+    }
+    }
+   }
+   }
+   ]
+   }
+  }
+  },
+  {
+  "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+   {
+   "text": "Mariah Carey",
+   "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCKRnq8aBOCanYlffje7HyvA",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+    }
+    }
+    }
+   }
+   },
+   {
+   "text": " • "
+   },
+   {
+   "text": "2.6B plays"
+   }
+   ]
+   }
+  }
+  },
+  {
+  "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+   {
+   "text": "Merry Christmas",
+   "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "MPREb_JCxqCCAndci",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+    }
+    }
+    }
+   }
+   }
+   ]
+   }
+  }
+  }
+  ],
+  "playlistItemData": {
+  "videoId": "fRyhqobl0sk"
+  }
+  }
+ },
+ {
+  "musicResponsiveListItemRenderer": {
+  "thumbnail": {
+  "musicThumbnailRenderer": {
+  "thumbnail": {
+   "thumbnails": [
+   {
+   "url": "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj",
+   "width": 120,
+   "height": 120
+   }
+   ]
+  }
+  }
+  },
+  "overlay": {
+  "musicItemThumbnailOverlayRenderer": {
+  "content": {
+   "musicPlayButtonRenderer": {
+   "playNavigationEndpoint": {
+   "watchEndpoint": {
+   "videoId": "ZSRzCbpIxZo",
+   "playlistId": "RDAMVMZSRzCbpIxZo",
+   "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+   }
+   }
+   },
+   "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+   "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+   }
+  },
+  "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+  "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+  }
+  },
+  "flexColumns": [
+  {
+  "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+   {
+   "text": "Snowman",
+   "navigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "ZSRzCbpIxZo",
+    "playlistId": "RDAMVMZSRzCbpIxZo",
+    "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+    }
+    }
+   }
+   }
+   ]
+   }
+  }
+  },
+  {
+  "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+   {
+   "text": "Sia",
+   "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "UCaPIRYCKs51kvD4jrbwMH1w",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+    }
+    }
+    }
+   }
+   },
+   {
+   "text": " • "
+   },
+   {
+   "text": "1.2B plays"
+   }
+   ]
+   }
+  }
+  },
+  {
+  "musicResponsiveListItemFlexColumnRenderer": {
+   "text": {
+   "runs": [
+   {
+   "text": "Everyday Is Christmas (Deluxe Edition)",
+   "navigationEndpoint": {
+    "browseEndpoint": {
+    "browseId": "MPREb_trb2SFvN6s5",
+    "browseEndpointContextSupportedConfigs": {
+    "browseEndpointContextMusicConfig": {
+    "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+    }
+    }
+    }
+   }
+   }
+   ]
+   }
+  }
+  }
+  ],
+  "playlistItemData": {
+  "videoId": "ZSRzCbpIxZo"
+  }
+  }
+ }
+ ],
+ "itemSize": "COLLECTION_STYLE_ITEM_SIZE_MEDIUM",
+ "numItemsPerColumn": "4",
+ "shelfId": "224ae7ea-9073-43eb-b61b-f3d3b4d5c3f3"
+ }
+ }
+]
+}
+}
+}

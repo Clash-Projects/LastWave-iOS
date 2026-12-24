@@ -1,0 +1,417 @@
+{
+"contents": {
+"singleColumnMusicWatchNextResultsRenderer": {
+"tabbedRenderer": {
+ "watchNextTabbedResultsRenderer": {
+ "tabs": [
+ {
+ "tabRenderer": {
+  "title": "Up next",
+  "content": {
+  "musicQueueRenderer": {
+  "content": {
+  "playlistPanelRenderer": {
+   "contents": [
+   {
+   "playlistPanelVideoRenderer": {
+   "title": {
+    "runs": [
+    {
+    "text": "Get Lucky (feat. Pharrell Williams and Nile Rodgers)"
+    }
+    ]
+   },
+   "longBylineText": {
+    "runs": [
+    {
+    "text": "Daft Punk",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+     "browseId": "UCRr1xG_2WIDs18a6cIiCxeA",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+    }
+    }
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Pharrell Williams",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+     "browseId": "UCJw8VyO6e3v6S0327AsgwcQ",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+    }
+    }
+    },
+    {
+    "text": " & "
+    },
+    {
+    "text": "Nile Rodgers",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+     "browseId": "UCThde8ccpEr6sP8dIHZ-ceQ",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+    }
+    }
+    },
+    {
+    "text": " • "
+    },
+    {
+    "text": "Random Access Memories",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+     "browseId": "MPREb_K8qWMWVqXGi",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+     }
+    }
+    }
+    },
+    {
+    "text": " • "
+    },
+    {
+    "text": "2013"
+    }
+    ]
+   },
+   "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-l90-rj",
+    "width": 544,
+    "height": 544
+    }
+    ]
+   },
+   "lengthText": {
+    "runs": [
+    {
+    "text": "6:10"
+    }
+    ]
+   },
+   "navigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "4D7u5KF7SP8",
+    "playlistId": "RDAMVM4D7u5KF7SP8",
+    "index": 0,
+    "playlistSetVideoId": "56B44F6D10557CC6",
+    "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "hasPersistentPlaylistPanel": true,
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+    }
+    }
+   },
+   "videoId": "4D7u5KF7SP8",
+   "shortBylineText": {
+    "runs": [
+    {
+    "text": "Daft Punk"
+    },
+    {
+    "text": ", "
+    },
+    {
+    "text": "Pharrell Williams"
+    },
+    {
+    "text": " & "
+    },
+    {
+    "text": "Nile Rodgers"
+    }
+    ]
+   },
+   "playlistSetVideoId": "56B44F6D10557CC6"
+   }
+   },
+   {
+   "playlistPanelVideoRenderer": {
+   "title": {
+    "runs": [
+    {
+    "text": "Happy (From \"Despicable Me 2\")"
+    }
+    ]
+   },
+   "longBylineText": {
+    "runs": [
+    {
+    "text": "Pharrell Williams",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+     "browseId": "UCJw8VyO6e3v6S0327AsgwcQ",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+    }
+    }
+    },
+    {
+    "text": " • "
+    },
+    {
+    "text": "G I R L",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+     "browseId": "MPREb_I3SbfnNDbxW",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+     }
+    }
+    }
+    },
+    {
+    "text": " • "
+    },
+    {
+    "text": "2014"
+    }
+    ]
+   },
+   "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-s-l90-rj",
+    "width": 544,
+    "height": 544
+    }
+    ]
+   },
+   "lengthText": {
+    "runs": [
+    {
+    "text": "3:54"
+    }
+    ]
+   },
+   "navigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "dJqxQzxLbHM",
+    "playlistId": "RDAMVM4D7u5KF7SP8",
+    "index": 1,
+    "playlistSetVideoId": "289F4A46DF0A30D2",
+    "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "hasPersistentPlaylistPanel": true,
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+    }
+    }
+   },
+   "videoId": "dJqxQzxLbHM",
+   "shortBylineText": {
+    "runs": [
+    {
+    "text": "Pharrell Williams"
+    }
+    ]
+   },
+   "playlistSetVideoId": "289F4A46DF0A30D2"
+   }
+   },
+   {
+   "playlistPanelVideoRenderer": {
+   "title": {
+    "runs": [
+    {
+    "text": "I Feel It Coming (feat. Daft Punk)"
+    }
+    ]
+   },
+   "longBylineText": {
+    "runs": [
+    {
+    "text": "The Weeknd",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+     "browseId": "UClYV6hHlupm_S_ObS1W-DYw",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+     }
+     }
+    }
+    }
+    },
+    {
+    "text": " • "
+    },
+    {
+    "text": "Starboy",
+    "navigationEndpoint": {
+    "browseEndpoint": {
+     "browseId": "MPREb_FWIMEPTHFsY",
+     "browseEndpointContextSupportedConfigs": {
+     "browseEndpointContextMusicConfig": {
+     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+     }
+     }
+    }
+    }
+    },
+    {
+    "text": " • "
+    },
+    {
+    "text": "2016"
+    }
+    ]
+   },
+   "thumbnail": {
+    "thumbnails": [
+    {
+    "url": "https://yt3.googleusercontent.com/cover=w544-h544-l90-rj",
+    "width": 544,
+    "height": 544
+    }
+    ]
+   },
+   "lengthText": {
+    "runs": [
+    {
+    "text": "4:30"
+    }
+    ]
+   },
+   "navigationEndpoint": {
+    "watchEndpoint": {
+    "videoId": "qPRNIHxLhmc",
+    "playlistId": "RDAMVM4D7u5KF7SP8",
+    "index": 2,
+    "playlistSetVideoId": "017208FAA85233F9",
+    "watchEndpointMusicSupportedConfigs": {
+    "watchEndpointMusicConfig": {
+    "hasPersistentPlaylistPanel": true,
+    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+    }
+    }
+   },
+   "videoId": "qPRNIHxLhmc",
+   "shortBylineText": {
+    "runs": [
+    {
+    "text": "The Weeknd"
+    }
+    ]
+   },
+   "playlistSetVideoId": "017208FAA85233F9"
+   }
+   }
+   ],
+   "playlistId": "RDAMVM4D7u5KF7SP8",
+   "continuations": [
+   {
+   "nextRadioContinuationData": {
+   "continuation": "RADIO-2"
+   }
+   }
+   ]
+  }
+  },
+  "hack": true,
+  "header": {
+  "musicQueueHeaderRenderer": {
+   "title": {
+   "runs": [
+   {
+   "text": "Playing from"
+   }
+   ]
+   },
+   "subtitle": {
+   "runs": [
+   {
+   "text": "Get Lucky (feat. Pharrell Williams and Nile Rodgers) Mix"
+   }
+   ]
+   }
+  }
+  },
+  "subHeaderChipCloud": {
+  "chipCloudRenderer": {
+   "selectionBehavior": "CHIP_CLOUD_SELECTION_BEHAVIOR_SINGLE_SELECT_ALWAYS_SELECTED"
+  }
+  }
+  }
+  }
+ }
+ },
+ {
+ "tabRenderer": {
+  "endpoint": {
+  "browseEndpoint": {
+  "browseId": "MPLYt_K8qWMWVqXGi-8",
+  "browseEndpointContextSupportedConfigs": {
+  "browseEndpointContextMusicConfig": {
+   "pageType": "MUSIC_PAGE_TYPE_TRACK_LYRICS"
+  }
+  }
+  }
+  },
+  "title": "Lyrics"
+ }
+ },
+ {
+ "tabRenderer": {
+  "title": "Comments",
+  "content": {
+  "sectionListRenderer": {
+  "continuations": [
+  {
+   "reloadContinuationData": {
+   "continuation": "RADIO-2"
+   }
+  }
+  ],
+  "targetId": "4D7u5KF7SP8"
+  }
+  }
+ }
+ },
+ {
+ "tabRenderer": {
+  "endpoint": {
+  "browseEndpoint": {
+  "browseId": "MPTRt_K8qWMWVqXGi-8",
+  "browseEndpointContextSupportedConfigs": {
+  "browseEndpointContextMusicConfig": {
+   "pageType": "MUSIC_PAGE_TYPE_TRACK_RELATED"
+  }
+  }
+  }
+  },
+  "title": "Related"
+ }
+ }
+ ]
+ }
+}
+}
+}
+}
