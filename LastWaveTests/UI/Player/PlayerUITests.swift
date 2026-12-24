@@ -107,9 +107,12 @@ struct ArtworkPaletteTests {
         let palette = ArtworkPalette(dominant: ArtworkPalette.dominantColors(in: pixels([(1024, rgb)])))
         #expect(palette.colors.count == 3)
         for color in palette.colors {
-            // 70 % white, as artist names and times use.
-            let text = Color.Resolved(red: 0.7 + 0.3 * color.red, green: 0.7 + 0.3 * color.green, blue: 0.7 + 0.3 * color.blue)
-            #expect((text.luminance + 0.05) / (color.luminance + 0.05) >= 4.5)
+            // 70 % white, as artist names and times use; large lyrics only need 3:1.
+            for (opacity, ratio) in [(Float(0.7), Float(4.5)), (Float(LyricOpacity.other), 3)] {
+                func mix(_ channel: Float) -> Float { opacity + (1 - opacity) * channel }
+                let text = Color.Resolved(red: mix(color.red), green: mix(color.green), blue: mix(color.blue))
+                #expect((text.luminance + 0.05) / (color.luminance + 0.05) >= ratio)
+            }
         }
     }
 

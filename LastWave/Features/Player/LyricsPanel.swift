@@ -130,6 +130,12 @@ private struct LyricsClock: View {
     }
 }
 
+enum LyricOpacity {
+    /// Lines that are not being sung: the lowest that keeps 3:1 on the lightest background.
+    static let other = 0.45
+    static let unsung = 0.6
+}
+
 private struct LyricRow: View {
     let line: LyricLine
     let isTimed: Bool
@@ -162,7 +168,7 @@ private struct LyricRow: View {
             if services.settings.showRomanizedLyrics, let romanized = line.romanized, !romanized.isEmpty {
                 Text(romanized)
                     .font(.body)
-                    .foregroundStyle(.white.opacity(isLit ? 0.6 : 0.35))
+                    .foregroundStyle(.white.opacity(isLit ? 0.7 : LyricOpacity.other))
             }
         }
         .multilineTextAlignment(isDuet ? .trailing : .leading)
@@ -184,7 +190,7 @@ private struct LyricText: View {
         let sweeps = isLit && !line.words.isEmpty
         TimelineView(.animation(paused: !(sweeps && services.player.isPlaying))) { context in
             text
-                .textRenderer(LyricRenderer(fills: sweeps ? fills(at: context.date) : [], unsung: isLit ? 0.45 : 0.35, sung: isLit ? 1 : 0))
+                .textRenderer(LyricRenderer(fills: sweeps ? fills(at: context.date) : [], unsung: isLit ? LyricOpacity.unsung : LyricOpacity.other, sung: isLit ? 1 : 0))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.text)
