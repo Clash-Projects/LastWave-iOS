@@ -61,7 +61,7 @@ struct NowPlayingView: View {
         return VStack(spacing: 0) {
             layout {
                 Cover(url: track.artworkURL, isCompact: isCompact, bleed: bleed)
-                TrackHeading(track: track)
+                TrackHeading(track: track, isCompact: isCompact)
             }
             .padding(.horizontal, Metrics.margin)
             .layoutPriority(1)
@@ -135,7 +135,7 @@ private struct Cover: View {
             }
             .mask {
                 LinearGradient(
-                    stops: [.init(color: .black, location: 0.5), .init(color: .black.opacity(bleed == nil ? 1 : 0), location: 1)],
+                    stops: [.init(color: .black, location: 0.5), .init(color: .black.opacity(bleed == nil ? 1 : 0), location: 0.95)],
                     startPoint: .top, endPoint: .bottom
                 )
             }
@@ -146,6 +146,8 @@ private struct Cover: View {
 
 private struct TrackHeading: View {
     let track: Track
+    /// Beside the small cover, where a name has half the room.
+    let isCompact: Bool
 
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
@@ -158,7 +160,7 @@ private struct TrackHeading: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    MarqueeText(text: track.title).waveFont(.title)
+                    MarqueeText(text: track.title).waveFont(isCompact ? .section : .title)
                     if track.isExplicit { ExplicitBadge() }
                 }
                 subtitle

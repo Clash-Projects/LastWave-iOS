@@ -39,17 +39,23 @@ private struct QueueModes: View {
         let player = services.player
         let settings = services.settings
         HStack(spacing: Metrics.connectedGap) {
-            ShuffleButton(shape: .leading, height: 48)
-            RepeatButton(shape: .middle, height: 48)
-            Button("Autoplay", systemImage: "infinity") { settings.autoplay.toggle() }
-                .buttonStyle(PlayerButtonStyle(shape: .middle, height: 48, isOn: settings.autoplay))
+            Button { settings.autoplay.toggle() } label: { label("Autoplay", symbol: "infinity") }
+                .buttonStyle(PlayerButtonStyle(shape: .leading, height: 48, isOn: settings.autoplay))
                 .accessibilityAddTraits(settings.autoplay ? .isSelected : [])
-            Menu("Sleep Timer", systemImage: "moon.zzz.fill") { SleepTimerOptions() }
+            Menu { SleepTimerOptions() } label: { label("Sleep Timer", symbol: "moon.zzz.fill") }
                 .menuStyle(.button)
                 .buttonStyle(PlayerButtonStyle(shape: .trailing, height: 48, isOn: player.sleepTimer != nil))
                 .accessibilityAddTraits(player.sleepTimer != nil ? .isSelected : [])
         }
         .padding(.horizontal, Metrics.margin)
+    }
+
+    private func label(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(title).waveFont(.label).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 8)
     }
 }
 

@@ -21,7 +21,7 @@ func playbackTime(_ seconds: TimeInterval) -> String {
 /// A button on the cover's colours: a veil of the text colour instead of a grey surface.
 struct PlayerButtonStyle: ButtonStyle {
     /// Place in a row of connected buttons.
-    enum Shape { case whole, leading, middle, trailing }
+    enum Shape { case whole, leading, trailing }
 
     var shape = Shape.whole
     /// Nil fills the width it is offered.
@@ -144,24 +144,18 @@ struct TransportRow: View {
     }
 }
 
-struct ShuffleButton: View {
-    let shape: PlayerButtonStyle.Shape
-    let height: CGFloat
-
+private struct ShuffleButton: View {
     @Environment(AppServices.self) private var services
 
     var body: some View {
         let isOn = services.player.isShuffled
         Button("Shuffle", systemImage: "shuffle") { services.player.setShuffled(!isOn) }
-            .buttonStyle(PlayerButtonStyle(shape: shape, height: height, isOn: isOn))
+            .buttonStyle(PlayerButtonStyle(shape: .leading, height: BottomRow.height, isOn: isOn))
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
-struct RepeatButton: View {
-    let shape: PlayerButtonStyle.Shape
-    let height: CGFloat
-
+private struct RepeatButton: View {
     @Environment(AppServices.self) private var services
 
     var body: some View {
@@ -173,14 +167,14 @@ struct RepeatButton: View {
             case .one: services.player.setRepeatMode(.off)
             }
         }
-        .buttonStyle(PlayerButtonStyle(shape: shape, height: height, isOn: mode != .off))
+        .buttonStyle(PlayerButtonStyle(shape: .trailing, height: BottomRow.height, isOn: mode != .off))
         .accessibilityValue(mode == .off ? "Off" : mode == .all ? "All Songs" : "This Song")
     }
 }
 
 /// Three connected pills; AirPlay and the queue share the middle one.
 struct BottomRow: View {
-    private static let height: CGFloat = 52
+    fileprivate static let height: CGFloat = 52
 
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -188,11 +182,12 @@ struct BottomRow: View {
     var body: some View {
         let isQueueOpen = navigator.nowPlayingPanel == .queue
         HStack(spacing: Metrics.connectedGap) {
-            ShuffleButton(shape: .leading, height: Self.height)
+            ShuffleButton()
             HStack(spacing: 0) {
+                // The symbol grows with the view; at this size it matches its neighbours.
                 AirPlayButton()
+                    .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
                     .frame(maxWidth: .infinity)
-                    .frame(height: Self.height)
                 Button("Queue", systemImage: "list.bullet") {
                     withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = isQueueOpen ? nil : .queue }
                 }
@@ -200,7 +195,7 @@ struct BottomRow: View {
                 .accessibilityAddTraits(isQueueOpen ? .isSelected : [])
             }
             .background(Color.primary.opacity(0.1), in: .rect(cornerRadius: Metrics.innerRadius, style: .continuous))
-            RepeatButton(shape: .trailing, height: Self.height)
+            RepeatButton()
         }
     }
 }
@@ -244,7 +239,7 @@ struct SeekBar: View {
                     .fixedSize()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .allowsHitTesting(false)
-                QualityLabel()
+                QualityLabel().layoutPriority(1)
                 Text(duration > 0 ? "-" + playbackTime(duration.rounded(.down) - position.rounded(.down)) : "--:--")
                     .fixedSize()
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -372,11 +367,12 @@ private struct QualityLabel: View {
     var body: some View {
         if let quality = services.player.streamQuality {
             Button { showsDetail = true } label: {
-                Text(quality.playerLabel)
-                    .font(.caption2.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .contentShape(Rectangle().inset(by: -14))
+                ViewThatFits(in: .horizontal) {
+                    Text(quality.playerLabel).fixedSize()
+                    Text(quality.shortLabel).fixedSize()
+                }
+                .font(.caption2.weight(.semibold))
+                .contentShape(Rectangle().inset(by: -14))
             }
             .buttonStyle(.plain)
             .accessibilityHint("Shows audio details")
@@ -402,6 +398,9 @@ extension StreamQuality {
         guard isLossless, let bitDepth, let sampleRate else { return badge }
         return "\(badge) · \(bitDepth)/\((sampleRate / 1000).formatted(.number.precision(.fractionLength(0...1))))"
     }
+
+    /// For large text, for example "Hi-Res".
+    var shortLabel: String { badge == "Hi-Res Lossless" ? "Hi-Res" : badge }
 }
 
 // MARK: - Menus
