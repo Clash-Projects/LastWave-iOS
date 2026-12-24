@@ -33,6 +33,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
+        UIAppFonts: [GoogleSansFlex.ttf]
         CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
         UIBackgroundModes: [audio]

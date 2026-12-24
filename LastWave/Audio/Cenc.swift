@@ -36,7 +36,7 @@ struct CencDecryptor: Sendable {
             header.replaceSubrange(entry.start + 4..<entry.start + 8, with: format)
 
             let size = Int(header[tenc.content.lowerBound + 7])
-            if size == 0, header[tenc.content.lowerBound + 6] != 0 {
+            if size == 0, header[tenc.content.lowerBound + 6] != 0, tenc.content.count > 24 {
                 let length = Int(try header.number(at: tenc.content.lowerBound + 24, bytes: 1))
                 let start = tenc.content.lowerBound + 25
                 guard length <= tenc.end - start else { throw [UInt8].damaged }

@@ -10,13 +10,18 @@ enum Metrics {
     static let cardArtwork: CGFloat = 160
     static let detailArtwork: CGFloat = 240
     static let minTapTarget: CGFloat = 44
+    static let cardRadius: CGFloat = 28
+    /// Connected lists: outer corners, inner corners and the gap between rows.
+    static let groupRadius: CGFloat = 24
+    static let innerRadius: CGFloat = 6
+    static let connectedGap: CGFloat = 2
 
-    /// Artwork corners grow with size, as in Apple Music.
+    /// Artwork corners grow with size.
     static func artworkRadius(for side: CGFloat) -> CGFloat {
         switch side {
-        case ..<60: 6
-        case ..<200: 10
-        default: 14
+        case ..<60: 12
+        case ..<200: 20
+        default: 28
         }
     }
 }

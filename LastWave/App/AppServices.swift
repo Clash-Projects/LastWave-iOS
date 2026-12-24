@@ -12,8 +12,11 @@ final class AppServices {
     let library: any LibraryStoring
     let downloads: any DownloadManaging
     let addons: any AddonManaging
+    let listens: any ListenHistoryProviding
+    let scrobbler: any Scrobbling
     /// Kept alive here; it feeds the widgets and the Live Activity.
     @ObservationIgnored private var bridge: NowPlayingBridge?
+    @ObservationIgnored private var reporter: PlayReporter?
 
     init(
         settings: AppSettings,
@@ -22,7 +25,9 @@ final class AppServices {
         player: any PlayerControlling,
         library: any LibraryStoring,
         downloads: any DownloadManaging,
-        addons: any AddonManaging
+        addons: any AddonManaging,
+        listens: any ListenHistoryProviding,
+        scrobbler: any Scrobbling
     ) {
         self.settings = settings
         self.catalog = catalog
@@ -31,6 +36,8 @@ final class AppServices {
         self.library = library
         self.downloads = downloads
         self.addons = addons
+        self.listens = listens
+        self.scrobbler = scrobbler
     }
 
     static func make(for options: LaunchOptions) -> AppServices { options.isDemo ? .demo() : .live() }
@@ -51,9 +58,16 @@ final class AppServices {
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]),
             catalog: catalog, library: library, downloads: downloads, settings: settings
         )
+        // Replaced by ListenStore and Scrobbler before this ships.
+        let listens = DemoListens()
+        let scrobbler = DemoScrobbler()
         let services = AppServices(
-            settings: settings, catalog: catalog, lyrics: lyrics, player: player, library: library, downloads: downloads, addons: addons
+            settings: settings, catalog: catalog, lyrics: lyrics, player: player, library: library, downloads: downloads, addons: addons,
+            listens: listens, scrobbler: scrobbler
         )
+        let reporter = PlayReporter(listens: listens, scrobbler: scrobbler)
+        player.observer = reporter
+        services.reporter = reporter
         let bridge = NowPlayingBridge(player: player, library: library, lyrics: lyrics, settings: settings)
         bridge.start()
         services.bridge = bridge

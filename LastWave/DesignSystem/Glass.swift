@@ -13,23 +13,8 @@ extension View {
     }
 
     /// The main action of a screen, for example Play on an album.
-    @ViewBuilder
-    func prominentAction() -> some View {
-        // White is unreadable on the lime accent of dark mode; the background colour is dark there and light in light mode.
-        if #available(iOS 26, *) {
-            foregroundStyle(Color(.systemBackground)).buttonStyle(.glassProminent)
-        } else {
-            foregroundStyle(Color(.systemBackground)).buttonStyle(.borderedProminent)
-        }
-    }
+    func prominentAction() -> some View { buttonStyle(WavePillStyle()) }
 
     /// The action beside the main one, for example Shuffle.
-    @ViewBuilder
-    func secondaryAction() -> some View {
-        if #available(iOS 26, *) {
-            buttonStyle(.glass)
-        } else {
-            buttonStyle(.bordered)
-        }
-    }
+    func secondaryAction() -> some View { buttonStyle(WavePillStyle(isProminent: false)) }
 }

@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Hashable {
-    case home, library, search
+    case home, search, stats, library
 }
 
 enum Route: Hashable {
@@ -11,7 +11,7 @@ enum Route: Hashable {
     case playlist(PlaylistSummary)
     case userPlaylist(UserPlaylist.ID)
     case likedSongs, history, downloads, savedAlbums, savedArtists
-    case settings, addons, equalizer
+    case settings, addons, equalizer, scrobbling
 }
 
 /// Where the user is. Views get it with `@Environment(Navigator.self)`.
@@ -63,6 +63,7 @@ extension View {
             case .settings: SettingsView()
             case .addons: AddonsView()
             case .equalizer: EqualizerView()
+            case .scrobbling: ScrobblingView()
             }
         }
     }

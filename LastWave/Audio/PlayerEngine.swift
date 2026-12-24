@@ -61,6 +61,10 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private var listened: TimeInterval = 0
     @ObservationIgnored private var lastTick = ContinuousClock.now
     @ObservationIgnored private var isRecorded = false
+    /// Set with the first second of listening.
+    @ObservationIgnored private var startedAt: Date?
+    @ObservationIgnored private var isCounted = false
+    @ObservationIgnored weak var observer: (any PlayObserving)?
     @ObservationIgnored private var lastSavedPosition: TimeInterval = 0
 
     convenience init(resolver: any StreamResolving, catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings) {
@@ -534,12 +538,24 @@ final class PlayerEngine: PlayerControlling {
             isRecorded = true
             library.recordPlay(track)
         }
+        if let track = list.current?.track {
+            if startedAt == nil {
+                startedAt = .now
+                observer?.songStarted(track)
+            }
+            if !isCounted, let startedAt, let threshold = Listen.threshold(for: duration), listened >= threshold {
+                isCounted = true
+                observer?.songCounted(Listen(track, startedAt: startedAt, duration: duration))
+            }
+        }
         if abs(position - lastSavedPosition) >= 5 { savePosition() }
     }
 
     private func resetListening() {
         listened = 0
         isRecorded = false
+        startedAt = nil
+        isCounted = false
         retriedAt = 0
         lastTick = .now
     }

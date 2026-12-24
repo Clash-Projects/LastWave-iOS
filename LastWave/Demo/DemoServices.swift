@@ -11,7 +11,9 @@ extension AppServices {
             player: DemoPlayer(),
             library: DemoLibrary(),
             downloads: DemoDownloads(),
-            addons: DemoAddons()
+            addons: DemoAddons(),
+            listens: DemoListens(),
+            scrobbler: DemoScrobbler()
         )
     }
 }

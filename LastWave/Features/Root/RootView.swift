@@ -24,11 +24,14 @@ struct RootView: View {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 stack(.home) { HomeView() }
             }
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search) {
+                stack(.search) { SearchView() }
+            }
+            Tab("Stats", systemImage: "chart.bar.fill", value: AppTab.stats) {
+                stack(.stats) { StatsView() }
+            }
             Tab("Library", systemImage: "square.stack.fill", value: AppTab.library) {
                 stack(.library) { LibraryView() }
-            }
-            Tab(value: AppTab.search, role: .search) {
-                stack(.search) { SearchView() }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -131,6 +134,7 @@ extension Navigator {
         case .searchResults:
             tab = .search
             searchQuery = "mira vale"
+        case .stats: tab = .stats
         case .library: tab = .library
         case .downloads: openLibrary(.downloads)
         case .likedSongs: openLibrary(.likedSongs)
@@ -147,6 +151,7 @@ extension Navigator {
         case .settings: paths[.home] = [.settings]
         case .addons: paths[.home] = [.settings, .addons]
         case .equalizer: paths[.home] = [.settings, .equalizer]
+        case .scrobbling: paths[.home] = [.settings, .scrobbling]
         case .nowPlaying: isNowPlayingOpen = true
         case .lyrics:
             nowPlayingPanel = .lyrics

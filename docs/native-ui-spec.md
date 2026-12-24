@@ -1,81 +1,97 @@
 # UI specification
 
-The bar: someone who opens LastWave next to Apple Music should not be able to tell which one is third-party. Use what the system gives; draw something custom only where this document says so.
+The bar: it looks and feels like LastWave, on an iPhone. LastWave means big rounded cards, connected rows and buttons, wide pills, heavy rounded headings and colour that comes from the music. It is not a copy of Apple Music and not a pixel copy of the Android app. Gestures, sheets, menus, haptics and accessibility stay native.
 
 ## Rules for every screen
 
-- **Type:** system text styles only (`.largeTitle` … `.caption2`). No fixed font sizes, except symbol sizes in player controls. Layout must hold at `accessibility2`; rows may grow, text may wrap.
-- **Colour:** semantic only: `.primary`, `.secondary`, `.tint`, `Color(.systemBackground)`, `Color(.secondarySystemGroupedBackground)`. No hex values outside the asset catalogue. Text contrast at least 4.5:1, large text 3:1, in both appearances.
-- **Spacing:** `Metrics` only. Screen margin 20. Section gap 32. Section title to content 12.
-- **Glass:** controls that float over content (mini player, tab bar, player buttons). Never behind lists, cards or text blocks, and never glass on glass.
-- **Artwork:** always `Artwork`. Never crop.
-- **Touch:** every target at least 44×44. Every icon-only button has an accessibility label.
-- **Symbols:** SF Symbols that exist on iOS 18. Transport: `play.fill`, `pause.fill`, `backward.fill`, `forward.fill`. Like: `heart` / `heart.fill`. Lyrics: `quote.bubble`. Queue: `list.bullet`. AirPlay: `AVRoutePickerView`.
-- **Motion:** system springs (`.snappy`, `.smooth`). Honour Reduce Motion: replace movement with a cross-fade. Symbols change with `.contentTransition(.symbolEffect(.replace))`.
-- **Haptics:** `.sensoryFeedback` only. `.impact(weight: .light)` on play/pause and skip, `.selection` on scrubber release and reorder, `.success` on like and addon installed. None on plain navigation.
-- **Lists:** native swipe actions, `.onMove`, `.onDelete`, `EditButton`. No custom drag handling.
+- **Dark and light:** both are designed, on every screen, the player included. Never ship a screen that ignores the appearance.
+- **Colour:** neutral surfaces from `WaveColors`: `waveBackground` behind everything, `waveCard` for blocks, `waveControl` for controls and chips, `waveAccent` with `waveOnAccent` for the one main action. No lime, no other brand colour. The only colour comes from covers, plus red for destructive actions. No hex values in views. Text contrast at least 4.5:1, large text 3:1, in both appearances.
+- **Type:** `waveFont(_:)` for headings, numbers, buttons and segments: `hero` (one per screen at most), `display`, `title`, `section`, `number`, `button`, `label`. System text styles for rows and running text. No other fixed sizes, except symbols in player controls. Layout must hold at `accessibility2`; rows may grow, text may wrap.
+- **Spacing:** `Metrics` only. Screen margin 20. Section gap 32. Section title to content 12. Titles line up with the content under them.
+- **Shapes:** blocks `waveCard()` (28). Lists are connected: `connectedRow` or `connectedListRow`, 2 pt gaps, no separators, no chevrons. Choices are `WaveSegments`. Actions are `prominentAction()` / `secondaryAction()` pills or `WaveCircleStyle`.
+- **Screen titles:** `waveFont(.display)` in the content of the four tabs, with the navigation bar hidden or empty; pushed screens keep the system bar with its back button and an inline title.
+- **Glass:** almost none. The dock and mini player are solid cards, so they read on any content.
+- **Artwork:** always `Artwork`. Squeezed into the square, never cropped.
+- **Touch:** every target at least 44x44. Every icon-only button has an accessibility label.
+- **Symbols:** SF Symbols that exist on iOS 18, filled and bold for controls.
+- **Motion:** springs (`.snappy`, `.smooth`, a little bounce on main controls). Honour Reduce Motion with a cross-fade. Symbols change with `.contentTransition(.symbolEffect(.replace))`.
+- **Haptics:** `.sensoryFeedback` only. `.impact(weight: .light)` on play/pause and skip, `.selection` on scrubber release, segments and reorder, `.success` on like, addon installed and account connected.
+- **Lists:** native swipe actions, `.onMove`, `.onDelete`, `EditButton`. Switches use `waveToggle()`.
 - **States:** every loading screen has loading, error with retry (`LoadingView`) and empty (`ContentUnavailableView`) states.
-- **iPad and landscape:** content stays readable. Detail pages put artwork beside the text at regular width; the tab bar uses `.sidebarAdaptable`.
-- **Words:** short, sentence-like, no jargon, Title Case for titles and buttons as Apple does. No emoji.
+- **iPad and landscape:** content stays readable, at most 920 wide; detail pages put artwork beside the text at regular width.
+- **Words:** short, sentence-like, no jargon, Title Case for titles and buttons. No emoji.
 
 ## Shell (player track)
 
-- `TabView` with `Tab`: Home `house.fill`, Library `square.stack.fill`, and Search with `role: .search`.
-- iOS 26: `.tabViewBottomAccessory { MiniPlayer() }` and `.tabBarMinimizeBehavior(.onScrollDown)`. Show no accessory while nothing is loaded.
-- iOS 18: the mini player floats above the tab bar in a `safeAreaInset(edge: .bottom)` placed inside each tab, 8 pt side inset, 56 pt high, 14 pt continuous corners, `floatingGlass`. Lists must scroll clear of it.
-- Each tab owns a `NavigationStack` bound to `navigator.path(for:)`.
-- `navigator.playlistPicker` presents `PlaylistPickerView` in a `.medium`/`.large` sheet, above Now Playing too.
-
-**Mini player:** artwork 40 (30 when the accessory is inline), title `.subheadline.weight(.medium)`, artist `.caption` secondary, one line each; play/pause and next at the trailing edge. Tapping anywhere else opens Now Playing. Swipe up opens it too. A loading state shows a spinner in place of play.
+- Four tabs in this order: Home `house.fill`, Search `magnifyingglass`, Stats `chart.bar.fill`, Library `square.stack.fill`. A `TabView` with its own bar hidden keeps each tab alive; each tab owns a `NavigationStack` bound to `navigator.path(for:)`.
+- **Dock:** a floating pill centred at the bottom, `waveCard` with a hairline and a soft shadow, 60 high. The selected tab is a `waveControl` pill holding its icon and its name in bold; the others show the icon. The pill slides between tabs. Tapping the selected tab goes back to its root. Same on iPad.
+- **Mini player:** a second pill above the dock, 64 high, tinted with a quiet version of the cover's colour (light in light mode, dark in dark mode): round cover 48, title `.subheadline.weight(.semibold)`, artist `.caption`; play/pause as a filled circle, then next; a 2 pt progress line inside the bottom edge. Tap or swipe up opens the player. Swipe left or right skips. Spinner while loading. Gone while nothing is loaded.
+- Content fades into `waveBackground` behind both, and lists scroll clear of them. Both hide under the keyboard.
+- `navigator.playlistPicker` presents `PlaylistPickerView`, above Now Playing too.
 
 ## Now Playing (player track)
 
-Full-screen cover opened with a zoom transition from the mini player artwork; drag down closes it. Always dark content on an artwork-coloured background, in both appearances.
+Full-screen cover with a zoom transition; drag down closes it. It follows the appearance: in dark the cover's colours darkened under white text, in light the same colours lightened under near-black text. Both pass contrast.
 
-- **Background:** the artwork's two or three dominant colours as a slow `MeshGradient`, darkened until white text passes contrast. Static with Reduce Motion, Low Power Mode or when paused.
-- **Order, top to bottom:** grabber (36×5) below the Dynamic Island safe area; artwork; title block; scrubber; transport; volume; bottom row.
-- **Artwork:** width minus 2×24, corner 14, soft shadow (radius 24, y 12, 35 % black). Scales to 0.86 when paused, `.smooth` spring.
-- **Title block:** title `.title3.weight(.semibold)`, artist `.title3` at 70 % white, tapping opens the artist. Long titles marquee once every few seconds; with Reduce Motion they truncate. Trailing: like and more (`ellipsis`) as 32 pt circles with 44 pt targets.
-- **Scrubber:** custom, as in Apple Music. Capsule 7 pt, 12 pt while dragging; no knob; elapsed and remaining `.caption.monospacedDigit()`; quality badge centred between them, tapping it shows codec, depth, rate and provider. Accessible as an adjustable control in 10-second steps.
-- **Transport:** previous, play/pause, next. Symbols 32, 44, 32 pt, spread evenly.
-- **Volume:** `MPVolumeView` slider, tinted white. Hidden in demo mode, where the simulator has none, keeping its height.
-- **Bottom row:** lyrics, AirPlay, queue. The active panel's button is filled.
-- **Heights:** on a small phone (iPhone SE, 667 pt) everything fits without scrolling: the artwork gives way first, then the volume row.
-- **Regular width or landscape:** artwork and controls on the left, lyrics or queue on the right.
+- **Cover:** as wide as the screen, from the very top, square, its lower part melting into the background. Round close and more buttons lie over its top corners. On a small phone and in landscape it is a rounded card (28) instead.
+- **Title block:** title `waveFont(.title)`, artist `.body` secondary, opening the artist. Trailing: like and lyrics, as round buttons.
+- **Seek bar:** LastWave's wave. The played part is a line that ripples while music plays and lies flat when paused or with Reduce Motion; the rest is a thin flat line; a round knob, larger while dragging. Elapsed and remaining in monospaced digits, with the quality ("Hi-Res Lossless · 24/96") between them, which opens its details. Adjustable in 10-second steps with VoiceOver.
+- **Transport:** previous and next as 60 pt circles, and between them a wide 64 pt pill that says Play or Pause next to its symbol. It gets squarer while playing.
+- **Bottom row:** three connected pills: shuffle, AirPlay and queue in the middle, repeat. On is filled.
+- Volume is left to the phone's buttons.
+- Everything fits without scrolling on an iPhone SE: the cover gives way first.
+- **Regular width or landscape:** cover and controls left, lyrics or queue right.
 
-**Lyrics panel:** artwork shrinks to 64 beside the title; lyrics take the rest and fade out at both ends (24 pt mask).
-- Lines `.title.bold()`, leading aligned, 24 pt apart; duet lines trailing aligned; background vocals `.title3`.
-- Current line full white; others at the lowest white opacity that still gives 3:1 on the lightest background allowed (about 45 %). No blur when Increase Contrast is on; otherwise distant lines blur up to 2 pt.
-- Word sync fills each word from left to right with a soft edge as it is sung; unsung words of the current line 15 points brighter than the other lines.
-- The current line rests at 30 % of the panel height and moves with `.smooth(duration: 0.5)`. Scrolling by hand pauses following for 4 s.
-- Tapping a line seeks to it. Romanised text sits under the line in `.body` at 60 % when enabled.
+**Lyrics panel:** small cover beside the title; lyrics take the rest and fade out at both ends.
+- Lines in `waveFont(.title)`, leading aligned, 24 pt apart; duet lines trailing; background vocals smaller.
+- Current line at full strength, others at the lowest opacity that still gives 3:1, in both appearances. No blur with Increase Contrast; otherwise distant lines blur up to 2 pt.
+- Word sync fills each word from left to right with a soft edge.
+- The current line rests at 30 % of the height and moves with `.smooth(duration: 0.5)`. Scrolling by hand pauses following for 4 s. Tapping a line seeks to it. Romanised text under the line when enabled.
 - Drive it with `TimelineView(.animation)` limited to the current line, using `livePosition(at:)`. The screen stays awake while lyrics are open and playing.
-- Source credit at the end in `.footnote`. No lyrics: "No Lyrics for This Song".
+- Source credit at the end. No lyrics: "No Lyrics for This Song".
 
-**Queue panel:** the same small header; a row with shuffle, repeat, autoplay and sleep timer toggles as capsules; then "Playing Next" with reorder and swipe to remove, and history above, reached by scrolling up. Songs added by autoplay come under an "Autoplay" heading only when that setting is on.
+**Queue panel:** the same header; connected toggles for shuffle, repeat, autoplay and sleep timer; then "Playing Next" as a connected list with reorder and swipe to remove, history above it. Songs added by autoplay come under "Autoplay".
 
 ## Browse track
 
-**Home:** large title "Home", settings `gearshape` in the toolbar. Shelves in a lazy stack, pull to refresh, more shelves loaded at the end.
-- `.songs` shelf: four rows per column, columns 88 % of the width, `.scrollTargetBehavior(.viewAligned)`, the next column peeking.
-- `.cards` shelf: 160 pt cards, title `.subheadline` (two lines), subtitle `.footnote` secondary (one line). Artists are circles with centred text.
-- Section title `.title2.bold()`.
-- Cards support a context menu: Play, Shuffle, Save.
+**Home:** a greeting by time of day in `waveFont(.display)` ("Good evening") with the date under it, and settings as a round button at the trailing edge.
+- **Infinite Radio:** a hero card (28, about 200 high) over the colours of a song the listener likes or played last: small "Made for You" pill, the name in `title`, one line of text and a Play pill. It plays that song and its radio. Hidden while there is nothing to start from.
+- **Quick access:** a row of tiles for Liked Songs, Downloads, History and Albums: `waveCard`, a symbol in a rounded colour field, the name, the count.
+- **Shelves:** title in `section`, content below. `.songs` shelf: four connected rows per column, 88 % of the width, the next column peeking. `.cards` shelf: 160 pt covers with corners by `Metrics`, title, subtitle; artists round. Cards have a context menu. Pull to refresh, more shelves at the end.
 
-**Search:** `.searchable`. Before typing: recent searches with Clear, then a browse grid of colour tiles for moods, two columns, 16:9, 12 pt corners. While typing: suggestions, each with `magnifyingglass` and an `arrow.up.backward` fill button. After submit: scope picker as a horizontally scrolling chip row, top result as a large row, then songs, albums, artists, playlists. Debounce 250 ms, cancel stale requests. No results: `ContentUnavailableView.search`.
+**Search:** title, then the search field as a pill on the page. Before typing: recent searches as chips with Clear, then moods as rounded tiles in two columns with their own quiet colours. While typing: suggestions with a fill button. After submit: scope as chips, the top result as a large card, then connected songs, albums, artists, playlists. Debounce 250 ms, cancel stale requests. No results: `ContentUnavailableView.search`.
 
-**Album:** artwork 240 centred, title `.title2.bold()`, artist in tint as a button, then "Album · 2026 · Lossless"-style meta in `.footnote`. Play and Shuffle side by side, equal width, 48 high. Tracks numbered. Footer: song count and total time. Toolbar: save (`plus` / `checkmark`), download, more.
-**Playlist:** the same with artwork rows. **Artist:** a full-bleed header 340 high with a gradient scrim and the name in `.largeTitle.bold()`, collapsing into the bar on scroll; a round play button; top songs (five, "See All"); shelves; about.
+**Album and playlist:** the cover full width at the top melting into the page, tinted with its colours in both appearances, name in `display` over the lower part, artist and "Album · 2026 · 12 songs" under it; a wide Play pill with shuffle and download as circles beside it; tracks as a connected list. **Artist:** the same header with the name, top songs (five, See All), shelves, about.
 
 ## Library and settings track
 
-**Library:** large title; a list of large rows with tinted symbols (Liked Songs, Playlists, Albums, Artists, Downloads, History) then "Recently Added" as a two-column grid. Playlists live on this screen under their own heading with New Playlist.
-**Lists of songs:** Play and Shuffle at the top, `TrackRow`, swipe to remove, edit mode to reorder where it means something, `.searchable` to filter past 20 songs, sort menu.
-**Downloads:** storage used as a footnote, active downloads with a determinate ring and cancel, failed ones with the reason and Retry, then finished ones.
-**Settings:** a standard inset-grouped `Form`: Appearance, Audio (Wi-Fi, cellular, equaliser, normalise), Downloads, Lyrics, Addons, Live Activities, About with licences and source link. System controls only. Footers explain only what is not obvious.
-**Addons:** reorderable list in priority order (say so in the footer), status dot with words as well as colour, toggle, swipe to delete. The add sheet has one URL field with paste, a clear error under the field, and never shows the whole address after saving, since it can hold a token.
-**Equaliser:** ten vertical sliders with frequency labels, a smooth response curve above them (Swift Charts), presets menu, preamp, on/off toggle in the toolbar. Usable with VoiceOver: each band is adjustable in 0.5 dB steps.
+**Library:** title; tiles in two columns for Liked Songs (large, across both), Albums, Artists, Downloads and History, each with its count; then Playlists as a connected list with New Playlist; then Recently Added as a grid.
+**Lists of songs:** Play and Shuffle pills at the top, connected `TrackRow`s, swipe to remove, edit mode to reorder where it means something, `.searchable` past 20 songs, sort menu.
+**Downloads:** a card with storage used, active downloads with a ring and cancel, failed ones with the reason and Retry, then finished ones.
+**Settings:** connected groups on `waveBackground`, each with a `section` title: Appearance (System, Light, Dark as segments), Audio, Downloads, Lyrics, Addons, Scrobbling, Live Activities, About with licences and source link. Footers explain only what is not obvious.
+**Addons:** reorderable in priority order, status in words, toggle, swipe to delete. The add sheet never shows the whole address after saving, since it can hold a token.
+**Equaliser:** ten vertical sliders with frequency labels, a response curve above them, presets, preamp, on/off. Each band is adjustable in 0.5 dB steps with VoiceOver.
 **Add to Playlist:** New Playlist first, then playlists with artwork; closes with `.success`.
+
+## Scrobbling (scrobbling track)
+
+One card per service (Last.fm, ListenBrainz): not connected, connected as a name with a switch and Disconnect, or a problem in words with Reconnect. Several can be on at once; each gets every play. A line says how many plays wait to be sent. Last.fm needs the user's own API key and secret, as on Android: say where to get them, with a link. Keys and tokens live in the Keychain and are never shown again or logged.
+
+- A play counts after half the song or four minutes, never for songs of 30 seconds or less.
+- Plays that could not be sent are kept on disk and sent later with their original time.
+
+## Stats (stats track)
+
+One source at a time, never added up: the user's choice, else the service connected first, else this device. A menu pill at the top names the source and lists This Device and each connected service. When a service cannot be reached, the last saved numbers show with a small note.
+
+- Segments: Today, Week, Month, Year.
+- **Hero card:** "This Month", the listening time in `hero`, plays, and the change from the period before.
+- Three tiles: songs, artists, active days.
+- **Timeline** card: bars per hour, day or month with a Plays / Time choice; tapping a bar tells its value.
+- **By hour** card: 24 capsules, the busiest at full strength, the others quiet, and a sentence naming it.
+- **Records:** two tiles per row: best day, longest streak, current streak, average per active day.
+- **On repeat:** segments Songs, Artists, Albums; ten ranked rows with cover, plays and a bar relative to the first.
+- Nothing played yet: a friendly empty card with a button to Home.
 
 ## Widgets track
 
