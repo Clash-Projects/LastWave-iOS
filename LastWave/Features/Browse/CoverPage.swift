@@ -12,17 +12,22 @@ struct CoverTint {
     var field = [Color.waveCard, .waveCard, .waveCard]
 
     init(palette: ArtworkPalette?, scheme: ColorScheme) {
-        guard let colors = palette?.colors.map({ Color($0) }), let main = colors.first else { return }
+        guard let palette, let main = palette.colors.first else { return }
         if scheme == .dark {
-            page = .waveBackground.mix(with: main, by: 0.5)
+            page = .waveBackground.mix(with: Color(main), by: 0.5)
             card = page.mix(with: .white, by: 0.08)
-            field = colors
+            field = palette.colors.map { Color($0).mix(with: .black, by: 0.12) }
         } else {
-            page = .white.mix(with: main, by: 0.22)
-            card = .white.mix(with: main, by: 0.07)
-            field = zip(colors, [0.3, 0.24, 0.18]).map { Color.white.mix(with: $0, by: $1) }
+            page = .white.mix(with: Color(main.vivid), by: 0.24)
+            card = .white.mix(with: Color(main.vivid), by: 0.07)
+            field = zip(palette.colors, [0.3, 0.26, 0.22]).map { Color.white.mix(with: Color($0.vivid), by: $1) }
         }
     }
+}
+
+private extension Color.Resolved {
+    /// As bright as its hue allows: the palette is darkened for white text and would turn white into grey.
+    var vivid: Self { scaled(by: 1 / max(linearRed, linearGreen, linearBlue, 0.02)) }
 }
 
 /// Loads a cover's colours and hands them to its content.
@@ -86,7 +91,11 @@ private struct TintedRow: ViewModifier {
     func body(content: Content) -> some View {
         let surface = fill.mask { Color.clear.connectedRow(index: index, count: count) }
         if isListRow {
-            content.bareListRow().listRowBackground(surface.padding(.horizontal, Metrics.margin))
+            // Of two row backgrounds the inner one wins, so this cannot build on `bareListRow`.
+            content
+                .listRowInsets(EdgeInsets(top: 0, leading: Metrics.margin, bottom: 0, trailing: Metrics.margin))
+                .listRowSeparator(.hidden)
+                .listRowBackground(surface.padding(.horizontal, Metrics.margin))
         } else {
             content.background { surface }
         }
@@ -211,7 +220,7 @@ struct PlayBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { start(shuffled: false) } label: { Label("Play", systemImage: "play.fill") }
+            Button { start(shuffled: false) } label: { Label("Play", systemImage: "play.fill").labelStyle(.titleAndIcon) }
                 .buttonStyle(WavePillStyle(fillsWidth: true))
             Button("Shuffle", systemImage: "shuffle") { start(shuffled: true) }
                 .buttonStyle(WaveCircleStyle(side: 50))
