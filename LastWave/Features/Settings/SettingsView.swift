@@ -44,7 +44,7 @@ struct SettingsView: View {
                 title: "About",
                 footer: "LastWave is free software under the GNU General Public License, version 3. It comes with no warranty."
             ) {
-                ValueRow(title: "Version") { Text(version).foregroundStyle(.secondary) }
+                ValueRow(title: "Version") { Text(version).foregroundStyle(Color.waveSecondary) }
                 if let source = Self.source { LinkRow(title: "Source Code", url: source) }
                 if let license = Self.license { LinkRow(title: "License", url: license) }
                 if let fontLicense = Self.fontLicense { LinkRow(title: "Google Sans Flex License", url: fontLicense) }
@@ -76,7 +76,7 @@ private struct RouteRow: View {
 
     var body: some View {
         Button { navigator.open(route) } label: {
-            ValueRow(title: title) { Text(value).foregroundStyle(.secondary) }
+            ValueRow(title: title) { Text(value).foregroundStyle(Color.waveSecondary) }
         }
         .buttonStyle(.plain)
     }
@@ -89,7 +89,7 @@ private struct LinkRow: View {
     var body: some View {
         Link(destination: url) {
             ValueRow(title: title) {
-                Image(systemName: "arrow.up.right").font(.footnote.bold()).foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "arrow.up.right").font(.footnote.bold()).foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
             }
         }
         .buttonStyle(.plain)

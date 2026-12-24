@@ -91,7 +91,7 @@ struct UserPlaylistView: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(summary(playlist.tracks))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.waveSecondary)
             }
             .multilineTextAlignment(isWide ? .leading : .center)
         }

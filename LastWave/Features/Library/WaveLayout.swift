@@ -106,7 +106,7 @@ struct ConnectedGroup<Content: View>: View {
                     }
                 }
             }
-            if let footer { Text(footer).font(.footnote).foregroundStyle(.secondary) }
+            if let footer { Text(footer).font(.footnote).foregroundStyle(Color.waveSecondary) }
         }
     }
 }

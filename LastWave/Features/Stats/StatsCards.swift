@@ -27,8 +27,8 @@ struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).waveFont(.number).lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).waveFont(.label).foregroundStyle(.secondary)
-            if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+            Text(label).waveFont(.label).foregroundStyle(Color.waveSecondary)
+            if let detail { Text(detail).font(.footnote).foregroundStyle(Color.waveSecondary) }
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .waveCard(padding: 16)
@@ -115,7 +115,7 @@ struct TimelineCard: View {
             if let selected {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text(selected)).waveFont(.number)
-                    Text(stats.range.barTitle(selected.start)).font(.footnote).foregroundStyle(.secondary)
+                    Text(stats.range.barTitle(selected.start)).font(.footnote).foregroundStyle(Color.waveSecondary)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -206,7 +206,7 @@ struct HoursCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     WaveSectionTitle("By Hour")
-                    Text("You listen most around \(hourName(busiest)).").font(.subheadline).foregroundStyle(.secondary)
+                    Text("You listen most around \(hourName(busiest)).").font(.subheadline).foregroundStyle(Color.waveSecondary)
                 }
                 HStack(alignment: .bottom, spacing: Metrics.connectedGap) {
                     ForEach(stats.hours.indices, id: \.self) { hour in
@@ -228,7 +228,7 @@ struct HoursCard: View {
                             .font(.caption)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.waveSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -292,7 +292,7 @@ struct TopSection: View {
                 }
             }
             if items.isEmpty {
-                Text("These plays don't name any \(kind == .albums ? "albums" : "artists").").font(.subheadline).foregroundStyle(.secondary).waveCard()
+                Text("These plays don't name any \(kind == .albums ? "albums" : "artists").").font(.subheadline).foregroundStyle(Color.waveSecondary).waveCard()
             }
             VStack(spacing: Metrics.connectedGap) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -349,7 +349,7 @@ private struct TopRow: View {
                     }
                     Text(counted(item.plays, "play")).waveFont(.label).fixedSize()
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.waveSecondary)
                 Capsule()
                     .fill(Color.waveControl)
                     .overlay {

@@ -11,7 +11,7 @@ struct ScrobblingView: View {
             VStack(alignment: .leading, spacing: Metrics.gridGap) {
                 Text("Every song you play is added to the services you connect.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.waveSecondary)
                 ForEach(ScrobbleService.allCases) { service in
                     ServiceCard(service: service) { connecting = service }
                 }
@@ -21,11 +21,11 @@ struct ScrobblingView: View {
                         systemImage: "clock.arrow.circlepath"
                     )
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.waveSecondary)
                 }
                 Text("A song counts after half of it or four minutes. Songs of 30 seconds or less never count.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.waveSecondary)
             }
             .padding(Metrics.margin)
             .frame(maxWidth: 920)
@@ -56,7 +56,7 @@ private struct ServiceCard: View {
                 Toggle(isOn: isEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(service.title).waveFont(.section)
-                        Text(account.username).font(.subheadline).foregroundStyle(.secondary)
+                        Text(account.username).font(.subheadline).foregroundStyle(Color.waveSecondary)
                     }
                 }
                 .waveToggle()
@@ -75,7 +75,7 @@ private struct ServiceCard: View {
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     WaveSectionTitle(service.title)
-                    Text(service.pitch).font(.subheadline).foregroundStyle(.secondary)
+                    Text(service.pitch).font(.subheadline).foregroundStyle(Color.waveSecondary)
                 }
                 Button("Connect", action: connect)
                     .prominentAction()
@@ -186,7 +186,7 @@ private struct ConnectView: View {
             ? "Create an API account on Last.fm. Any name will do, and the callback address can stay empty. Then paste the two codes here."
             : "Copy your user token from the ListenBrainz settings and paste it here.")
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.waveSecondary)
         if let page = service.keyPage {
             Link(service == .lastFM ? "Get an API Key" : "Get Your Token", destination: page).secondaryAction()
         }
@@ -202,7 +202,7 @@ private struct ConnectView: View {
 
     @ViewBuilder
     private func permission(_ page: URL) -> some View {
-        Text("Allow LastWave on the Last.fm page, then come back here.").font(.subheadline).foregroundStyle(.secondary)
+        Text("Allow LastWave on the Last.fm page, then come back here.").font(.subheadline).foregroundStyle(Color.waveSecondary)
         Button("I've Allowed It", action: finish).buttonStyle(WavePillStyle(fillsWidth: true))
         Button("Open Last.fm Again") { openURL(page) }.buttonStyle(WavePillStyle(isProminent: false, fillsWidth: true))
     }

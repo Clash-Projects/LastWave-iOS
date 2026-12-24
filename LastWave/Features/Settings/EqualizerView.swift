@@ -35,7 +35,7 @@ struct EqualizerView: View {
                 .clipShape(.rect(cornerRadius: Metrics.cardRadius, style: .continuous))
                 Text("Lower the preamp if raised bands sound distorted.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.waveSecondary)
             }
             .modifier(OffState(isOn: settings.equalizer.isEnabled))
         }
@@ -136,7 +136,7 @@ private struct Fader: View {
         let pointsPerDecibel = (Self.trackHeight - Self.knobHeight) / (range.upperBound - range.lowerBound)
         let offset = -gain * pointsPerDecibel
         VStack(spacing: 8) {
-            Text(gainLabel(gain)).monospacedDigit().foregroundStyle(.secondary)
+            Text(gainLabel(gain)).monospacedDigit().foregroundStyle(Color.waveSecondary)
             ZStack {
                 Capsule().fill(Color.waveControl).frame(width: 14)
                 Rectangle().fill(Color.waveAccent).frame(width: 14, height: abs(offset)).offset(y: offset / 2)

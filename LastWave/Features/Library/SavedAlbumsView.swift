@@ -59,7 +59,7 @@ struct AlbumGrid<MenuItems: View>: View {
             .font(.subheadline)
             Text(album.artists.map(\.name).formatted(.list(type: .and, width: .narrow)))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.waveSecondary)
                 .lineLimit(1)
         }
         .contentShape(.rect)

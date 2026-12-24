@@ -31,7 +31,7 @@ struct DownloadsView: View {
                     Text(services.downloads.totalBytes, format: .byteCount(style: .file)).waveFont(.display)
                     Text("\(songCount(groups.finished.count)) on this device")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.waveSecondary)
                 }
                 .accessibilityElement(children: .combine)
                 .waveCard()
@@ -156,7 +156,7 @@ private struct DownloadRow<Trailing: View>: View {
                     Text(status).lineLimit(isError ? nil : 1).monospacedDigit()
                 }
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.waveSecondary)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)

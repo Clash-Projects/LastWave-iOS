@@ -31,7 +31,7 @@ struct AddonsView: View {
                     }
                     Text("LastWave asks addons from top to bottom and plays the first match. Tap Edit to change the order.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.waveSecondary)
                         .padding(.top, 12)
                         .openRow()
                 }
@@ -66,7 +66,7 @@ private struct AddonRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(addon.name)
                 if addon.host != addon.name {
-                    Text(addon.host).font(.footnote).foregroundStyle(.secondary)
+                    Text(addon.host).font(.footnote).foregroundStyle(Color.waveSecondary)
                 }
                 status.font(.footnote)
             }
@@ -91,7 +91,7 @@ private struct AddonRow: View {
         }
         return HStack(alignment: .firstTextBaseline, spacing: 4) {
             Image(systemName: "circle.fill").imageScale(.small).font(.caption2).foregroundStyle(color).accessibilityHidden(true)
-            Text(words).foregroundStyle(.secondary)
+            Text(words).foregroundStyle(Color.waveSecondary)
         }
     }
 }
@@ -141,7 +141,7 @@ struct AddAddonView: View {
                     } else {
                         Text("Paste the address you were given. Keep it private: it may be yours alone.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.waveSecondary)
                     }
                 }
                 Button(action: install) {

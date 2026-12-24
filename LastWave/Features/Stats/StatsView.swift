@@ -42,7 +42,7 @@ struct StatsView: View {
                     if let note = note(for: key) {
                         Label(note, systemImage: "wifi.exclamationmark")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.waveSecondary)
                     }
                 }
                 content(for: key)

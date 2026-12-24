@@ -123,7 +123,7 @@ private struct Cover: View {
     let bleed: CGSize?
 
     var body: some View {
-        Artwork(url: url, side: isCompact ? 64 : nil)
+        Artwork(url: url, side: isCompact ? 64 : nil, hasCorners: bleed == nil)
             .frame(width: bleed?.width, height: bleed?.width)
             .frame(minHeight: isCompact ? nil : 120)
             .overlay(alignment: .top) {

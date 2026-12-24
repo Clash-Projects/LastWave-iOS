@@ -61,7 +61,7 @@ struct LibraryView: View {
                     TileSymbol(name: "heart.fill")
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Liked Songs").waveFont(.title)
-                        Text(songCount(liked.count)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(songCount(liked.count)).font(.subheadline).foregroundStyle(Color.waveSecondary)
                     }
                 }
                 Spacer(minLength: 0)

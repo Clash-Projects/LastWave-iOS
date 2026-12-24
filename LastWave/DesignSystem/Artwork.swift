@@ -8,6 +8,8 @@ struct Artwork: View {
     /// Fixed side in points; nil fills the width it is offered.
     var side: CGFloat?
     var isCircle = false
+    /// False for a cover that runs to the edges of the screen.
+    var hasCorners = true
 
     @State private var loaded: UIImage?
 
@@ -20,7 +22,7 @@ struct Artwork: View {
             .aspectRatio(1, contentMode: .fit)
             .frame(width: side, height: side)
             .clipShape(shape)
-            .overlay { shape.stroke(.primary.opacity(0.08), lineWidth: 0.5) }
+            .overlay { if hasCorners { shape.stroke(.primary.opacity(0.08), lineWidth: 0.5) } }
             .accessibilityHidden(true)
             .task(id: url) {
                 guard let url, url.scheme != "demo" else { return loaded = nil }
@@ -30,7 +32,8 @@ struct Artwork: View {
     }
 
     private var shape: AnyShape {
-        isCircle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: Metrics.artworkRadius(for: side ?? 320), style: .continuous))
+        if !hasCorners { return AnyShape(Rectangle()) }
+        return isCircle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: Metrics.artworkRadius(for: side ?? 320), style: .continuous))
     }
 
     @ViewBuilder

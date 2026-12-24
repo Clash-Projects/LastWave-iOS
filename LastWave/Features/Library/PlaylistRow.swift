@@ -12,7 +12,7 @@ struct PlaylistRow: View {
                 Text(playlist.name).lineLimit(2)
                 Text(songCount(playlist.tracks.count))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.waveSecondary)
             }
             Spacer(minLength: 0)
         }

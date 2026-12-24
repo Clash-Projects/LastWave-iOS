@@ -192,8 +192,7 @@ private struct MeltingCover: View {
         if isBlurred {
             Artwork(url: url, side: Metrics.detailArtwork).blur(radius: 24).scaleEffect(width / Metrics.detailArtwork * 1.3)
         } else {
-            // Slightly wider than the screen: `Artwork` rounds its corners, and here they belong outside.
-            Artwork(url: url, side: width + 20)
+            Artwork(url: url, side: width, hasCorners: false)
         }
     }
 }
