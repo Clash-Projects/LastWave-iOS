@@ -18,7 +18,7 @@ jobs:
   cleanup:
     name: Delete older completed runs across all workflows
     if: ${{ inputs.confirm_cleanup }}
-    runs-on: blacksmith-32vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     steps:
       - name: Delete older completed runs across all workflows
         uses: actions/github-script@v7
