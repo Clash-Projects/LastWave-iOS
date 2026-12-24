@@ -5,10 +5,6 @@ struct SavedArtistsView: View {
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        AddonsView().sheet(isPresented: .constant(true)) { AddAddonView {} }
-    }
-
-    @ViewBuilder var realBody: some View {
         let artists = services.library.savedArtists
         Group {
             if artists.isEmpty {
