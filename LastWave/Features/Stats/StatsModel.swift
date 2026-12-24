@@ -31,7 +31,7 @@ final class StatsModel {
             let results = await Task.detached(priority: .userInitiated) {
                 let dataStart = history.isComplete ? since : history.listens.last?.startedAt ?? since
                 // The other ranges these plays cover come along, so switching to them needs no wait.
-                StatsRange.allCases
+                return StatsRange.allCases
                     .filter { range in
                         let start = range.historyStart(now: now, calendar: calendar)
                         return start == since || (history.isComplete && start > since)
