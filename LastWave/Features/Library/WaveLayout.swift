@@ -18,9 +18,9 @@ extension View {
         frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.waveBackground)
     }
 
-    /// One row of a connected group in a `waveList`.
-    func cardRow(index: Int, count: Int) -> some View {
-        modifier(CardRow(index: index, count: count))
+    /// One row of a connected group in a `waveList`. `TrackRow` brings its own padding.
+    func cardRow(index: Int, count: Int, isPadded: Bool = false) -> some View {
+        modifier(CardRow(index: index, count: count, isPadded: isPadded))
     }
 
     /// A row of a `waveList` that brings its own surface, or needs none.
@@ -45,13 +45,16 @@ extension View {
 private struct CardRow: ViewModifier {
     let index: Int
     let count: Int
+    let isPadded: Bool
     @Environment(\.editMode) private var editMode
 
     func body(content: Content) -> some View {
         // The system puts its delete and move controls near the screen edge, so the card grows to hold them.
         let margin: CGFloat = editMode?.wrappedValue.isEditing == true ? 8 : Metrics.margin
+        let side = Metrics.margin + (isPadded ? 0 : 12)
+        let edge: CGFloat = isPadded ? 0 : 4
         content
-            .listRowInsets(EdgeInsets(top: 4, leading: Metrics.margin + 12, bottom: 4, trailing: Metrics.margin + 12))
+            .listRowInsets(EdgeInsets(top: edge, leading: side, bottom: edge, trailing: side))
             .listRowBackground(Color.clear.connectedRow(index: index, count: count).padding(.horizontal, margin))
             .listRowSeparator(.hidden)
     }

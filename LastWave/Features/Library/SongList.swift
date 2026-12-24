@@ -24,7 +24,7 @@ struct SongList<Header: View>: View {
             }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 TrackRow(track: item.track) { services.player.play(shown, startingAt: index) }
-                    .cardRow(index: index, count: items.count)
+                    .cardRow(index: index, count: items.count, isPadded: true)
             }
             .onDelete { offsets in remove(IndexSet(offsets.map { items[$0].index })) }
             .onMove(perform: moveAction)

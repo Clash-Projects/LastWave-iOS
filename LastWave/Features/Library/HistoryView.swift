@@ -23,7 +23,7 @@ struct HistoryView: View {
                             TrackRow(track: entry.track) {
                                 services.player.play(shown.map(\.track), startingAt: shown.firstIndex { $0.id == entry.id } ?? 0)
                             }
-                            .cardRow(index: index, count: day.entries.count)
+                            .cardRow(index: index, count: day.entries.count, isPadded: true)
                         }
                     }
                 }
