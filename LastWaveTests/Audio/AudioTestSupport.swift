@@ -137,7 +137,11 @@ struct LongSong {
             for run in try source.sampleRuns(in: traf, of: moof, at: 0, limit: source.count, defaults: source.sampleDefaults(in: moov)) {
                 var offset = run.offset
                 for (index, size) in run.sizes.enumerated() {
-                    let iv = senc.map { Array(source[$0.content.lowerBound + 8 + 8 * index..<$0.content.lowerBound + 16 + 8 * index]) } ?? []
+                    var iv: [UInt8] = []
+                    if let senc {
+                        let start = senc.content.lowerBound + 8 + 8 * index
+                        iv = Array(source[start..<start + 8])
+                    }
                     samples.append((Array(source[offset..<offset + size]), run.durations[index], iv))
                     offset += size
                 }
@@ -179,7 +183,8 @@ struct LongSong {
         }
         if hasIndex {
             let rows: [UInt8] = parts.enumerated().flatMap { index, part in
-                number(part.count) + number((index + 1 < times.count ? times[index + 1] : time) - times[index]) + number(0x9000_0000)
+                let end = index + 1 < times.count ? times[index + 1] : time
+                return number(part.count) + number(end - times[index]) + number(0x9000_0000)
             }
             bytes += full("sidx", 0, number(1), number(44_100), number(0), number(0), number(parts.count), rows)
         }
@@ -213,7 +218,7 @@ final class SoundMeter: Sendable {
         var tap: MTAudioProcessingTap?
         #expect(MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap) == noErr)
         let parameters = AVMutableAudioMixInputParameters(track: track)
-        parameters.audioTapProcessor = try #require(tap)
+        parameters.audioTapProcessor = tap
         let mix = AVMutableAudioMix()
         mix.inputParameters = [parameters]
         return mix
