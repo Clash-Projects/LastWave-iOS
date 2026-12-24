@@ -26,11 +26,11 @@ PLANS = {
     "main": [
         ("iphone", PRO, None, "large", None),
         ("iphone-large-text", PRO, None, "accessibility-large",
-         ["home", "nowPlaying", "lyrics", "queue", "library", "settings"]),
-        ("iphone-se", SMALLEST, None, "large", ["home", "nowPlaying", "lyrics", "queue", "settings"]),
-        ("ipad", IPAD, None, "large", ["home", "album", "nowPlaying", "lyrics", "queue"]),
+         ["home", "nowPlaying", "lyrics", "queue", "stats", "library", "settings"]),
+        ("iphone-se", SMALLEST, None, "large", ["home", "nowPlaying", "lyrics", "queue", "stats", "settings"]),
+        ("ipad", IPAD, None, "large", ["home", "album", "stats", "nowPlaying", "lyrics", "queue"]),
     ],
-    "ios18": [("ios18", PRO, 18, "large", ["home", "library", "nowPlaying", "lyrics", "queue"])],
+    "ios18": [("ios18", PRO, 18, "large", ["home", "stats", "library", "nowPlaying", "lyrics", "queue"])],
 }
 
 START_LIMIT = 60  # seconds for the app to draw something

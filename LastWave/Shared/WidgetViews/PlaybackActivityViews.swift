@@ -50,10 +50,10 @@ struct ActivityControls: View {
     var body: some View {
         VStack(spacing: 4) {
             PlaybackProgress(snapshot: snapshot)
-            HStack(spacing: 32) {
-                CommandButton("Previous", symbol: "backward.fill", size: 24, intent: PreviousTrackIntent())
-                WidgetPlayPauseButton(isPlaying: snapshot.isPlaying, size: 32)
-                CommandButton("Next", symbol: "forward.fill", size: 24, intent: NextTrackIntent())
+            HStack(spacing: 20) {
+                CommandButton("Previous", symbol: "backward.fill", size: 20, intent: PreviousTrackIntent())
+                WidgetPlayPauseButton(isPlaying: snapshot.isPlaying, size: 20, width: 108)
+                CommandButton("Next", symbol: "forward.fill", size: 20, intent: NextTrackIntent())
             }
         }
     }

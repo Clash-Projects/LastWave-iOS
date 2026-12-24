@@ -18,9 +18,8 @@ struct WidgetCover: View {
             .accessibilityHidden(true)
     }
 
-    // The same corners as `Metrics.artworkRadius`, which the extension cannot see.
     private var shape: AnyShape {
-        isCircle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: (side ?? 100) < 60 ? 6 : 10, style: .continuous))
+        isCircle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: min(18, (side ?? 100) * 0.24), style: .continuous))
     }
 
     @ViewBuilder
@@ -81,9 +80,21 @@ struct CommandButton<Command: AppIntent>: View {
 struct WidgetPlayPauseButton: View {
     let isPlaying: Bool
     let size: CGFloat
+    /// Set for LastWave's wide pill, nil for a round button.
+    var width: CGFloat?
 
     var body: some View {
-        CommandButton(isPlaying ? "Pause" : "Play", symbol: isPlaying ? "pause.fill" : "play.fill", size: size, intent: TogglePlaybackIntent())
+        Button(intent: TogglePlaybackIntent()) {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: size, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: width ?? 36, height: 36)
+                .background(.fill.secondary, in: .capsule)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isPlaying ? "Pause" : "Play")
     }
 }
 

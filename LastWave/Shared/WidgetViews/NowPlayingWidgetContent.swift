@@ -52,7 +52,6 @@ private struct SmallNowPlaying: View {
                 WidgetCover(image: artwork).frame(maxWidth: 76, alignment: .leading)
                 Spacer(minLength: 0)
                 WidgetPlayPauseButton(isPlaying: snapshot.isPlaying, size: 17)
-                    .background { Circle().fill(.fill.secondary).padding(4) }
                     .padding([.top, .trailing], -4)
             }
             .layoutPriority(1)
@@ -87,11 +86,11 @@ private struct MediumNowPlaying: View {
                 PlaybackProgress(snapshot: snapshot)
                 Spacer(minLength: 0)
                 HStack(spacing: 0) {
-                    CommandButton("Previous", symbol: "backward.fill", size: 20, intent: PreviousTrackIntent())
+                    CommandButton("Previous", symbol: "backward.fill", size: 18, intent: PreviousTrackIntent())
                     Spacer(minLength: 0)
-                    WidgetPlayPauseButton(isPlaying: snapshot.isPlaying, size: 28)
+                    WidgetPlayPauseButton(isPlaying: snapshot.isPlaying, size: 18, width: 64)
                     Spacer(minLength: 0)
-                    CommandButton("Next", symbol: "forward.fill", size: 20, intent: NextTrackIntent())
+                    CommandButton("Next", symbol: "forward.fill", size: 18, intent: NextTrackIntent())
                     Spacer(minLength: 0)
                     LikeButton(isLiked: snapshot.isLiked, size: 20)
                 }
@@ -147,6 +146,7 @@ private struct NothingPlaying: View {
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
+                    .foregroundStyle(.primary)
                     .background(.fill.secondary, in: .capsule)
                     .frame(minHeight: 44)
             }
