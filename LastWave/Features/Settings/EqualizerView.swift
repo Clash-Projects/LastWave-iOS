@@ -87,7 +87,7 @@ struct EqualizerView: View {
 
 private struct OffState: ViewModifier {
     let isOn: Bool
-    func body(content: Content) -> some View { content.disabled(!isOn).opacity(isOn ? 1 : 0.4) }
+    func body(content: Content) -> some View { content.disabled(!isOn).compositingGroup().opacity(isOn ? 1 : 0.4) }
 }
 
 private struct ResponseChart: View {
@@ -141,7 +141,7 @@ private struct Fader: View {
                 Capsule().fill(Color.waveControl).frame(width: 14)
                 Rectangle().fill(Color.waveAccent).frame(width: 14, height: abs(offset)).offset(y: offset / 2)
                 // The ring in the card's colour parts the knob from the fill.
-                Capsule().fill(Color.waveAccent).strokeBorder(Color.waveCard, lineWidth: 3)
+                Capsule().fill(Color.waveAccent).padding(3).background(Color.waveCard, in: .capsule)
                     .frame(width: 36, height: Self.knobHeight)
                     .offset(y: offset)
             }

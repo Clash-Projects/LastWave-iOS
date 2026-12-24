@@ -28,6 +28,7 @@ struct SavedArtistsView: View {
                         for index in offsets { services.library.setSaved(.artist(artists[index]), false) }
                     }
                 }
+                .contentMargins(.top, 12, for: .scrollContent)
                 .waveList()
             }
         }
