@@ -19,7 +19,7 @@ struct YouTubeStreamResolverTests {
         func audio(_ itag: Int, _ type: String, _ bitrate: Int, _ more: String = "") -> String {
             """
             {"itag":\(itag),"mimeType":"\(type)","bitrate":\(bitrate),"averageBitrate":\(bitrate - 1000),"audioSampleRate":"44100",
-            "loudnessDb":3.5,"url":"https://\(host).example/\(id)/\(itag)?expire=\(expire)&clen=3400000"\(more)}
+            "loudnessDb":3.5,"approxDurationMs":"213500","url":"https://\(host).example/\(id)/\(itag)?expire=\(expire)&clen=3400000"\(more)}
             """
         }
         return Data("""
@@ -52,6 +52,7 @@ struct YouTubeStreamResolverTests {
         #expect(path(best) == "140")
         #expect(best.quality == StreamQuality(codec: .aac, sampleRate: 44_100, bitrate: 129_000))
         #expect(best.gain == -3.5)
+        #expect(best.duration == 213.5)
         // The answer's own lifetime is shorter than the address's.
         #expect(best.expiresAt == Self.start + 21_540)
         let small = try await resolver.stream(for: track, quality: .low, fresh: false)

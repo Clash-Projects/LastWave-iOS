@@ -195,7 +195,8 @@ actor YouTubeStreamResolver: StreamResolving {
                 ),
                 provider: "YouTube Music",
                 expiresAt: expiry(of: url, answer: answerExpiry, now: now),
-                gain: attenuation(format["loudnessDb"].double)
+                gain: attenuation(format["loudnessDb"].double),
+                duration: format["approxDurationMs"].double.map { $0 / 1000 }
             )
         }
         if let url = data["hlsManifestUrl"].string.flatMap(URL.init(string:)), url.scheme == "https" {
