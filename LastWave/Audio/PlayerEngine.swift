@@ -1,0 +1,643 @@
+import AVFoundation
+import Network
+import Observation
+
+@MainActor
+@Observable
+final class PlayerEngine: PlayerControlling {
+    private(set) var state: PlaybackState = .idle
+    private(set) var position: TimeInterval = 0
+    private(set) var duration: TimeInterval = 0
+    private(set) var rate: Float = 1
+    private(set) var sleepTimer: SleepTimer?
+    private var list = PlayQueue() { didSet { saveQueue() } }
+    private var song: PreparedSong?
+
+    var queue: [QueueEntry] { list.entries }
+    var currentIndex: Int? { list.index }
+    var isShuffled: Bool { list.isShuffled }
+    var repeatMode: RepeatMode { list.repeatMode }
+    var streamQuality: StreamQuality? { song?.stream.quality }
+    var streamProvider: String? { song?.stream.provider }
+
+    @ObservationIgnored private let resolver: any StreamResolving
+    @ObservationIgnored private let catalog: any MusicCatalog
+    @ObservationIgnored private let library: any LibraryStoring
+    @ObservationIgnored private let downloads: any DownloadManaging
+    @ObservationIgnored private let settings: AppSettings
+    @ObservationIgnored private let store: PlaybackStore
+
+    @ObservationIgnored private var player = AVQueuePlayer()
+    @ObservationIgnored private var playerObservers: [NSKeyValueObservation] = []
+    @ObservationIgnored private var ticker: Any?
+    @ObservationIgnored private var itemObserver: NSKeyValueObservation?
+    @ObservationIgnored private var system: SystemControls?
+    @ObservationIgnored private let network = NWPathMonitor()
+
+    /// What the user asked for, whatever the player is doing right now.
+    @ObservationIgnored private var wantsPlay = false
+    @ObservationIgnored private var resumesAfterInterruption = false
+    /// The song after the current one, already in the player's own queue.
+    @ObservationIgnored private var upcoming: PreparedSong?
+    /// Entry whose preload failed: resolve it past the caches when its turn comes.
+    @ObservationIgnored private var suspect: QueueEntry.ID?
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var preload: (id: QueueEntry.ID, task: Task<Void, Never>)?
+    @ObservationIgnored private var radio: Task<Void, Never>?
+    /// Last song radio had nothing new for.
+    @ObservationIgnored private var exhaustedSeed: Track.ID?
+    @ObservationIgnored private var continuesWithRadio = false
+    @ObservationIgnored private var sleep: Task<Void, Never>?
+    @ObservationIgnored private var failures = 0
+
+    /// Target of a seek that has not landed; `player.currentTime()` is stale until it does.
+    @ObservationIgnored private var pendingSeek: TimeInterval?
+    @ObservationIgnored private var seekID = 0
+    /// A seek before the item is ready would raise an exception.
+    @ObservationIgnored private var seeksWhenReady = false
+
+    @ObservationIgnored private var listened: TimeInterval = 0
+    @ObservationIgnored private var lastTick = ContinuousClock.now
+    @ObservationIgnored private var isRecorded = false
+    @ObservationIgnored private var lastSavedPosition: TimeInterval = 0
+
+    convenience init(resolver: any StreamResolving, catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings) {
+        self.init(resolver: resolver, catalog: catalog, library: library, downloads: downloads, settings: settings,
+                  folder: .applicationSupportDirectory.appending(path: "Player"))
+    }
+
+    init(resolver: any StreamResolving, catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings, folder: URL) {
+        self.resolver = resolver
+        self.catalog = catalog
+        self.library = library
+        self.downloads = downloads
+        self.settings = settings
+        store = PlaybackStore(folder: folder)
+        network.start(queue: DispatchQueue(label: "in.clashprojects.lastwave.network"))
+        system = SystemControls { [weak self] in self?.perform($0) } onEvent: { [weak self] in self?.handle($0) }
+
+        if let saved = store.load() {
+            list = saved.queue
+            position = saved.position
+            duration = list.current?.track.duration ?? 0
+            state = list.current == nil ? .idle : .paused
+        }
+        connectPlayer()
+        watch()
+        publish()
+    }
+
+    // MARK: Transport
+
+    func livePosition(at date: Date) -> TimeInterval {
+        guard state == .playing, pendingSeek == nil else { return position }
+        let now = player.currentTime().seconds + date.timeIntervalSinceNow * Double(rate)
+        guard now.isFinite else { return position }
+        return duration > 0 ? min(max(0, now), duration) : max(0, now)
+    }
+
+    func play(_ tracks: [Track], startingAt index: Int) {
+        guard !tracks.isEmpty else { return }
+        list.replace(with: tracks, startingAt: index)
+        failures = 0
+        startCurrent()
+    }
+
+    func resume() {
+        guard list.current != nil, !(wantsPlay && (state == .playing || state == .loading)) else { return }
+        wantsPlay = true
+        failures = 0
+        if let song, song.stream.expiresAt.map({ $0 < .now }) ?? false, song.item.status != .failed {
+            load(fresh: true)
+        } else if song != nil {
+            startPlayer()
+            sync()
+        } else {
+            load()
+        }
+    }
+
+    func pause() {
+        wantsPlay = false
+        resumesAfterInterruption = false
+        continuesWithRadio = false
+        guard list.current != nil else { return }
+        if song == nil { loadTask?.cancel() }
+        player.pause()
+        if pendingSeek == nil, song != nil { position = currentTime ?? position }
+        state = .paused
+        savePosition()
+        publish()
+    }
+
+    func next() {
+        guard let index = list.following else { return }
+        failures = 0
+        move(to: index)
+    }
+
+    func previous() {
+        guard list.current != nil else { return }
+        if position <= 3, let index = list.preceding {
+            failures = 0
+            move(to: index)
+        } else {
+            seek(to: 0)
+        }
+    }
+
+    func jump(to entryID: QueueEntry.ID) {
+        guard let index = list.entries.firstIndex(where: { $0.id == entryID }) else { return }
+        failures = 0
+        move(to: index)
+    }
+
+    func seek(to target: TimeInterval) {
+        guard list.current != nil, target.isFinite else { return }
+        position = duration > 0 ? min(max(0, target), duration) : max(0, target)
+        lastSavedPosition = position
+        if song != nil {
+            if song?.item.status == .readyToPlay, player.status == .readyToPlay {
+                performSeek()
+            } else {
+                pendingSeek = position
+                seeksWhenReady = true
+            }
+        }
+        savePosition()
+        publish()
+    }
+
+    // MARK: Queue edits
+
+    func playNext(_ tracks: [Track]) { add(tracks) { $0.playNext(tracks) } }
+    func append(_ tracks: [Track]) { add(tracks) { $0.append(tracks) } }
+
+    private func add(_ tracks: [Track], _ change: (inout PlayQueue) -> Void) {
+        guard !tracks.isEmpty else { return }
+        let wasEmpty = list.current == nil
+        change(&list)
+        wasEmpty ? startCurrent() : prepareNext()
+    }
+
+    func removeFromQueue(_ entryID: QueueEntry.ID) {
+        let isCurrent = list.current?.id == entryID
+        let hasFollowing = list.following != nil && list.entries.count > 1
+        list.remove(entryID)
+        guard isCurrent else { return prepareNext() }
+        if list.current == nil {
+            stop()
+        } else if hasFollowing, wantsPlay {
+            startCurrent()
+        } else {
+            rest()
+        }
+    }
+
+    func moveQueue(fromOffsets source: IndexSet, toOffset destination: Int) {
+        list.move(fromOffsets: source, toOffset: destination)
+        prepareNext()
+    }
+
+    func setShuffled(_ on: Bool) {
+        list.setShuffled(on)
+        prepareNext()
+    }
+
+    func setRepeatMode(_ mode: RepeatMode) {
+        list.repeatMode = mode
+        prepareNext()
+    }
+
+    func setRate(_ rate: Float) {
+        guard rate.isFinite else { return }
+        self.rate = min(max(0.5, rate), 2)
+        player.defaultRate = self.rate
+        if player.rate != 0 { player.rate = self.rate }
+        publish()
+    }
+
+    func setSleepTimer(_ timer: SleepTimer?) {
+        sleep?.cancel()
+        sleepTimer = timer
+        if case .at(let date) = timer {
+            sleep = Task {
+                try? await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow)))
+                guard !Task.isCancelled else { return }
+                sleepTimer = nil
+                pause()
+            }
+        }
+        // Stopping after this song means nothing may be queued behind it.
+        prepareNext()
+    }
+
+    // MARK: Loading
+
+    private func move(to index: Int) {
+        list.select(index)
+        guard let upcoming, upcoming.entryID == list.current?.id, upcoming.item.status != .failed, player.items().contains(upcoming.item) else {
+            return startCurrent()
+        }
+        loadTask?.cancel()
+        wantsPlay = true
+        take(upcoming)
+        state = .loading
+        for item in player.items() where item !== upcoming.item { player.remove(item) }
+        startPlayer()
+        sync()
+    }
+
+    /// Plays the queue's current entry from its beginning.
+    private func startCurrent() {
+        wantsPlay = true
+        position = 0
+        resetListening()
+        load(fresh: suspect == list.current?.id)
+    }
+
+    /// Resolves the current entry and plays it from `position`.
+    private func load(fresh: Bool = false) {
+        unload()
+        guard let entry = list.current else { return }
+        duration = entry.track.duration ?? 0
+        state = .loading
+        publish()
+        loadTask = Task {
+            do {
+                let song = try await prepare(entry, fresh: fresh)
+                // Cancelling happens on this actor, so a late answer can never get past here.
+                guard !Task.isCancelled else { return }
+                install(song)
+            } catch {
+                guard !Task.isCancelled else { return }
+                failed(entry, wasFresh: fresh, error)
+            }
+        }
+    }
+
+    private func unload() {
+        loadTask?.cancel()
+        preload?.task.cancel()
+        preload = nil
+        continuesWithRadio = false
+        song = nil
+        upcoming = nil
+        itemObserver = nil
+        cancelSeek()
+        player.pause()
+        player.removeAllItems()
+    }
+
+    private func prepare(_ entry: QueueEntry, fresh: Bool) async throws -> PreparedSong {
+        if !fresh, let local = downloads.localStream(for: entry.track.id) {
+            return await PreparedSong(entry, stream: local, isFresh: false)
+        }
+        let quality = network.currentPath.usesInterfaceType(.cellular) ? settings.cellularQuality : settings.wifiQuality
+        var isFresh = fresh
+        var stream = try await resolver.stream(for: entry.track, quality: quality, fresh: fresh)
+        if !fresh, let expiry = stream.expiresAt, expiry < .now {
+            isFresh = true
+            stream = try await resolver.stream(for: entry.track, quality: quality, fresh: true)
+        }
+        try Task.checkCancellation()
+        return await PreparedSong(entry, stream: stream, isFresh: isFresh)
+    }
+
+    private func install(_ prepared: PreparedSong) {
+        song = prepared
+        applySound()
+        if position > 0.5 {
+            pendingSeek = position
+            seeksWhenReady = true
+        } else {
+            position = 0
+        }
+        player.insert(prepared.item, after: nil)
+        observe(prepared.item)
+        if wantsPlay, !seeksWhenReady { startPlayer() }
+        sync()
+        prepareNext()
+    }
+
+    /// Makes the preloaded song the current one; the player itself is already on it or about to be.
+    private func take(_ prepared: PreparedSong) {
+        song = prepared
+        upcoming = nil
+        suspect = nil
+        cancelSeek()
+        position = 0
+        duration = list.current?.track.duration ?? 0
+        resetListening()
+        observe(prepared.item)
+        savePosition()
+        prepareNext()
+    }
+
+    /// Keeps the player's second item equal to the song that will follow.
+    private func prepareNext() {
+        extendWithRadio()
+        defer { publish() }
+        guard song != nil else { return }
+        let target = sleepTimer == .endOfTrack ? nil : list.nextIndex.map { list.entries[$0] }
+        if let upcoming, upcoming.entryID != target?.id || upcoming.item.status == .failed {
+            if upcoming.item.status == .failed { suspect = upcoming.entryID }
+            player.remove(upcoming.item)
+            self.upcoming = nil
+        }
+        if let preload, preload.id != target?.id {
+            preload.task.cancel()
+            self.preload = nil
+        }
+        guard let target, upcoming == nil, preload == nil, suspect != target.id else { return }
+        preload = (target.id, Task {
+            let prepared = try? await prepare(target, fresh: false)
+            guard !Task.isCancelled else { return }
+            preload = nil
+            guard let prepared, song != nil else {
+                suspect = target.id
+                return
+            }
+            upcoming = prepared
+            applySound()
+            player.insert(prepared.item, after: nil)
+        })
+    }
+
+    private func failed(_ entry: QueueEntry, wasFresh: Bool, _ error: any Error) {
+        guard wasFresh else { return load(fresh: true) }
+        unload()
+        state = .failed(error.localizedDescription)
+        publish()
+        failures += 1
+        guard wantsPlay, failures < 3, let index = list.following, index != list.index else {
+            wantsPlay = false
+            return
+        }
+        loadTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            list.select(index)
+            startCurrent()
+        }
+    }
+
+    // MARK: Following the player
+
+    private func connectPlayer() {
+        if let ticker { player.removeTimeObserver(ticker) }
+        player = AVQueuePlayer()
+        player.defaultRate = rate
+        playerObservers = [
+            player.observe(\.timeControlStatus) { [weak self] _, _ in Task { @MainActor [weak self] in self?.sync() } },
+            player.observe(\.currentItem) { [weak self] _, _ in Task { @MainActor [weak self] in self?.sync() } },
+            player.observe(\.status) { [weak self] _, _ in Task { @MainActor [weak self] in self?.sync() } },
+        ]
+        ticker = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 2), queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    private func observe(_ item: AVPlayerItem) {
+        itemObserver = item.observe(\.status) { [weak self] _, _ in Task { @MainActor [weak self] in self?.sync() } }
+    }
+
+    private func startPlayer() {
+        guard !seeksWhenReady else { return }
+        guard system?.activateSession() ?? false else { return pause() }
+        player.play()
+    }
+
+    private var currentTime: TimeInterval? {
+        let seconds = player.currentTime().seconds
+        return seconds.isFinite ? max(0, seconds) : nil
+    }
+
+    /// Brings the engine in line with whatever the player has done by itself.
+    private func sync() {
+        guard let song, let entry = list.current else { return }
+        if song.item.status == .failed {
+            return failed(entry, wasFresh: song.isFresh, song.item.error ?? LastWaveError.unplayable("This song can't be played."))
+        }
+        if let upcoming, player.currentItem === upcoming.item {
+            guard let index = list.nextIndex, list.entries[index].id == upcoming.entryID else { return startCurrent() }
+            list.select(index)
+            take(upcoming)
+            return sync()
+        }
+        guard player.items().contains(song.item) else { return ended() }
+
+        let length = song.item.duration.seconds
+        if length.isFinite, length > 0, length != duration { duration = length }
+        if seeksWhenReady, song.item.status == .readyToPlay, player.status == .readyToPlay { performSeek() }
+
+        let before = state
+        if !wantsPlay {
+            state = .paused
+        } else if player.timeControlStatus == .playing {
+            state = .playing
+        } else if player.timeControlStatus == .paused, before == .playing, pendingSeek == nil {
+            // Paused by the system, for another app's sound or a lost output.
+            wantsPlay = false
+            state = .paused
+        } else {
+            state = .loading
+        }
+        if state != before { lastTick = .now }
+        publish()
+    }
+
+    private func ended() {
+        let finishedForGood = sleepTimer == .endOfTrack
+        if finishedForGood { sleepTimer = nil }
+        if let index = list.nextIndex {
+            list.select(index)
+            return finishedForGood ? rest() : startCurrent()
+        }
+        rest()
+        extendWithRadio()
+        if radio != nil, !finishedForGood {
+            continuesWithRadio = true
+            wantsPlay = true
+            state = .loading
+            publish()
+        }
+    }
+
+    /// Stays on the current entry, at its beginning, without loading it.
+    private func rest() {
+        unload()
+        wantsPlay = false
+        position = 0
+        duration = list.current?.track.duration ?? 0
+        resetListening()
+        state = .paused
+        savePosition()
+        publish()
+    }
+
+    private func stop() {
+        unload()
+        wantsPlay = false
+        position = 0
+        duration = 0
+        state = .idle
+        publish()
+        system?.endSession()
+    }
+
+    private func performSeek() {
+        seeksWhenReady = false
+        seekID += 1
+        let id = seekID
+        pendingSeek = position
+        Task {
+            await player.seek(to: CMTime(seconds: position, preferredTimescale: 44_100), toleranceBefore: .zero, toleranceAfter: .zero)
+            guard id == seekID else { return }
+            pendingSeek = nil
+            if wantsPlay, player.timeControlStatus == .paused { startPlayer() }
+            sync()
+        }
+    }
+
+    private func cancelSeek() {
+        seekID += 1
+        pendingSeek = nil
+        seeksWhenReady = false
+    }
+
+    private func tick() {
+        let now = ContinuousClock.now
+        defer { lastTick = now }
+        guard state == .playing, song != nil else { return }
+        if pendingSeek == nil, let time = currentTime { position = time }
+        failures = 0
+        // Real listening time: seeking ahead does not count.
+        listened += min(1, (now - lastTick) / .seconds(1))
+        if !isRecorded, let track = list.current?.track, listened >= (duration > 0 ? min(30, duration / 2) : 30) {
+            isRecorded = true
+            library.recordPlay(track)
+        }
+        if abs(position - lastSavedPosition) >= 5 { savePosition() }
+    }
+
+    private func resetListening() {
+        listened = 0
+        isRecorded = false
+        lastTick = .now
+    }
+
+    // MARK: Autoplay
+
+    private func extendWithRadio() {
+        guard settings.autoplay, list.repeatMode == .off, radio == nil, let index = list.index, index >= list.entries.count - 2,
+              let seed = list.entries.last?.track, seed.id != exhaustedSeed
+        else { return }
+        radio = Task {
+            let found = try? await catalog.radio(for: seed)
+            radio = nil
+            // Whoever changed the queue meanwhile has their own ending to extend.
+            if let found, list.entries.last?.track.id == seed.id {
+                var known = Set(list.entries.flatMap { Self.identities(of: $0.track) })
+                let new = found.filter { track in
+                    let names = Self.identities(of: track)
+                    guard known.isDisjoint(with: names) else { return false }
+                    known.formUnion(names)
+                    return true
+                }
+                if new.isEmpty { exhaustedSeed = seed.id }
+                if settings.autoplay, !new.isEmpty { list.append(new, fromAutoplay: true) }
+            }
+            if continuesWithRadio {
+                if let next = list.following { move(to: next) } else { rest() }
+            } else if found != nil {
+                prepareNext()
+            }
+        }
+    }
+
+    /// The same song often exists as audio and as video, under two IDs.
+    private static func identities(of track: Track) -> Set<String> {
+        [track.id, "\(track.title)|\(track.primaryArtist)".lowercased()]
+    }
+
+    // MARK: Settings and system
+
+    private func applySound() {
+        for song in [song, upcoming].compactMap(\.self) {
+            song.equalizer.set(settings.equalizer, trackGain: settings.normalizeLoudness ? song.stream.gain ?? 0 : 0)
+        }
+    }
+
+    private func watch() {
+        withObservationTracking {
+            _ = (settings.equalizer, settings.normalizeLoudness, settings.autoplay)
+            _ = list.current.map { library.isLiked($0.track.id) }
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.watch()
+                self?.applySound()
+                self?.prepareNext()
+            }
+        }
+    }
+
+    private func publish() {
+        guard let track = list.current?.track else {
+            system?.clear()
+            return
+        }
+        system?.show(SystemControls.Status(
+            track: track, position: state == .playing ? livePosition(at: .now) : position, duration: duration,
+            rate: state == .playing ? rate : 0, defaultRate: rate,
+            isLiked: library.isLiked(track.id), hasNext: list.following != nil
+        ))
+    }
+
+    private func perform(_ command: SystemControls.Command) {
+        switch command {
+        case .play: resume()
+        case .pause: pause()
+        case .toggle: togglePlayPause()
+        case .next: next()
+        case .previous: previous()
+        case .seek(let target): seek(to: target)
+        case .like:
+            if let track = current { library.setLiked(track, !library.isLiked(track.id)) }
+        }
+    }
+
+    private func handle(_ event: SystemControls.SessionEvent) {
+        switch event {
+        case .interrupted:
+            let wasPlaying = wantsPlay
+            system?.sessionWasLost()
+            pause()
+            resumesAfterInterruption = wasPlaying
+        case .interruptionEnded(let shouldResume):
+            if shouldResume, resumesAfterInterruption { resume() }
+            resumesAfterInterruption = false
+        case .outputRemoved:
+            pause()
+        case .servicesReset:
+            // Every audio object of the old server is dead.
+            let wasPlaying = wantsPlay
+            unload()
+            connectPlayer()
+            system?.sessionWasLost()
+            if list.current != nil { state = .paused }
+            if wasPlaying { resume() }
+        case .enteredBackground:
+            savePosition()
+        }
+    }
+
+    // MARK: Saving
+
+    private func saveQueue() { store.save(list) }
+
+    private func savePosition() {
+        lastSavedPosition = position
+        store.save(position: position, of: list.current?.id)
+    }
+}

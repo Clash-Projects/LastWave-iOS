@@ -1,0 +1,182 @@
+import AVFoundation
+import Synchronization
+import Testing
+@testable import LastWave
+
+private struct FakeResolver: StreamResolving {
+    struct Call: Equatable { var id: String, fresh: Bool }
+    final class Log: Sendable { let calls = Mutex<[Call]>([]) }
+
+    let log = Log()
+    var answer: @Sendable (Track, Bool) async throws -> URL = { _, _ in try Fixture.url("aac-clear") }
+
+    func stream(for track: Track, quality: AudioQuality, fresh: Bool) async throws -> AudioStream {
+        log.calls.withLock { $0.append(Call(id: track.id, fresh: fresh)) }
+        return AudioStream(source: .file(try await answer(track, fresh)), quality: StreamQuality(codec: .aac), provider: track.id)
+    }
+
+    var calls: [Call] { log.calls.withLock { $0 } }
+}
+
+private struct FakeCatalog: MusicCatalog {
+    var radio: [Track] = []
+    func home(continuation: String?) async throws -> HomePage { HomePage(shelves: []) }
+    func search(_ query: String, scope: SearchScope) async throws -> SearchResults { SearchResults() }
+    func suggestions(for query: String) async throws -> [String] { [] }
+    func album(id: String) async throws -> AlbumDetail { throw LastWaveError.notFound(id) }
+    func artist(id: String) async throws -> ArtistDetail { throw LastWaveError.notFound(id) }
+    func playlist(id: String) async throws -> PlaylistDetail { throw LastWaveError.notFound(id) }
+    func radio(for track: Track) async throws -> [Track] { radio }
+}
+
+private func tracks(_ names: String...) -> [Track] {
+    names.map { Track(id: $0, title: $0, artists: [ArtistRef(name: "Tester")], duration: 3) }
+}
+
+@Suite(.serialized) @MainActor
+struct PlayerEngineTests {
+    private let library = DemoLibrary()
+    private let folder = Fixture.temporaryFolder()
+
+    private func makeEngine(_ resolver: FakeResolver, radio: [Track] = []) throws -> PlayerEngine {
+        let settings = AppSettings(store: try #require(UserDefaults(suiteName: UUID().uuidString)))
+        settings.autoplay = !radio.isEmpty
+        return PlayerEngine(resolver: resolver, catalog: FakeCatalog(radio: radio), library: library, downloads: DemoDownloads(), settings: settings, folder: folder)
+    }
+
+    @Test func runsOnToThePreloadedSongAndRecordsIt() async throws {
+        let resolver = FakeResolver()
+        let engine = try makeEngine(resolver)
+        let before = library.history.count
+        engine.play(tracks("a", "b"), startingAt: 0)
+        #expect(await eventually { engine.position > 0.2 && resolver.calls.count == 2 })
+        #expect(engine.state == .playing)
+        #expect(engine.streamProvider == "a")
+        engine.seek(to: 2.3)
+        #expect(await eventually { engine.currentIndex == 1 && engine.isPlaying })
+        #expect(engine.streamProvider == "b")
+        // Half of a 3 s song; "a" was mostly skipped, so only "b" counts, and only once.
+        #expect(await eventually { engine.position > 2.4 })
+        #expect(library.history.count == before + 1)
+        #expect(library.history.first?.track.id == "b")
+        #expect(await eventually { engine.state == .paused })
+        #expect(engine.position == 0)
+        #expect(resolver.calls == [.init(id: "a", fresh: false), .init(id: "b", fresh: false)])
+    }
+
+    @Test func lateAnswerNeverStartsTheWrongSong() async throws {
+        let engine = try makeEngine(FakeResolver { track, _ in
+            // Ignores cancellation, as a careless resolver would.
+            if track.id != "fast" { await Task.detached { try? await Task.sleep(for: .milliseconds(500)) }.value }
+            return try Fixture.url("aac-clear")
+        })
+        engine.play(tracks("slow", "slower", "fast"), startingAt: 0)
+        engine.next()
+        engine.next()
+        #expect(await eventually { engine.isPlaying })
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(engine.current?.id == "fast")
+        #expect(engine.streamProvider == "fast")
+        #expect(engine.isPlaying)
+    }
+
+    @Test func deadStreamIsResolvedAgainAtTheSamePlace() async throws {
+        let resolver = FakeResolver { _, fresh in try fresh ? Fixture.url("flac-clear") : URL(filePath: "/missing.mp4") }
+        let engine = try makeEngine(resolver)
+        engine.play(tracks("a"), startingAt: 0)
+        engine.seek(to: 1.5)
+        #expect(await eventually { engine.isPlaying })
+        #expect(engine.livePosition(at: .now) >= 1.4)
+        #expect(resolver.calls == [.init(id: "a", fresh: false), .init(id: "a", fresh: true)])
+    }
+
+    @Test func givesUpAfterThreeSongs() async throws {
+        let resolver = FakeResolver { _, _ in throw LastWaveError.unplayable("Nothing here.") }
+        let engine = try makeEngine(resolver)
+        engine.play(tracks("a", "b", "c", "d"), startingAt: 0)
+        #expect(await eventually { engine.state == .failed("Nothing here.") })
+        #expect(await eventually { engine.currentIndex == 2 && engine.state == .failed("Nothing here.") })
+        try await Task.sleep(for: .milliseconds(2_500))
+        #expect(engine.currentIndex == 2)
+        #expect(resolver.calls.map(\.id) == ["a", "a", "b", "b", "c", "c"])
+    }
+
+    @Test func editsKeepTheNextSongRight() async throws {
+        let engine = try makeEngine(FakeResolver())
+        engine.play(tracks("a", "b", "c"), startingAt: 0)
+        #expect(await eventually { engine.position > 0.1 })
+        engine.moveQueue(fromOffsets: IndexSet(integer: 2), toOffset: 1)
+        engine.playNext(tracks("x"))
+        engine.removeFromQueue(engine.queue[2].id)
+        #expect(engine.queue.map(\.track.id) == ["a", "x", "b"])
+        engine.seek(to: 2.5)
+        #expect(await eventually { engine.streamProvider == "x" && engine.isPlaying })
+        engine.next()
+        #expect(await eventually { engine.streamProvider == "b" && engine.isPlaying })
+        engine.removeFromQueue(engine.queue[2].id)
+        #expect(engine.current?.id == "x")
+        #expect(engine.state == .paused)
+    }
+
+    @Test func repeatsOneSong() async throws {
+        let engine = try makeEngine(FakeResolver())
+        engine.play(tracks("a", "b"), startingAt: 0)
+        engine.setRepeatMode(.one)
+        #expect(await eventually { engine.position > 0.1 })
+        engine.seek(to: 2.6)
+        #expect(await eventually { engine.position > 2.5 })
+        #expect(await eventually { engine.position < 1 && engine.isPlaying })
+        #expect(engine.currentIndex == 0)
+    }
+
+    @Test func sleepsAtTheEndOfTheSong() async throws {
+        let engine = try makeEngine(FakeResolver())
+        engine.play(tracks("a", "b"), startingAt: 0)
+        #expect(await eventually { engine.position > 0.1 })
+        engine.setSleepTimer(.endOfTrack)
+        engine.seek(to: 2.5)
+        #expect(await eventually { engine.state == .paused })
+        #expect(engine.currentIndex == 1)
+        #expect(engine.position == 0)
+        #expect(engine.sleepTimer == nil)
+        engine.resume()
+        #expect(await eventually { engine.isPlaying })
+        engine.setSleepTimer(.at(.now + 0.2))
+        #expect(await eventually { engine.state == .paused })
+    }
+
+    @Test func autoplayAddsNewSongsOnly() async throws {
+        let engine = try makeEngine(FakeResolver(), radio: tracks("a", "r", "r", "s"))
+        engine.play(tracks("a"), startingAt: 0)
+        #expect(await eventually { engine.queue.count == 3 })
+        #expect(engine.queue.map(\.track.id) == ["a", "r", "s"])
+        #expect(engine.queue.map(\.isFromAutoplay) == [false, true, true])
+        engine.moveQueue(fromOffsets: IndexSet(integer: 2), toOffset: 1)
+        #expect(engine.queue.map(\.isFromAutoplay) == [false, true, true])
+    }
+
+    @Test func comesBackPausedAfterARelaunch() async throws {
+        let first = try makeEngine(FakeResolver())
+        first.play(tracks("a", "b", "c"), startingAt: 1)
+        first.setShuffled(true)
+        first.setRepeatMode(.all)
+        #expect(await eventually { first.position > 0.1 })
+        first.seek(to: 1.2)
+        first.pause()
+        try await Task.sleep(for: .milliseconds(600))
+
+        let resolver = FakeResolver()
+        let second = try makeEngine(resolver)
+        #expect(second.queue == first.queue)
+        #expect(second.current?.id == "b")
+        #expect(second.isShuffled)
+        #expect(second.repeatMode == .all)
+        #expect(second.state == .paused)
+        #expect(abs(second.position - 1.2) < 0.1)
+        #expect(resolver.calls.isEmpty)
+        second.resume()
+        #expect(await eventually { second.isPlaying })
+        #expect(second.livePosition(at: .now) >= 1.1)
+        second.pause()
+    }
+}

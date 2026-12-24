@@ -32,7 +32,8 @@ extension [UInt8] {
     /// Turns a box into padding of the same size, so no offset in the file moves.
     mutating func free(_ box: MP4Box) { replaceSubrange(box.start + 4..<box.start + 8, with: Array("free".utf8)) }
 
-    func boxes(in range: Range<Int>) throws -> [MP4Box] {
+    /// With `cutShort`, the last box may reach past the end; its content then stops there.
+    func boxes(in range: Range<Int>, cutShort: Bool = false) throws -> [MP4Box] {
         guard range.lowerBound >= 0, range.upperBound <= count else { throw Self.damaged }
         var found: [MP4Box] = []
         var offset = range.lowerBound
@@ -40,13 +41,15 @@ extension [UInt8] {
             var size = try number(at: offset, bytes: 4)
             var header = 8
             if size == 1 {
+                if cutShort, range.upperBound - offset < 16 { break }
                 size = try number(at: offset + 8, bytes: 8)
                 header = 16
             } else if size == 0 {
                 size = UInt64(range.upperBound - offset)
             }
-            guard size >= UInt64(header), size <= UInt64(range.upperBound - offset) else { throw Self.damaged }
-            let end = offset + Int(size)
+            let available = range.upperBound - offset
+            guard size >= UInt64(header), cutShort || size <= UInt64(available) else { throw Self.damaged }
+            let end = offset + Int(Swift.min(size, UInt64(available)))
             found.append(MP4Box(type: try fourCC(at: offset + 4), start: offset, content: offset + header..<end))
             offset = end
         }

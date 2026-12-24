@@ -120,6 +120,7 @@ private func be(_ value: Int, _ count: Int = 4) -> [UInt8] { (0..<count).map { U
         let atReady = loader.summary
         let moving = await wait { player.currentTime().seconds > 0.05 }
         print("✔ PROBE \(name) [\(kind)] size=\(bytes.count) status=\(item.status.rawValue) ready=\(ready) \(atReady) || moving=\(moving) \(loader.summary) duration=\(item.duration.seconds) error=\(item.error.map { "\($0)" } ?? "-")")
+        guard item.status == .readyToPlay, player.status == .readyToPlay else { return }
         await player.seek(to: CMTime(seconds: 150, preferredTimescale: 1000))
         try? await Task.sleep(for: .milliseconds(600))
         print("✔ PROBE \(name) [\(kind)] after seek time=\(player.currentTime().seconds) duration=\(item.duration.seconds) \(loader.summary)")
