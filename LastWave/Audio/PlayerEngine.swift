@@ -49,6 +49,8 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private var continuesWithRadio = false
     @ObservationIgnored private var sleep: Task<Void, Never>?
     @ObservationIgnored private var failures = 0
+    /// Position at which the current song was last resolved past the caches.
+    @ObservationIgnored private var retriedAt: TimeInterval = 0
 
     /// Target of a seek that has not landed; `player.currentTime()` is stale until it does.
     @ObservationIgnored private var pendingSeek: TimeInterval?
@@ -259,6 +261,7 @@ final class PlayerEngine: PlayerControlling {
     /// Resolves the current entry and plays it from `position`.
     private func load(fresh: Bool = false) {
         unload()
+        if fresh { retriedAt = position }
         guard let entry = list.current else { return }
         duration = entry.track.duration ?? 0
         state = .loading
@@ -365,7 +368,8 @@ final class PlayerEngine: PlayerControlling {
     }
 
     private func failed(_ entry: QueueEntry, wasFresh: Bool, _ error: any Error) {
-        guard wasFresh else { return load(fresh: true) }
+        // A song that has played on since its last retry has earned another: addresses die when the network changes.
+        guard wasFresh, position < retriedAt + 10 else { return load(fresh: true) }
         unload()
         state = .failed(error.localizedDescription)
         publish()
@@ -413,6 +417,14 @@ final class PlayerEngine: PlayerControlling {
         return seconds.isFinite ? max(0, seconds) : nil
     }
 
+    /// The item knows best, except that AVPlayer reports twice the length for some fragmented files.
+    static func duration(of stream: AudioStream, track: Track, item: TimeInterval) -> TimeInterval {
+        if let exact = stream.duration { return exact }
+        let known = track.duration ?? 0
+        guard item.isFinite, item > 0, known <= 0 || item < known * 1.8 else { return known }
+        return item
+    }
+
     /// Brings the engine in line with whatever the player has done by itself.
     private func sync() {
         guard let song, let entry = list.current else { return }
@@ -427,8 +439,12 @@ final class PlayerEngine: PlayerControlling {
         }
         guard player.items().contains(song.item) else { return ended() }
 
-        let length = song.item.duration.seconds
-        if length.isFinite, length > 0, length != duration { duration = length }
+        let length = Self.duration(of: song.stream, track: entry.track, item: song.item.duration.seconds)
+        if length != duration { duration = length }
+        // Without this an item that claims to be longer plays silence before it moves on.
+        if let exact = song.stream.duration, song.item.duration.seconds > exact + 0.5, !song.item.forwardPlaybackEndTime.isValid {
+            song.item.forwardPlaybackEndTime = CMTime(seconds: exact, preferredTimescale: 44_100)
+        }
         if seeksWhenReady, song.item.status == .readyToPlay, player.status == .readyToPlay { performSeek() }
 
         let before = state
@@ -524,6 +540,7 @@ final class PlayerEngine: PlayerControlling {
     private func resetListening() {
         listened = 0
         isRecorded = false
+        retriedAt = 0
         lastTick = .now
     }
 

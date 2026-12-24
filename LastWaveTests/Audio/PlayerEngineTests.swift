@@ -101,6 +101,20 @@ struct PlayerEngineTests {
         #expect(resolver.calls.map(\.id) == ["a", "a", "b", "b", "c", "c"])
     }
 
+    @Test func trustsTheRightDuration() throws {
+        func duration(exact: TimeInterval?, track: TimeInterval?, item: TimeInterval) -> TimeInterval {
+            let stream = AudioStream(source: .file(URL(filePath: "/a")), quality: StreamQuality(codec: .aac), provider: "", duration: exact)
+            var song = Track(id: "a", title: "a", artists: [])
+            song.duration = track
+            return PlayerEngine.duration(of: stream, track: song, item: item)
+        }
+        #expect(duration(exact: 200.4, track: 200, item: 400.8) == 200.4)
+        #expect(duration(exact: nil, track: 200, item: 400.8) == 200)
+        #expect(duration(exact: nil, track: 200, item: 203.7) == 203.7)
+        #expect(duration(exact: nil, track: nil, item: 203.7) == 203.7)
+        #expect(duration(exact: nil, track: 200, item: .nan) == 200)
+    }
+
     @Test func editsKeepTheNextSongRight() async throws {
         let engine = try makeEngine(FakeResolver())
         engine.play(tracks("a", "b", "c"), startingAt: 0)
