@@ -12,22 +12,19 @@ struct CoverTint {
     var field = [Color.waveCard, .waveCard, .waveCard]
 
     init(palette: ArtworkPalette?, scheme: ColorScheme) {
-        guard let colors = palette?.background(for: .dark), let main = colors.first else { return }
+        guard let palette else { return }
+        let colors = palette.background(for: scheme).map { Color($0) }
         if scheme == .dark {
-            page = .waveBackground.mix(with: Color(main), by: 0.5)
+            page = .waveBackground.mix(with: colors[0], by: 0.5)
             card = page.mix(with: .white, by: 0.08)
-            field = colors.map { Color($0).mix(with: .black, by: 0.12) }
+            field = colors.map { $0.mix(with: .black, by: 0.12) }
         } else {
-            page = .white.mix(with: Color(main.vivid), by: 0.24)
-            card = .white.mix(with: Color(main.vivid), by: 0.07)
-            field = zip(colors, [0.3, 0.26, 0.22]).map { Color.white.mix(with: Color($0.vivid), by: $1) }
+            // The strongest colour, as pale as the player's surface.
+            page = Color(palette.surface(for: .light))
+            card = page.mix(with: .white, by: 0.6)
+            field = colors
         }
     }
-}
-
-private extension Color.Resolved {
-    /// As bright as its hue allows: the palette is darkened for white text and would turn white into grey.
-    var vivid: Self { scaled(by: 1 / max(linearRed, linearGreen, linearBlue, 0.02)) }
 }
 
 /// Loads a cover's colours and hands them to its content.
