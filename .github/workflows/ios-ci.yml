@@ -15,23 +15,123 @@ permissions:
 
 env:
   XCODEGEN_VERSION: 2.49.1
+  XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
 
 jobs:
-  build:
-    name: Build, test and package
+  test:
+    name: Build, test and screenshots
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcrun simctl list runtimes
+      - uses: actions/checkout@v7.0.1
 
       - name: Install XcodeGen
         run: |
           curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Check the CI scripts
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow==13.0.0
+          python3 scripts/test_scripts.py
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Start a simulator
+        run: |
+          xcodebuild -version
+          SIM_UDID=$(python3 scripts/screenshots.py device)
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM_UDID"
+
+      - name: Build
+        id: build
+        run: |
+          set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
+          xcodebuild build-for-testing -project LastWave.xcodeproj -scheme LastWave \
+            -destination "id=$SIM_UDID" -derivedDataPath build/sim COMPILER_INDEX_STORE_ENABLE=NO \
+            -resultBundlePath build/build.xcresult 2>&1 | tee build-app.log | grep --line-buffered -E "error:|warning: |BUILD (SUCC|FAIL)"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Explain the build failure
+        if: failure() && steps.build.outcome == 'failure'
+        run: python3 scripts/ci_summary.py build/build.xcresult build-app.log
+
+      - name: Test
+        id: test
+        run: |
+          set +e
+          xcodebuild test-without-building -project LastWave.xcodeproj -scheme LastWave \
+            -destination "id=$SIM_UDID" -derivedDataPath build/sim \
+            -resultBundlePath build/tests.xcresult 2>&1 | tee build-tests.log | grep --line-buffered -E "error:|✘|✔|Test run|TEST (EXECUTE )?(SUCC|FAIL)"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Explain the test failure
+        if: failure() && steps.test.outcome == 'failure'
+        run: python3 scripts/ci_summary.py build/tests.xcresult build-tests.log
+
+      - name: Screenshots
+        id: screenshots
+        # native/ci is where this workflow itself is worked on.
+        if: >-
+          !cancelled() && steps.build.outcome == 'success' && (github.event_name == 'workflow_dispatch' ||
+          contains(fromJSON('["feat/native-swiftui", "native/player", "native/browse", "native/library", "native/widgets", "native/ci"]'), github.ref_name))
+        run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() && steps.screenshots.outcome != 'skipped' }}
+        with:
+          name: screenshots
+          path: shots
+          compression-level: 0
+          retention-days: 14
+
+      - name: TEMPORARY self-test of the failure paths
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set +e
+          build() { xcodebuild "$1" -project LastWave.xcodeproj -scheme LastWave -destination "id=$SIM_UDID" -derivedDataPath build/sim COMPILER_INDEX_STORE_ENABLE=NO -resultBundlePath "build/$2.xcresult" > "self-$2.log" 2>&1; echo "$2 exit $?"; }
+          echo "enum A { static let x: Int = \"no\" }" > LastWaveTests/Contracts/Broken.swift
+          xcodegen generate -q; build build-for-testing broken
+          python3 scripts/ci_summary.py build/broken.xcresult self-broken.log
+          xcrun xcresulttool get build-results --path build/broken.xcresult | head -60
+          printf 'import Testing\n@Test func selfTest() {\n    #expect(1 + 1 == 3)\n}\n' > LastWaveTests/Contracts/Broken.swift
+          perl -0pi -e 's/(screen = defaults[^\n]*\n)/$1        if screen == .settings { fatalError("self-test crash") }\n/' LastWave/App/LaunchOptions.swift
+          build test failing
+          python3 scripts/ci_summary.py build/failing.xcresult self-failing.log
+          xcrun xcresulttool get test-results tests --path build/failing.xcresult | tail -60
+          python3 - <<'PY'
+          import sys, pathlib
+          sys.path.insert(0, "scripts")
+          import screenshots
+          screenshots.LANES = [[("iphone", screenshots.PRO, None, "large", ["home", "settings"])]]
+          print("self-test screenshots exit", screenshots.main("build/sim/Build/Products/Debug-iphonesimulator/LastWave.app", pathlib.Path("shots-self")))
+          PY
+          find shots-self
+          true
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: test-logs
+          path: build-*.log
+          retention-days: 5
+
+  package:
+    name: Unsigned IPA
+    if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["feat/native-swiftui", "native/ci"]'), github.ref_name)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
@@ -43,37 +143,22 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
-      - name: Pick a simulator
-        run: |
-          UDID=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
-          devices = [d for runtime, ds in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in runtime for d in ds]
-          pro = [d for d in devices if d["name"].startswith("iPhone") and d["name"].endswith("Pro")]
-          print((pro or [d for d in devices if d["name"].startswith("iPhone")])[-1]["udid"])')
-          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
-
-      - name: Test
-        run: |
-          set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
-          xcodebuild test -project LastWave.xcodeproj -scheme LastWave \
-            -destination "id=$SIM_UDID" -derivedDataPath build/sim \
-            -resultBundlePath build/tests.xcresult 2>&1 | tee build-test.log | grep -E "error:|warning: .*LastWave|✘|✔|Test run|TEST (SUCC|FAIL)|BUILD FAILED"
-          exit "${PIPESTATUS[0]}"
-
       - name: Build unsigned device app
-        if: github.ref == 'refs/heads/feat/native-swiftui'
+        id: build
         run: |
           set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
           xcodebuild build -project LastWave.xcodeproj -scheme LastWave -configuration Release \
-            -destination "generic/platform=iOS" -derivedDataPath build/device 2>&1 | tee build-device.log | grep -E "error:|BUILD"
+            -destination "generic/platform=iOS" -derivedDataPath build/device COMPILER_INDEX_STORE_ENABLE=NO \
+            -resultBundlePath build/device.xcresult 2>&1 | tee build-device.log | grep --line-buffered -E "error:|BUILD (SUCC|FAIL)"
           exit "${PIPESTATUS[0]}"
 
+      - name: Explain the build failure
+        if: failure() && steps.build.outcome == 'failure'
+        run: python3 scripts/ci_summary.py build/device.xcresult build-device.log
+
       - name: Package unsigned IPA
-        if: github.ref == 'refs/heads/feat/native-swiftui'
         run: |
           APP=build/device/Build/Products/Release-iphoneos/LastWave.app
-          test -d "$APP/PlugIns/LastWaveWidgets.appex"
           # Ad-hoc: no identity, but it carries the App Group entitlement that sideloading tools read when they re-sign.
           codesign --force --sign - --entitlements LastWaveWidgets/LastWaveWidgets.entitlements "$APP/PlugIns/LastWaveWidgets.appex"
           codesign --force --sign - --entitlements LastWave/LastWave.entitlements "$APP"
@@ -81,16 +166,20 @@ jobs:
           zip -qry LastWave-iOS.ipa Payload
           ls -lh LastWave-iOS.ipa
 
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/feat/native-swiftui'
+      - name: Check the IPA
+        env:
+          ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
+        run: python3 scripts/check_ipa.py LastWave-iOS.ipa
+
+      - uses: actions/upload-artifact@v7.0.2
         with:
-          name: LastWave-iOS.ipa
           path: LastWave-iOS.ipa
+          archive: false  # the artifact is the .ipa itself, not a zip around it
           retention-days: 14
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
-          name: build-logs
+          name: package-logs
           path: build-*.log
           retention-days: 5
