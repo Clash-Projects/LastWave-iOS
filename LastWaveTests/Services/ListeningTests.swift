@@ -302,9 +302,9 @@ struct ListenStoreTests {
             let page = Int(fields["page"] ?? "") ?? 0
             let from = Int(fields["from"] ?? "") ?? 0
             let plays = [(now - 100, "New"), (now - 20 * 86_400, "Old"), (now - 40 * 86_400, "Older")].filter { $0.0 >= from }
-            let playing = #"{"name":"Now","artist":{"#text":"A"},"@attr":{"nowplaying":"true"}}"#
+            let playing = ##"{"name":"Now","artist":{"#text":"A"},"@attr":{"nowplaying":"true"}}"##
             let track = plays.indices.contains(page - 1) ? [
-                #"{"name":"\#(plays[page - 1].1)","artist":{"#text":"A"},"album":{"#text":""},"date":{"uts":"\#(plays[page - 1].0)"}}"#,
+                ##"{"name":"\##(plays[page - 1].1)","artist":{"#text":"A"},"album":{"#text":""},"date":{"uts":"\##(plays[page - 1].0)"}}"##,
             ] : []
             let list = ([playing] + track).joined(separator: ",")
             return .init(body: #"{"recenttracks":{"track":[\#(list)],"@attr":{"totalPages":"\#(plays.count)"}}}"#)
