@@ -3,7 +3,8 @@ import Foundation
 /// Launch arguments CI uses for screenshots: `-demo YES -screen nowPlaying`.
 struct LaunchOptions: Sendable {
     enum Screen: String, CaseIterable, Sendable {
-        case home, search, searchResults, library, playlist, album, artist
+        case home, search, searchResults, playlist, album, artist
+        case library, likedSongs, history, savedAlbums, savedArtists, userPlaylist, playlistPicker
         case nowPlaying, lyrics, queue
         case downloads, addons, equalizer, settings
         /// Host screens for the widget and Live Activity views, which cannot be opened directly.

@@ -15,10 +15,11 @@ extension View {
     /// The main action of a screen, for example Play on an album.
     @ViewBuilder
     func prominentAction() -> some View {
+        // White is unreadable on the lime accent of dark mode; the background colour is dark there and light in light mode.
         if #available(iOS 26, *) {
-            buttonStyle(.glassProminent)
+            foregroundStyle(Color(.systemBackground)).buttonStyle(.glassProminent)
         } else {
-            buttonStyle(.borderedProminent)
+            foregroundStyle(Color(.systemBackground)).buttonStyle(.borderedProminent)
         }
     }
 
