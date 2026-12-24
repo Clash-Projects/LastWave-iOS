@@ -15,25 +15,31 @@ struct AddonsView: View {
                 } description: {
                     Text("Addons find songs in other places, often in better quality.")
                 } actions: {
-                    Button("Add Addon") { isAdding = true }.buttonStyle(.bordered)
+                    Button("Add Addon") { isAdding = true }.prominentAction()
                 }
             } else {
                 List {
-                    Section {
-                        ForEach(addons) { AddonRow(addon: $0) }
-                            .onDelete { offsets in
-                                for index in offsets { services.addons.remove(addons[index].id) }
-                            }
-                            .onMove { source, destination in
-                                services.addons.move(fromOffsets: source, toOffset: destination)
-                                moves += 1
-                            }
-                    } footer: {
-                        Text("LastWave asks addons from top to bottom and plays the first match. Tap Edit to change the order.")
+                    ForEach(Array(addons.enumerated()), id: \.element.id) { index, addon in
+                        AddonRow(addon: addon).cardRow(index: index, count: addons.count)
                     }
+                    .onDelete { offsets in
+                        for index in offsets { services.addons.remove(addons[index].id) }
+                    }
+                    .onMove { source, destination in
+                        services.addons.move(fromOffsets: source, toOffset: destination)
+                        moves += 1
+                    }
+                    Text("LastWave asks addons from top to bottom and plays the first match. Tap Edit to change the order.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 12)
+                        .openRow()
                 }
+                .contentMargins(.top, 12, for: .scrollContent)
+                .waveList()
             }
         }
+        .wavePage()
         .navigationTitle("Addons")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -64,7 +70,9 @@ private struct AddonRow: View {
                 }
                 status.font(.footnote)
             }
+            .padding(.vertical, 8)
         }
+        .waveToggle()
         .task(id: addon.isEnabled) {
             if addon.isEnabled { await services.addons.checkHealth(of: addon.id) }
         }
@@ -102,9 +110,9 @@ struct AddAddonView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    HStack {
+            WaveScrollPage {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
                         TextField("Addon Address", text: $address, prompt: Text("https://"))
                             .keyboardType(.URL)
                             .textContentType(.URL)
@@ -118,18 +126,29 @@ struct AddAddonView: View {
                         }
                         .labelStyle(.iconOnly)
                         .buttonBorderShape(.capsule)
+                        // The system draws its label white, which the light accent of dark mode would hide.
+                        .tint(Color(.darkGray))
                     }
-                } footer: {
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 60)
+                    .connectedRow(index: 0, count: 1)
                     if let problem {
-                        Label {
-                            Text(problem).foregroundStyle(.primary)
-                        } icon: {
-                            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red).accessibilityHidden(true)
+                            Text(problem)
                         }
+                        .font(.footnote)
                     } else {
                         Text("Paste the address you were given. Keep it private: it may be yours alone.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
+                Button(action: install) {
+                    if installation == nil { Text("Add Addon") } else { ProgressView().tint(Color.waveOnAccent) }
+                }
+                .buttonStyle(WavePillStyle(fillsWidth: true))
+                .disabled(isBlank)
             }
             .disabled(installation != nil)
             .navigationTitle("Add Addon")
@@ -137,13 +156,6 @@ struct AddAddonView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if installation == nil {
-                        Button("Add", action: install).disabled(isBlank)
-                    } else {
-                        ProgressView()
-                    }
                 }
             }
         }

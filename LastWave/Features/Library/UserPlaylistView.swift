@@ -17,6 +17,7 @@ struct UserPlaylistView: View {
             list(playlist)
         } else {
             ContentUnavailableView("Playlist Not Found", systemImage: "music.note.list")
+                .wavePage()
         }
     }
 
@@ -27,13 +28,13 @@ struct UserPlaylistView: View {
             remove: { services.library.removeTracks(at: $0, from: id) },
             move: { services.library.moveTracks(in: id, fromOffsets: $0, toOffset: $1) }
         ) {
-            header(playlist).listRowSeparator(.hidden)
+            header(playlist).openRow()
             if playlist.tracks.isEmpty {
                 ContentUnavailableView(
                     "No Songs Yet", systemImage: "music.note",
                     description: Text("Choose Add to Playlist from the menu of any song.")
                 )
-                .listRowSeparator(.hidden)
+                .openRow()
             }
         }
         .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -41,6 +42,7 @@ struct UserPlaylistView: View {
         } action: { _, isPast in
             withAnimation(.smooth) { isScrolled = isPast }
         }
+        .wavePage()
         .navigationTitle(playlist.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -85,7 +87,7 @@ struct UserPlaylistView: View {
             Artwork(url: playlist.tracks.first?.artworkURL, side: Metrics.detailArtwork)
             VStack(alignment: isWide ? .leading : .center, spacing: 4) {
                 Text(playlist.name)
-                    .font(.title2.bold())
+                    .waveFont(.display)
                     .accessibilityAddTraits(.isHeader)
                 Text(summary(playlist.tracks))
                     .font(.footnote)

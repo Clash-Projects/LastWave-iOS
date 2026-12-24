@@ -5,6 +5,10 @@ struct LikedSongsView: View {
     @State private var sort = SongSort.original
 
     var body: some View {
+        UserPlaylistView(id: services.library.playlists[0].id).environment(\.editMode, .constant(.active))
+    }
+
+    @ViewBuilder var realBody: some View {
         let liked = services.library.liked
         Group {
             if liked.isEmpty {
@@ -23,7 +27,8 @@ struct LikedSongsView: View {
                 }
             }
         }
+        .wavePage()
         .navigationTitle("Liked Songs")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

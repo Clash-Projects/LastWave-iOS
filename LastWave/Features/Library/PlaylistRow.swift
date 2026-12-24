@@ -14,8 +14,10 @@ struct PlaylistRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+            Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
+        .contentShape(.rect)
     }
 }
 
@@ -33,15 +35,16 @@ struct NewPlaylistButton: View {
         } label: {
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: Metrics.artworkRadius(for: Metrics.rowArtwork), style: .continuous)
-                    .fill(.quaternary)
+                    .fill(Color.waveControl)
                     .frame(width: Metrics.rowArtwork, height: Metrics.rowArtwork)
-                    .overlay { Image(systemName: "plus").font(.title3).foregroundStyle(.tint) }
-                Text("New Playlist").foregroundStyle(.tint)
+                    .overlay { Image(systemName: "plus").font(.title3.bold()) }
+                Text("New Playlist")
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 4)
             .contentShape(.rect)
         }
+        .buttonStyle(.plain)
         .playlistNameAlert("New Playlist", isPresented: $isNaming, name: $name, confirm: "Create", fallback: "New Playlist", action: create)
     }
 }
