@@ -38,62 +38,18 @@ private struct QueueModes: View {
     var body: some View {
         let player = services.player
         let settings = services.settings
-        HStack(spacing: 8) {
-            mode("Shuffle", symbol: "shuffle", isOn: player.isShuffled) { player.setShuffled(!player.isShuffled) }
-            mode("Repeat", symbol: player.repeatMode == .one ? "repeat.1" : "repeat", isOn: player.repeatMode != .off) {
-                switch player.repeatMode {
-                case .off: player.setRepeatMode(.all)
-                case .all: player.setRepeatMode(.one)
-                case .one: player.setRepeatMode(.off)
-                }
-            }
-            .accessibilityValue(repeatValue(player.repeatMode))
-            mode("Autoplay", symbol: "infinity", isOn: settings.autoplay) { settings.autoplay.toggle() }
-            Menu { SleepTimerOptions() } label: {
-                ModeCapsule(symbol: "moon.zzz.fill", isOn: player.sleepTimer != nil)
-            }
-            .accessibilityLabel("Sleep Timer")
-            .accessibilityAddTraits(player.sleepTimer != nil ? .isSelected : [])
+        HStack(spacing: Metrics.connectedGap) {
+            ShuffleButton(shape: .leading, height: 48)
+            RepeatButton(shape: .middle, height: 48)
+            Button("Autoplay", systemImage: "infinity") { settings.autoplay.toggle() }
+                .buttonStyle(PlayerButtonStyle(shape: .middle, height: 48, isOn: settings.autoplay))
+                .accessibilityAddTraits(settings.autoplay ? .isSelected : [])
+            Menu("Sleep Timer", systemImage: "moon.zzz.fill") { SleepTimerOptions() }
+                .menuStyle(.button)
+                .buttonStyle(PlayerButtonStyle(shape: .trailing, height: 48, isOn: player.sleepTimer != nil))
+                .accessibilityAddTraits(player.sleepTimer != nil ? .isSelected : [])
         }
-    }
-
-    private func mode(_ title: LocalizedStringKey, symbol: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { ModeCapsule(symbol: symbol, isOn: isOn) }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel(Text(title))
-            .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-
-    private func repeatValue(_ mode: RepeatMode) -> Text {
-        switch mode {
-        case .off: Text("Off")
-        case .all: Text("All Songs")
-        case .one: Text("This Song")
-        }
-    }
-}
-
-private struct ModeCapsule: View {
-    let symbol: String
-    let isOn: Bool
-
-    var body: some View {
-        let icon = Image(systemName: symbol)
-            .font(.system(size: 16, weight: .semibold))
-            .contentTransition(.symbolEffect(.replace))
-            .animation(.snappy, value: symbol)
-            .foregroundStyle(isOn ? .black : .white)
-            .frame(maxWidth: .infinity)
-            .frame(height: 34)
-        Group {
-            if isOn {
-                icon.background(.white, in: .capsule)
-            } else {
-                icon.floatingGlass(in: .capsule, interactive: true)
-            }
-        }
-        .frame(height: Metrics.minTapTarget)
-        .contentShape(.rect)
+        .padding(.horizontal, Metrics.margin)
     }
 }
 
@@ -115,31 +71,32 @@ private struct QueueList: View {
                 Group {
                     if !sections.history.isEmpty {
                         heading("History")
-                        ForEach(sections.history) { QueueRow(entry: $0, canMove: false) }
+                        rows(sections.history, canMove: false)
                             .onDelete { remove($0, from: sections.history) }
                     }
                     heading("Playing Next").id(Anchor.upNext)
                     if sections.upNext.isEmpty, sections.autoplay.isEmpty {
                         Text("Nothing after this song.")
                             .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.7))
+                            .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
                             .padding(.vertical, 8)
+                            .listRowBackground(Color.clear)
                     }
-                    ForEach(sections.upNext) { QueueRow(entry: $0, canMove: true) }
+                    rows(sections.upNext, canMove: true)
                         .onMove { move($0, to: $1, start: sections.upNextStart) }
                         .onDelete { remove($0, from: sections.upNext) }
                     if !sections.autoplay.isEmpty {
                         heading("Autoplay")
-                        ForEach(sections.autoplay) { QueueRow(entry: $0, canMove: true) }
+                        rows(sections.autoplay, canMove: true)
                             .onMove { move($0, to: $1, start: sections.autoplayStart) }
                             .onDelete { remove($0, from: sections.autoplay) }
                     }
                 }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: Metrics.margin, bottom: 0, trailing: Metrics.margin))
                 .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
+            .listRowSpacing(Metrics.connectedGap)
             .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
             .environment(\.defaultMinListRowHeight, 0)
@@ -158,12 +115,18 @@ private struct QueueList: View {
         .sensoryFeedback(.selection, trigger: moves)
     }
 
-    private func heading(_ title: LocalizedStringKey) -> some View {
-        Text(title)
-            .font(.headline)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
-            .accessibilityAddTraits(.isHeader)
+    private func heading(_ title: String) -> some View {
+        WaveSectionTitle(title)
+            .padding(.top, 16)
+            .padding(.bottom, 10)
+            .listRowBackground(Color.clear)
+    }
+
+    private func rows(_ entries: [QueueEntry], canMove: Bool) -> some DynamicViewContent {
+        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+            QueueRow(entry: entry, canMove: canMove)
+                .connectedListRow(index: index, count: entries.count)
+        }
     }
 
     private func move(_ source: IndexSet, to destination: Int, start: Int) {
@@ -194,18 +157,19 @@ private struct QueueRow: View {
                     }
                     Text(track.artistLine)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if canMove {
                     // Shows that the row can be dragged; the list does the dragging.
                     Image(systemName: "line.3.horizontal")
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 }
             }
-            .frame(minHeight: 56)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 64)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

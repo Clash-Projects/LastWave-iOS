@@ -1,19 +1,32 @@
 import SwiftUI
 import UIKit
 
-/// Three colours from a cover, strongest first, dark enough for white text.
+/// Three colours from a cover, strongest first, and what each appearance makes of them.
 struct ArtworkPalette: Hashable, Sendable {
-    /// Highest relative luminance of each colour. At 0.08, 70 % white text still has 4.5:1.
-    static let ceilings: [Float] = [0.08, 0.055, 0.03]
     static let neutral = ArtworkPalette(dominant: [])
 
-    let colors: [Color.Resolved]
+    private let colors: [Color.Resolved]
 
     init(dominant: [Color.Resolved]) {
         let base = dominant.first ?? Color.Resolved(red: 0.3, green: 0.3, blue: 0.32)
         // A cover with one colour still gets some depth.
-        let filled = dominant + [base.scaled(by: 0.4), base.scaled(by: 0.2), base.scaled(by: 0.1)]
-        colors = zip(filled, Self.ceilings).map { $0.scaled(by: min(1, $1 / max($0.luminance, 0.0001))) }
+        colors = Array((dominant + [base.scaled(by: 0.4), base.scaled(by: 0.2)]).prefix(3))
+    }
+
+    /// Behind the player, top to bottom. The luminance limits keep `PlayerInk` readable on every cover.
+    func background(for scheme: ColorScheme) -> [Color.Resolved] {
+        let limits: [ClosedRange<Float>] = scheme == .dark ? [0...0.05, 0...0.035, 0...0.015] : [0.6...1, 0.7...1, 0.8...1]
+        return zip(colors, limits).map { $0.limited(to: $1) }
+    }
+
+    /// The played part of the seek bar: 3:1 on `background`.
+    func accent(for scheme: ColorScheme) -> Color {
+        Color((colors.first ?? .init(red: 0.5, green: 0.5, blue: 0.5)).limited(to: scheme == .dark ? 0.4...1 : 0...0.14))
+    }
+
+    /// The mini player's quiet surface.
+    func surface(for scheme: ColorScheme) -> Color.Resolved {
+        background(for: scheme)[0].limited(to: scheme == .dark ? 0...0.03 : 0.8...1)
     }
 
     init?(image: UIImage) {
@@ -91,72 +104,32 @@ extension Color.Resolved {
     func scaled(by factor: Float) -> Self {
         Self(colorSpace: .sRGBLinear, red: linearRed * factor, green: linearGreen * factor, blue: linearBlue * factor)
     }
-}
 
-/// The cover's colours, drifting slowly while music plays.
-struct PlayerBackground: View {
-    let artworkURL: URL?
-
-    @Environment(AppServices.self) private var services
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var palette: ArtworkPalette?
-    @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-    @State private var start = Date.now
-    /// Where the drift stopped, so that it goes on from there.
-    @State private var restingPhase: TimeInterval = 0
-
-    var body: some View {
-        let moves = services.player.isPlaying && !reduceMotion && !isLowPower
-        let shown = palette ?? ArtworkPalette.cached(artworkURL) ?? .neutral
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !moves)) { context in
-            ZStack {
-                ArtworkMesh(palette: shown, phase: moves ? context.date.timeIntervalSince(start) : restingPhase)
-                    .id(shown)
-                    .transition(.opacity)
-            }
-            .animation(.smooth(duration: 1), value: shown)
-        }
-        .onChange(of: moves) { _, moves in
-            if moves {
-                start = Date(timeIntervalSinceNow: -restingPhase)
-            } else {
-                restingPhase = Date.now.timeIntervalSince(start)
-            }
-        }
-        .task(id: artworkURL) {
-            guard let artworkURL else { return palette = .neutral }
-            let loaded = await ArtworkPalette.load(artworkURL)
-            if !Task.isCancelled { palette = loaded ?? .neutral }
-        }
-        .task {
-            for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange).map({ _ in () }) {
-                isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-            }
-        }
-        .accessibilityHidden(true)
+    /// Darkens a colour, or mixes in white, until its luminance is in `range`; the hue stays.
+    func limited(to range: ClosedRange<Float>) -> Self {
+        if luminance > range.upperBound { return scaled(by: range.upperBound / luminance) }
+        guard luminance < range.lowerBound else { return self }
+        let white = (range.lowerBound - luminance) / (1 - luminance)
+        func mix(_ channel: Float) -> Float { channel + (1 - channel) * white }
+        return Self(colorSpace: .sRGBLinear, red: mix(linearRed), green: mix(linearGreen), blue: mix(linearBlue))
     }
 }
 
-private struct ArtworkMesh: View {
-    let palette: ArtworkPalette
-    let phase: TimeInterval
+/// Strengths of the text colour on a cover's background.
+enum PlayerInk {
+    /// Artist names, times and credits: at least 4.5:1.
+    static let secondary = 0.7
+    /// Large lyrics that are not being sung: the lowest that keeps 3:1.
+    static let otherLyric = 0.5
+    static let unsungWord = 0.65
+}
 
-    var body: some View {
-        let colors = palette.colors.map { Color($0) }
-        MeshGradient(
-            width: 3, height: 3,
-            points: [
-                [0, 0], [drift(0.11), 0], [1, 0],
-                [0, drift(0.13)], [drift(0.17), drift(0.14)], [1, drift(0.09)],
-                [0, 1], [drift(0.12), 1], [1, 1],
-            ],
-            colors: [
-                colors[0], colors[1], colors[0],
-                colors[1], colors[0], colors[2],
-                colors[2], colors[1], colors[2],
-            ]
-        )
+extension View {
+    /// Keeps `palette` in step with a cover; the old colours stay until the new ones are ready.
+    func loadPalette(of url: URL?, into palette: Binding<ArtworkPalette?>) -> some View {
+        task(id: url) {
+            let loaded = if let url { await ArtworkPalette.load(url) } else { ArtworkPalette?.none }
+            if !Task.isCancelled { palette.wrappedValue = loaded ?? .neutral }
+        }
     }
-
-    private func drift(_ speed: Double) -> Float { Float(0.5 + 0.22 * sin(phase * speed + speed * 40)) }
 }

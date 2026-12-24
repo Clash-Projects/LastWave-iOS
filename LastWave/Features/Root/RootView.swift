@@ -21,29 +21,26 @@ struct RootView: View {
 
     private var shell: some View {
         TabView(selection: $navigator.tab) {
-            Tab("Home", systemImage: "house.fill", value: AppTab.home) {
-                stack(.home) { HomeView() }
-            }
-            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search) {
-                stack(.search) { SearchView() }
-            }
-            Tab("Stats", systemImage: "chart.bar.fill", value: AppTab.stats) {
-                stack(.stats) { StatsView() }
-            }
-            Tab("Library", systemImage: "square.stack.fill", value: AppTab.library) {
-                stack(.library) { LibraryView() }
-            }
+            Tab(value: AppTab.home) { stack(.home) { HomeView() } }
+            Tab(value: AppTab.search) { stack(.search) { SearchView() } }
+            Tab(value: AppTab.stats) { stack(.stats) { StatsView() } }
+            Tab(value: AppTab.library) { stack(.library) { LibraryView() } }
         }
-        .tabViewStyle(.sidebarAdaptable)
-        .modifier(MiniPlayerAccessory(tab: navigator.tab, zoom: zoom))
+        .overlay {
+            BottomBar(zoom: zoom)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea(.keyboard)
+        }
         .fullScreenCover(isPresented: $navigator.isNowPlayingOpen) {
             NowPlayingView()
                 .playlistPickerSheet(navigator, isActive: navigator.isNowPlayingOpen)
-                .navigationTransition(.zoom(sourceID: navigator.tab, in: zoom))
+                .navigationTransition(.zoom(sourceID: MiniPlayer.zoomID, in: zoom))
         }
         .playlistPickerSheet(navigator, isActive: !navigator.isNowPlayingOpen)
         .onAppear {
             guard let initialScreen else { return }
+            // Far enough into the song for the wave to be seen.
+            if initialScreen == .nowPlaying { services.player.seek(to: services.player.duration * 0.6) }
             withTransaction(\.disablesAnimations, true) {
                 navigator.show(initialScreen, userPlaylist: services.library.playlists.first?.id)
             }
@@ -54,64 +51,11 @@ struct RootView: View {
         NavigationStack(path: navigator.path(for: tab)) {
             root().routeDestinations()
         }
-        .modifier(FloatingMiniPlayer(tab: tab, zoom: zoom))
-    }
-}
-
-/// iOS 26: the mini player is the tab bar's own accessory.
-private struct MiniPlayerAccessory: ViewModifier {
-    let tab: AppTab
-    let zoom: Namespace.ID
-
-    @Environment(AppServices.self) private var services
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.1, *) {
-            content
-                .tabViewBottomAccessory(isEnabled: services.player.current != nil) { AccessoryMiniPlayer(tab: tab, zoom: zoom) }
-                .tabBarMinimizeBehavior(.onScrollDown)
-        } else if #available(iOS 26, *) {
-            // 26.0 cannot hide the accessory without rebuilding every tab, so it says "Not Playing" there.
-            content
-                .tabViewBottomAccessory { AccessoryMiniPlayer(tab: tab, zoom: zoom) }
-                .tabBarMinimizeBehavior(.onScrollDown)
-        } else {
-            content
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // Lists scroll clear of the bar, which lies over all tabs.
+            Color.clear.frame(height: BottomBar.height(hasSong: services.player.current != nil))
         }
-    }
-}
-
-@available(iOS 26, *)
-private struct AccessoryMiniPlayer: View {
-    let tab: AppTab
-    let zoom: Namespace.ID
-
-    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-
-    var body: some View { MiniPlayer(tab: tab, zoom: zoom, isInline: placement == .inline) }
-}
-
-/// iOS 18: the mini player floats above the tab bar and lists scroll clear of it.
-private struct FloatingMiniPlayer: ViewModifier {
-    let tab: AppTab
-    let zoom: Namespace.ID
-
-    @Environment(AppServices.self) private var services
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content
-        } else {
-            content.safeAreaInset(edge: .bottom, spacing: 0) {
-                if services.player.current != nil {
-                    MiniPlayer(tab: tab, zoom: zoom)
-                        .frame(height: 56)
-                        .frame(maxWidth: 560)
-                        .floatingGlass(in: .rect(cornerRadius: 14, style: .continuous))
-                        .padding(8)
-                }
-            }
-        }
+        .toolbarVisibility(.hidden, for: .tabBar)
     }
 }
 

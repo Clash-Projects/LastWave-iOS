@@ -54,11 +54,12 @@ private struct LyricsList: View {
                         if !source.isEmpty {
                             Text("Lyrics from \(source)")
                                 .font(.footnote)
-                                .foregroundStyle(.white.opacity(0.7))
+                                .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
                                 .padding(.top, 24)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Metrics.margin)
                     // Room for the first and last lines to rest where every other line does.
                     .padding(.top, isTimed ? proxy.size.height * 0.3 : 12)
                     .padding(.bottom, isTimed ? proxy.size.height * 0.7 : 24)
@@ -130,12 +131,6 @@ private struct LyricsClock: View {
     }
 }
 
-enum LyricOpacity {
-    /// Lines that are not being sung: the lowest that keeps 3:1 on the lightest background.
-    static let other = 0.45
-    static let unsung = 0.6
-}
-
 private struct LyricRow: View {
     let line: LyricLine
     let isTimed: Bool
@@ -164,11 +159,11 @@ private struct LyricRow: View {
     private func content(isDuet: Bool) -> some View {
         VStack(alignment: isDuet ? .trailing : .leading, spacing: 4) {
             LyricText(line: line, isLit: isLit)
-                .font(line.role == .background ? .title3 : .title.bold())
+                .waveFont(line.role == .background ? .section : .title)
             if services.settings.showRomanizedLyrics, let romanized = line.romanized, !romanized.isEmpty {
                 Text(romanized)
                     .font(.body)
-                    .foregroundStyle(.white.opacity(isLit ? 0.7 : LyricOpacity.other))
+                    .foregroundStyle(Color.primary.opacity(isLit ? PlayerInk.secondary : PlayerInk.otherLyric))
             }
         }
         .multilineTextAlignment(isDuet ? .trailing : .leading)
@@ -190,7 +185,7 @@ private struct LyricText: View {
         let sweeps = isLit && !line.words.isEmpty
         TimelineView(.animation(paused: !(sweeps && services.player.isPlaying))) { context in
             text
-                .textRenderer(LyricRenderer(fills: sweeps ? fills(at: context.date) : [], unsung: isLit ? LyricOpacity.unsung : LyricOpacity.other, sung: isLit ? 1 : 0))
+                .textRenderer(LyricRenderer(fills: sweeps ? fills(at: context.date) : [], unsung: isLit ? PlayerInk.unsungWord : PlayerInk.otherLyric, sung: isLit ? 1 : 0))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.text)
@@ -214,7 +209,7 @@ private struct LyricWordIndex: TextAttribute {
     let value: Int
 }
 
-/// Draws each word dimmed, then its sung part on top in full white with a soft edge.
+/// Draws each word dimmed, then its sung part on top at full strength with a soft edge.
 private struct LyricRenderer: TextRenderer {
     /// Sung part of each word; words without an entry count as sung.
     let fills: [Double]
@@ -275,7 +270,7 @@ private struct Interlude: View {
             HStack(spacing: 8) {
                 ForEach(0..<3) { dot in
                     Circle()
-                        .fill(.white.opacity(0.35 + 0.65 * min(1, max(0, progress * 3 - Double(dot)))))
+                        .fill(Color.primary.opacity(0.35 + 0.65 * min(1, max(0, progress * 3 - Double(dot)))))
                         .frame(width: 12, height: 12)
                 }
             }
