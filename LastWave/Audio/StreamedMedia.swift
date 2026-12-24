@@ -189,10 +189,14 @@ actor StreamedMedia {
         let layout = try await self.layout()
         guard offset >= 0, offset < layout.length else { throw [UInt8].damaged }
         let index = layout.pieces.lastIndex { $0.offset <= offset }
-        let first = index ?? 0
-        for next in layout.pieces.indices.dropFirst(first).prefix(layout.readAhead + 1) where !fetched.contains(next) { download(next, of: layout) }
-        guard let index else { return Data(layout.header[Int(offset)...]) }
-        return try await download(index, of: layout).value.dropFirst(Int(offset - layout.pieces[index].offset))
+        guard let index else {
+            if layout.pieces.indices.contains(0), !fetched.contains(0) { download(0, of: layout) }
+            return Data(layout.header[Int(offset)...])
+        }
+        let data = try await download(index, of: layout).value
+        // Only now, so that what the player waits for has the line to itself.
+        for next in layout.pieces.indices.dropFirst(index + 1).prefix(layout.readAhead) where !fetched.contains(next) { download(next, of: layout) }
+        return data.dropFirst(Int(offset - layout.pieces[index].offset))
     }
 
     @discardableResult

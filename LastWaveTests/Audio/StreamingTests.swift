@@ -112,10 +112,10 @@ struct StreamingTests {
             let song = try LongSong("\(name)-\(source.rawValue.hasSuffix("Clear") ? "clear" : "cenc")")
             (bytes, duration, ranges) = (Data(song.bytes), song.duration, song.ranges)
         case .youTube:
-            let song = try LongSong("aac-clear", hasIndex: true, statesLength: true)
+            let song = try LongSong("aac-clear", seconds: 600, hasIndex: true, statesLength: true)
             (bytes, duration) = (Data(song.bytes), song.duration)
         case .withoutIndex:
-            let song = try LongSong("flac-clear")
+            let song = try LongSong("flac-clear", seconds: 600)
             (bytes, duration) = (Data(song.bytes), song.duration)
         case .plainFLAC:
             (bytes, duration) = (try noiseFLAC(seconds: 60), 60)
@@ -143,6 +143,7 @@ struct StreamingTests {
         #expect(await eventually { item.status == .readyToPlay })
         let ready = (share(), clock.now - begin)
         #expect(await eventually { player.currentTime().seconds > 0.1 })
+        print("✔ BUFFER \(source)", item.loadedTimeRanges.map { ($0.timeRangeValue.start.seconds, $0.timeRangeValue.end.seconds) })
         let playing = (share(), clock.now - begin)
         #expect(abs(item.duration.seconds - duration) < 0.5)
 
@@ -154,6 +155,7 @@ struct StreamingTests {
         #expect(await eventually { meter.heard.load(ordering: .relaxed) > heard + 5_000 })
         print("✔ MEASURED \(source) bytes=\(bytes.count) ready=\(ready) playing=\(playing) seeked=\(seeked) requests=\(StubServer.site(url)?.requests.count ?? 0)")
 
+        print("✔ REQ \(source)", item.loadedTimeRanges.map { ($0.timeRangeValue.start.seconds, $0.timeRangeValue.end.seconds) }, (StubServer.site(url)?.requests ?? []).map { "\($0.start * 1000 / Int64(bytes.count))+\($0.size / 1000)k" }.joined(separator: " "))
         #expect(ready.0 < 0.5)
         #expect(playing.0 < 0.6)
         // Music in the stretch that was jumped over is never fetched; looking at fragment headers is fine.

@@ -23,6 +23,7 @@ final class MediaLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
     }
 
     func resourceLoader(_ loader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest) {
+        print("✔ LOADER cancel", loadingRequest.dataRequest?.requestedOffset ?? -1, loadingRequest.dataRequest?.currentOffset ?? -1)
         running.withLock { $0.removeValue(forKey: ObjectIdentifier(loadingRequest)) }?.cancel()
     }
 
@@ -37,6 +38,7 @@ final class MediaLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
             }
             if let wanted = request.dataRequest {
                 var position = wanted.requestedOffset
+                print("✔ LOADER", layout.length, wanted.requestedOffset, wanted.requestedLength, wanted.requestsAllDataToEndOfResource)
                 let end = wanted.requestsAllDataToEndOfResource ? layout.length : min(layout.length, position + Int64(wanted.requestedLength))
                 while position < end {
                     let data = try await media.data(at: position)

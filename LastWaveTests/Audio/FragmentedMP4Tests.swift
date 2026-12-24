@@ -66,7 +66,8 @@ struct FragmentedMP4Tests {
                 damagedMoof[Int.random(in: 0..<moof.count, using: &random)] = values[Int.random(in: 0..<values.count, using: &random)]
             }
             for bytes in [head, damagedHead] {
-                guard let movie = try? PlainMP4Header(bytes, moov: moov(of: bytes)), let runs = try? movie.runs(in: damagedMoof, at: 0, length: 1 << 30) else { continue }
+                guard let moov = try? bytes.boxes(in: 0..<bytes.count).first(where: { $0.type == "moov" }),
+                      let movie = try? PlainMP4Header(bytes, moov: moov), let runs = try? movie.runs(in: damagedMoof, at: 0, length: 1 << 30) else { continue }
                 _ = try? movie.bytes(for: runs, payload: 1 << 30)
             }
         }
