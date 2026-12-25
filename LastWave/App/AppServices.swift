@@ -87,7 +87,7 @@ final class AppServices {
             settings: settings
         )
         let player = PlayerEngine(
-            resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]),
+            resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]), backup: youTube,
             catalog: catalog, library: library, downloads: downloads, settings: settings, lyrics: lyrics,
             podcasts: podcastStore
         )

@@ -54,11 +54,14 @@ struct PlayerEngineTests {
     private let library = DemoLibrary()
     private let folder = Fixture.temporaryFolder()
 
-    private func makeEngine(_ resolver: FakeResolver, radio: [Track] = [], transition: SongTransition = .gapless) throws -> PlayerEngine {
+    private func makeEngine(_ resolver: FakeResolver, backup: FakeResolver? = nil, radio: [Track] = [], transition: SongTransition = .gapless) throws -> PlayerEngine {
         let settings = AppSettings(store: try #require(UserDefaults(suiteName: UUID().uuidString)))
         settings.autoplay = !radio.isEmpty
         settings.transition = transition
-        return PlayerEngine(resolver: resolver, catalog: FakeCatalog(radio: radio), library: library, downloads: DemoDownloads(), settings: settings, folder: folder)
+        return PlayerEngine(
+            resolver: resolver, backup: backup, catalog: FakeCatalog(radio: radio), library: library, downloads: DemoDownloads(), settings: settings,
+            folder: folder
+        )
     }
 
     @Test func episodesGoOnWhereTheyStoppedAndEndWithoutRadio() async throws {
@@ -129,6 +132,23 @@ struct PlayerEngineTests {
         #expect(await eventually { engine.isPlaying })
         #expect(engine.livePosition(at: .now) >= 1.4)
         #expect(resolver.calls == [.init(id: "a", fresh: false), .init(id: "a", fresh: true)])
+    }
+
+    @Test func aFileThatNeverPlaysComesFromTheBackup() async throws {
+        let resolver = FakeResolver { _, _ in URL(filePath: "/missing.mp4") }, backup = FakeResolver()
+        let engine = try makeEngine(resolver, backup: backup)
+        engine.play(tracks("a"), startingAt: 0)
+        #expect(await eventually { engine.isPlaying })
+        #expect(resolver.calls.map(\.fresh) == [false, true] && backup.calls.map(\.fresh) == [true])
+    }
+
+    @Test func aBrokenBackupIsTriedOnce() async throws {
+        let broken: @Sendable (Track, Bool) async throws -> URL = { _, _ in URL(filePath: "/missing.mp4") }
+        let resolver = FakeResolver(answer: broken), backup = FakeResolver(answer: broken)
+        let engine = try makeEngine(resolver, backup: backup)
+        engine.play(tracks("a"), startingAt: 0)
+        #expect(await eventually { if case .failed = engine.state { true } else { false } })
+        #expect(resolver.calls.count == 2 && backup.calls.count == 1)
     }
 
     @Test func givesUpAfterThreeSongs() async throws {

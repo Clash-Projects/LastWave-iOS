@@ -24,6 +24,9 @@ final class PlayerEngine: PlayerControlling {
     var streamProvider: String? { song?.stream.provider }
 
     @ObservationIgnored private let resolver: any StreamResolving
+    /// Asked when a song was found, but its file doesn't play.
+    @ObservationIgnored private let backup: (any StreamResolving)?
+    @ObservationIgnored private var usesBackup = false
     @ObservationIgnored private let catalog: any MusicCatalog
     @ObservationIgnored private let library: any LibraryStoring
     @ObservationIgnored private let downloads: any DownloadManaging
@@ -79,10 +82,12 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private var lastSavedPosition: TimeInterval = 0
 
     init(
-        resolver: any StreamResolving, catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings,
+        resolver: any StreamResolving, backup: (any StreamResolving)? = nil,
+        catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings,
         lyrics: (any LyricsProviding)? = nil, podcasts: (any PodcastStoring)? = nil, folder: URL = .applicationSupportDirectory.appending(path: "Player")
     ) {
         self.resolver = resolver
+        self.backup = backup
         self.catalog = catalog
         self.library = library
         self.downloads = downloads
@@ -294,8 +299,9 @@ final class PlayerEngine: PlayerControlling {
     private var beginning: TimeInterval { list.current.flatMap { podcasts?.resumePosition(in: $0.track) } ?? 0 }
 
     /// Resolves the current entry and plays it from `position`.
-    private func load(fresh: Bool = false) {
+    private func load(fresh: Bool = false, fromBackup: Bool = false) {
         unload()
+        usesBackup = fromBackup
         if fresh { retriedAt = position }
         guard let entry = list.current else { return }
         duration = entry.track.duration ?? 0
@@ -303,7 +309,7 @@ final class PlayerEngine: PlayerControlling {
         publish()
         loadTask = Task {
             do {
-                let song = try await prepare(entry, fresh: fresh)
+                let song = try await prepare(entry, fresh: fresh, fromBackup: fromBackup)
                 // Cancelling happens on this actor, so a late answer can never get past here.
                 guard !Task.isCancelled else { return }
                 install(song)
@@ -329,7 +335,8 @@ final class PlayerEngine: PlayerControlling {
         player.removeAllItems()
     }
 
-    private func prepare(_ entry: QueueEntry, fresh: Bool) async throws -> PreparedSong {
+    private func prepare(_ entry: QueueEntry, fresh: Bool, fromBackup: Bool = false) async throws -> PreparedSong {
+        let resolver = fromBackup ? backup ?? self.resolver : self.resolver
         if !fresh, let local = downloads.localStream(for: entry.track.id) {
             return await PreparedSong(entry, stream: local, isFresh: false)
         }
@@ -533,6 +540,7 @@ final class PlayerEngine: PlayerControlling {
     private func failed(_ entry: QueueEntry, wasFresh: Bool, _ error: any Error) {
         // A song that has played on since its last retry has earned another: addresses die when the network changes.
         guard wasFresh, position < retriedAt + 10 else { return load(fresh: true) }
+        if song != nil, backup != nil, !usesBackup { return load(fresh: true, fromBackup: true) }
         unload()
         state = .failed(error.localizedDescription)
         publish()
