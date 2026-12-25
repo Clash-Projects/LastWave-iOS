@@ -156,7 +156,8 @@ extension HybridPlan {
         guard let url = json["cdnUrl"]?.text.flatMap(URL.init(string:)), url.scheme?.lowercased() == "https",
               let initRange = range(json["initRange"]),
               !ranges.isEmpty, ranges.count == list.count,
-              !(isEncrypted && key.isEmpty)
+              // Addons have sent keys with a byte missing. Another version of the song may have a whole one.
+              !isEncrypted || CencDecryptor.bytes(hex: key)?.count == 16
         else { return nil }
         self.init(
             cdnUrl: url,

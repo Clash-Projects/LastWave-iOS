@@ -92,11 +92,11 @@ struct AddonProtocolTests {
     }
 
     @Test func hybridPlansAreChecked() throws {
-        let good = #"{"stream":{"hybrid":{"cdnUrl":"https://cdn.example/x","initRange":{"start":0,"end":99},"ranges":[{"start":100,"end":"199"}],"key":"00ff","encrypted":true}}}"#
+        let good = #"{"stream":{"hybrid":{"cdnUrl":"https://cdn.example/x","initRange":{"start":0,"end":99},"ranges":[{"start":100,"end":"199"}],"key":"00112233445566778899aabbccddeeff","encrypted":true}}}"#
         let plan = try #require(AddonAnswer(try addonJSON(good))?.hybrid)
         #expect(plan.ranges == [HybridRange(start: 100, end: 199)])
         #expect(plan.ivSize == 16)
-        for (part, bad) in [("\"key\":\"00ff\"", "\"key\":\"\""), ("\"end\":99", "\"end\":-1"), ("https://cdn", "http://cdn")] {
+        for (part, bad) in [("00112233445566778899aabbccddeeff", ""), ("aabbccddeeff", "aabbccddee"), ("\"end\":99", "\"end\":-1"), ("https://cdn", "http://cdn")] {
             #expect(AddonAnswer(try addonJSON(good.replacingOccurrences(of: part, with: bad)))?.hybrid == nil)
         }
     }
