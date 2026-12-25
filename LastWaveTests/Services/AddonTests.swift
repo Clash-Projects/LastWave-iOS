@@ -140,6 +140,16 @@ struct AddonStoreTests {
         #expect(store.addons.isEmpty)
     }
 
+    @Test func aRefusalSaysSo() async {
+        let store = AddonStore(storage: MemoryStorage().storage, secret: "test-secret", fetch: { request in
+            let url = try #require(request.url)
+            return (Data(), try #require(HTTPURLResponse(url: url, statusCode: 403, httpVersion: nil, headerFields: nil)))
+        })
+        await #expect(throws: LastWaveError.notFound("The addon couldn't be added. The addon refused this app or address (403).")) {
+            try await store.install(from: "one.example.org/a/token")
+        }
+    }
+
     @Test func aLockedKeychainIsNeverOverwritten() async throws {
         let memory = MemoryStorage()
         try await AddonStore(storage: memory.storage, secret: nil, fetch: server.fetch).install(from: "one.example.org")

@@ -47,7 +47,8 @@ def main(ipa):
             subprocess.run(["codesign", "--verify", "--strict", bundle], check=True)
             signed = subprocess.check_output(["codesign", "-d", "--entitlements", "-", "--xml", bundle])
             expect(f"{bundle.name} App Groups", plistlib.loads(signed).get(GROUPS) if signed else None, ["group.in.clashprojects.lastwave"])
-        secret = os.environ.get("ADDON_CLIENT_SECRET")
+        # As embed_secrets.py cleans it.
+        secret = os.environ.get("ADDON_CLIENT_SECRET", "").strip().translate(str.maketrans("", "", '\r\n"\\'))
         if secret:
             expect("Files with the plain addon secret", files_with(secret, folder), [])
         else:

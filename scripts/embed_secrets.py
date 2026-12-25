@@ -3,7 +3,10 @@ import os
 import pathlib
 import secrets
 
-value = os.environ.get("ADDON_CLIENT_SECRET", "").encode()
+saved = os.environ.get("ADDON_CLIENT_SECRET", "")
+# The Android build drops the same characters. Both apps must sign with the same bytes.
+cleaned = saved.strip().translate(str.maketrans("", "", '\r\n"\\'))
+value = cleaned.encode()
 if not value:
     print("::warning::ADDON_CLIENT_SECRET is not set; signed addons will refuse this build.")
     raise SystemExit(0)
@@ -18,4 +21,4 @@ out.write_text(
     "    static let addonClientSecret: String? = String(decoding: zip(a, b).map { $0 ^ $1 }, as: UTF8.self)\n"
     "}\n"
 )
-print("Embedded the addon signing secret.")
+print("Embedded the addon signing secret" + (", without stray characters that were saved with it." if cleaned != saved else "."))

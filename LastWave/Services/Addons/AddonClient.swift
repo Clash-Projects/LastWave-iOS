@@ -67,6 +67,9 @@ actor AddonClient {
             if (try? await search("test", quality: .lossless, atmos: false, fresh: true)) != nil {
                 return .ok("Search works, no manifest")
             }
+            if case LastWaveError.http(let status) = error, [401, 403].contains(status) {
+                return .failed("The addon refused this app or address (\(status)).")
+            }
             return .failed(error.localizedDescription)
         }
     }

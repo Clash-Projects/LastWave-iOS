@@ -41,9 +41,7 @@ final class AddonStore: AddonManaging {
 
         let client = AddonClient(base: base, secret: secret, fetch: fetch)
         let health = await client.health()
-        guard case .ok = health else {
-            throw LastWaveError.notFound("No addon answered at that address. Check it and try again.")
-        }
+        if case .failed(let reason) = health { throw LastWaveError.notFound("The addon couldn't be added. \(reason)") }
         let manifest = try? await client.manifest()
         guard manifest?.offersMusic ?? true else { throw LastWaveError.invalidInput("That addon doesn't provide music.") }
         // Someone may have tapped twice while the addon was answering.
