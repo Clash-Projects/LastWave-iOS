@@ -8,7 +8,7 @@ struct SavedArtistsView: View {
         let artists = services.library.savedArtists
         Group {
             if artists.isEmpty {
-                ContentUnavailableView("No Artists", systemImage: "music.microphone", description: Text("Artists you save will appear here."))
+                ContentUnavailableView("No Artists", systemImage: "music.mic", description: Text("Artists you save will appear here."))
             } else {
                 List {
                     ForEach(Array(artists.enumerated()), id: \.element.id) { index, artist in

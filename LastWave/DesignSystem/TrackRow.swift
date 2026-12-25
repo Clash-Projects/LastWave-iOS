@@ -146,7 +146,7 @@ struct TrackMenu: View {
                 }
             }
             if let artist = track.artists.first, let id = artist.id {
-                Button("Go to Artist", systemImage: "music.microphone") {
+                Button("Go to Artist", systemImage: "music.mic") {
                     navigator.open(.artist(ArtistSummary(id: id, name: artist.name)))
                 }
             }
