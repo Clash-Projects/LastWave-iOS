@@ -19,29 +19,31 @@ private func describe(_ stream: AudioStream) -> String {
     return "\(stream.quality.codec) \((stream.quality.bitrate ?? 0) / 1_000) kbps, \(way)"
 }
 
+/// Plays the start and a place far into the song, and listens whether there is any sound.
+@MainActor
+func listen(to source: StreamSource, at place: Double = 100, canTap: Bool = true) async throws {
+    let (asset, loader) = PreparedSong.asset(for: source)
+    let item = AVPlayerItem(asset: asset)
+    let meter = SoundMeter()
+    if canTap, let track = try await asset.loadTracks(withMediaType: .audio).first { item.audioMix = try meter.audioMix(for: track) }
+    let player = AVPlayer(playerItem: item)
+    func problem(_ other: String) -> Comment { "\(hidingAddresses(in: item.error.map(String.init(describing:)) ?? other))" }
+    player.play()
+    #expect(await eventually(within: 20) { player.currentTime().seconds > 1 }, problem("never started"))
+    await player.seek(to: CMTime(seconds: place, preferredTimescale: 1_000), toleranceBefore: .zero, toleranceAfter: .zero)
+    let before = meter.heard.withLock { $0 }
+    #expect(await eventually(within: 20) { player.currentTime().seconds > place + 1 }, problem("stopped after the jump"))
+    if case .hls = source {} else if canTap { #expect(meter.heard.withLock { $0 } > before + 10_000) }
+    player.pause()
+    withExtendedLifetime(loader) {}
+}
+
 @Suite(.enabled(if: isLive), .serialized, .timeLimit(.minutes(4))) @MainActor
 struct LiveYouTubeTests {
     private static let song = "dQw4w9WgXcQ"
     /// YouTube cuts this one off after a minute for web players without a token.
     private static let guarded = "_JZom_gVfuw"
     private static let resolver = YouTubeStreamResolver(token: { await YouTubeAttestation.shared.token(for: $0, visitor: $1, isAccepted: $2) })
-
-    /// Plays the start and a place far into the song, and listens whether there is any sound.
-    private func listen(to source: StreamSource, at place: Double = 100) async throws {
-        let (asset, loader) = PreparedSong.asset(for: source)
-        let item = AVPlayerItem(asset: asset)
-        let meter = SoundMeter()
-        if let track = try await asset.loadTracks(withMediaType: .audio).first { item.audioMix = try meter.audioMix(for: track) }
-        let player = AVPlayer(playerItem: item)
-        player.play()
-        #expect(await eventually(within: 20) { player.currentTime().seconds > 1 }, "\(item.error.map(String.init(describing:)) ?? "never started")")
-        await player.seek(to: CMTime(seconds: place, preferredTimescale: 1_000), toleranceBefore: .zero, toleranceAfter: .zero)
-        let before = meter.heard.withLock { $0 }
-        #expect(await eventually(within: 20) { player.currentTime().seconds > place + 1 }, "\(item.error.map(String.init(describing:)) ?? "stopped after the jump")")
-        if case .hls = source {} else { #expect(meter.heard.withLock { $0 } > before + 10_000) }
-        player.pause()
-        withExtendedLifetime(loader) {}
-    }
 
     @Test(arguments: YouTubeStreamResolver.clients.map(\.id))
     func everyPlayerGivesASongThatPlays(id: String) async throws {

@@ -90,6 +90,21 @@ jobs:
             -resultBundlePath build/live.xcresult 2>&1 | tee build-live.log | grep --line-buffered -E "error:|✘|✔|LIVE |Test run|TEST (EXECUTE )?(SUCC|FAIL)"
           exit "${PIPESTATUS[0]}"
 
+      # The address holds a key and this log is public: it is masked, only chosen lines are shown, and the full log is not kept.
+      - name: Live addon test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          TEST_RUNNER_ADDON_ADDRESS: ${{ secrets.ADDON_TEST_ADDRESS }}
+          TEST_RUNNER_ADDON_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
+        run: |
+          set +e
+          [ -n "$TEST_RUNNER_ADDON_ADDRESS" ] || exit 0
+          echo "::add-mask::${TEST_RUNNER_ADDON_ADDRESS##*/}"
+          xcodebuild test-without-building -project LastWave.xcodeproj -scheme LastWave \
+            -destination "id=$SIM_UDID" -derivedDataPath build/sim -only-testing:LastWaveTests/LiveAddonTests \
+            -resultBundlePath build/addon.xcresult 2>&1 | grep --line-buffered -E "✘|✔|LIVE |Test run|TEST (EXECUTE )?(SUCC|FAIL)"
+          exit "${PIPESTATUS[0]}"
+
       - name: Explain the live test failure
         if: failure() && steps.live.outcome == 'failure'
         run: python3 scripts/ci_summary.py build/live.xcresult build-live.log
