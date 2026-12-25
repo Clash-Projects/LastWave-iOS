@@ -41,6 +41,8 @@ protocol PlayerControlling: AnyObject, Observable {
     var streamProvider: String? { get }
     /// False while others choose the music, whatever the setting says.
     var allowsAutoplay: Bool { get set }
+    /// True in a room: iOS must not freeze the app in the background between two songs.
+    var staysAwake: Bool { get set }
 
     /// Frame-accurate position, for word-synced lyrics.
     func livePosition(at date: Date) -> TimeInterval

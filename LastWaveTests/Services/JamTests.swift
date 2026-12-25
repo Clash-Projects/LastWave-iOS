@@ -1,4 +1,4 @@
-import Foundation
+import AVFoundation
 import Testing
 @testable import LastWave
 
@@ -73,6 +73,7 @@ struct JamTests {
         #expect(abs(player.position - 20) < 1)
         // Only the host's player adds songs by itself.
         #expect(!player.allowsAutoplay)
+        #expect(player.staysAwake)
 
         room.say(action("pause", at: 30_000, isPlaying: false))
         #expect(await becomesTrue { player.state == .paused })
@@ -87,7 +88,7 @@ struct JamTests {
 
         session.leave()
         #expect(session.state == .idle)
-        #expect(player.allowsAutoplay)
+        #expect(player.allowsAutoplay && !player.staysAwake)
         #expect(room.messages("leave_room").count == 1)
     }
 
@@ -128,7 +129,30 @@ struct JamTests {
         room.hangUp()
         #expect(await becomesTrue { room.connections == 2 })
         #expect(room.messages("join_room").count == 2)
+        // Between the two lines the phone must not fall asleep.
+        #expect(player.staysAwake)
         session.leave()
+    }
+
+    @Test func comesBackAfterThePhoneWasAsleep() async {
+        @MainActor final class Clock { var now = Date.now }
+        let clock = Clock()
+        let session = JamSession(player: player, catalog: DemoCatalog(), connect: room.connect, now: { clock.now })
+        session.join("BLMQU6", as: "Mira")
+        room.say(welcome())
+        #expect(await becomesTrue { session.room != nil })
+        clock.now += 300
+        // The old line looks fine, but nobody is at its other end any more.
+        #expect(await becomesTrue { room.connections == 2 })
+        room.say(welcome())
+        #expect(await becomesTrue { session.room != nil })
+        #expect(room.messages("join_room").count == 2)
+        session.leave()
+    }
+
+    @Test func silenceIsASound() throws {
+        let sound = try AVAudioPlayer(data: SystemControls.silentSecond)
+        #expect(abs(sound.duration - 1) < 0.01)
     }
 
     @Test func saysWhyJoiningFailed() async {

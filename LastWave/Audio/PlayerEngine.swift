@@ -5,12 +5,13 @@ import Observation
 @MainActor
 @Observable
 final class PlayerEngine: PlayerControlling {
-    private(set) var state: PlaybackState = .idle
+    private(set) var state: PlaybackState = .idle { didSet { if staysAwake { keepAwake() } } }
     private(set) var position: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     private(set) var rate: Float = 1
     private(set) var sleepTimer: SleepTimer?
     var allowsAutoplay = true
+    var staysAwake = false { didSet { keepAwake() } }
     private var list = PlayQueue() { didSet { saveQueue() } }
     private var song: PreparedSong?
 
@@ -39,6 +40,7 @@ final class PlayerEngine: PlayerControlling {
 
     /// What the user asked for, whatever the player is doing right now.
     @ObservationIgnored private var wantsPlay = false
+    @ObservationIgnored private var isInBackground = false
     @ObservationIgnored private var resumesAfterInterruption = false
     /// The song after the current one, already in the player's own queue or on `deck`.
     @ObservationIgnored private var upcoming: PreparedSong?
@@ -594,6 +596,7 @@ final class PlayerEngine: PlayerControlling {
             state = .playing
         } else if player.timeControlStatus == .paused, before == .playing, pendingSeek == nil {
             // Paused by the system, for another app's sound or a lost output.
+            system?.sessionWasLost()
             wantsPlay = false
             state = .paused
         } else {
@@ -637,9 +640,9 @@ final class PlayerEngine: PlayerControlling {
         wantsPlay = false
         position = 0
         duration = 0
+        system?.endSession()
         state = .idle
         publish()
-        system?.endSession()
     }
 
     private func performSeek() {
@@ -774,6 +777,7 @@ final class PlayerEngine: PlayerControlling {
         case .interruptionEnded(let shouldResume):
             if shouldResume, resumesAfterInterruption { resume() }
             resumesAfterInterruption = false
+            keepAwake()
         case .outputRemoved:
             pause()
             applySound()
@@ -789,8 +793,15 @@ final class PlayerEngine: PlayerControlling {
             if wasPlaying { resume() }
         case .enteredBackground:
             savePosition()
+            isInBackground = true
+            keepAwake()
+        case .enteringForeground:
+            isInBackground = false
+            keepAwake()
         }
     }
+
+    private func keepAwake() { system?.keepAwake(staysAwake && isInBackground && state != .playing) }
 
     // MARK: Saving
 

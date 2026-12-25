@@ -40,21 +40,26 @@ final class JamSession: JamProviding {
     @ObservationIgnored private var line: Task<Void, Never>?
     @ObservationIgnored private var pulse: Task<Void, Never>?
     /// Who to come back as when the connection breaks.
-    @ObservationIgnored private var seat: (code: String, name: String)?
+    @ObservationIgnored private var seat: (code: String, name: String, isTaken: Bool)?
     @ObservationIgnored private var retries = 0
     @ObservationIgnored private var sentQueue: [JamSong] = []
 
-    private static let mostRetries = 4
+    @ObservationIgnored private let now: @MainActor () -> Date
+
+    /// The server keeps a room for a while after everybody has gone, so a room is worth about five minutes of trying.
+    private static let mostRetries = 12
+    private static let mostFirstRetries = 4
     private static let mostMessages = 100
     private static let noNames: Set<String> = ["", "listener", "host", "guest", "user", "anonymous"]
 
     init(
         player: any PlayerControlling, catalog: any MusicCatalog, connect: @escaping @Sendable () -> JamSocket = JamSocket.live,
-        fetch: @escaping ServiceFetch = ServiceHTTP.live(idleTimeout: 8, totalTimeout: 10)
+        fetch: @escaping ServiceFetch = ServiceHTTP.live(idleTimeout: 8, totalTimeout: 10), now: @escaping @MainActor () -> Date = { .now }
     ) {
         self.player = player
         self.connect = connect
         self.fetch = fetch
+        self.now = now
         follower = JamFollower(player: player, catalog: catalog)
     }
 
@@ -63,7 +68,7 @@ final class JamSession: JamProviding {
     func start(as name: String, isOpen: Bool) {
         let name = Self.clean(name, or: "Host")
         hangUp()
-        seat = ("", name)
+        seat = ("", name, false)
         open("create_room", ["name": name, "room_mode": Self.mode(isOpen)])
     }
 
@@ -75,7 +80,7 @@ final class JamSession: JamProviding {
         if JamStation.all.contains(where: { $0.id == code }), Self.noNames.contains(Self.clean(name, or: "").lowercased()) {
             return state = .failed("Choose your own name to join this public room.")
         }
-        seat = (code, Self.clean(name, or: "Listener"))
+        seat = (code, Self.clean(name, or: "Listener"), false)
         join()
     }
 
@@ -123,6 +128,7 @@ final class JamSession: JamProviding {
 
     private func open(_ type: String, _ fields: [String: Any]) {
         disconnect()
+        player.staysAwake = true
         state = .joining
         let socket = connect()
         self.socket = socket
@@ -141,7 +147,11 @@ final class JamSession: JamProviding {
         }
         pulse = Task {
             var beats = 0
+            var last = now()
             while (try? await Task.sleep(for: .milliseconds(500))) != nil {
+                // The phone was asleep, and the server has long given this seat away.
+                if now().timeIntervalSince(last) > 20, seat?.isTaken == true { return join() }
+                last = now()
                 beats += 1
                 if beats % 50 == 0 { send("ping") }
                 report()
@@ -152,7 +162,7 @@ final class JamSession: JamProviding {
     /// Phones change networks all the time, so a few new attempts come before giving up.
     private func lost() {
         disconnect()
-        guard let seat, !seat.code.isEmpty, retries < Self.mostRetries else {
+        guard let seat, !seat.code.isEmpty, retries < (seat.isTaken ? Self.mostRetries : Self.mostFirstRetries) else {
             hangUp()
             state = .failed("The connection to the room was lost.")
             return
@@ -160,7 +170,7 @@ final class JamSession: JamProviding {
         retries += 1
         state = .joining
         line = Task {
-            try? await Task.sleep(for: .seconds(1 << retries))
+            try? await Task.sleep(for: .seconds(min(30, 1 << retries)))
             guard !Task.isCancelled else { return }
             join()
         }
@@ -178,6 +188,7 @@ final class JamSession: JamProviding {
 
     private func hangUp() {
         disconnect()
+        player.staysAwake = false
         seat = nil
         retries = 0
         state = .idle
@@ -287,6 +298,7 @@ final class JamSession: JamProviding {
 
     private func enter(_ room: JamRoom) {
         seat?.code = room.code
+        seat?.isTaken = true
         retries = 0
         notice = nil
         follower.reset()

@@ -93,6 +93,7 @@ final class DemoPlayer: PlayerControlling {
     let streamQuality: StreamQuality? = StreamQuality(codec: .flac, bitDepth: 24, sampleRate: 96_000)
     let streamProvider: String? = "LastWave"
     var allowsAutoplay = true
+    var staysAwake = false
 
     var duration: TimeInterval { current?.duration ?? 0 }
     /// Pictures need a clock that stands still, clips one that runs.

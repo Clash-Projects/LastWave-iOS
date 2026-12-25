@@ -16,7 +16,7 @@ final class SystemControls {
         case outputRemoved
         case outputChanged
         case servicesReset
-        case enteredBackground
+        case enteredBackground, enteringForeground
     }
 
     struct Status {
@@ -38,6 +38,7 @@ final class SystemControls {
 
     private let commands: [MPRemoteCommand]
     private var isSessionActive = false
+    private var silence: AVAudioPlayer?
     private var artwork: (url: URL, image: MPMediaItemArtwork)?
     private var artworkTask: Task<Void, Never>?
     private var artworkURL: URL?
@@ -78,6 +79,7 @@ final class SystemControls {
         }
         observe(AVAudioSession.mediaServicesWereResetNotification) { _ in .servicesReset }
         observe(UIApplication.didEnterBackgroundNotification) { _ in .enteredBackground }
+        observe(UIApplication.willEnterForegroundNotification) { _ in .enteringForeground }
         clear()
     }
 
@@ -103,6 +105,33 @@ final class SystemControls {
             return false
         }
     }
+
+    /// An app that is silent in the background gets frozen, so this plays silence. After 15 minutes the battery matters more.
+    func keepAwake(_ isOn: Bool) {
+        guard isOn else {
+            silence?.stop()
+            return silence = nil
+        }
+        guard silence?.isPlaying != true else { return }
+        if !isSessionActive {
+            // Nothing of ours was playing, so another app's sound must go on.
+            let session = AVAudioSession.sharedInstance()
+            guard (try? session.setCategory(.playback, options: .mixWithOthers)) != nil, (try? session.setActive(true)) != nil else { return }
+        }
+        silence = try? AVAudioPlayer(data: Self.silentSecond)
+        silence?.numberOfLoops = 15 * 60
+        silence?.play()
+    }
+
+    /// One second as a WAV file: 8,000 samples of 16 bits, all zero.
+    static let silentSecond: Data = {
+        func bytes(_ value: Int, _ count: Int) -> [UInt8] { (0..<count).map { UInt8(value >> ($0 * 8) & 0xFF) } }
+        let length = 16_000
+        var file = Array("RIFF".utf8) + bytes(36 + length, 4) + Array("WAVEfmt ".utf8) + bytes(16, 4)
+        file += bytes(1, 2) + bytes(1, 2) + bytes(8_000, 4) + bytes(16_000, 4) + bytes(2, 2) + bytes(16, 2)
+        file += Array("data".utf8) + bytes(length, 4) + [UInt8](repeating: 0, count: length)
+        return Data(file)
+    }()
 
     func sessionWasLost() { isSessionActive = false }
 
