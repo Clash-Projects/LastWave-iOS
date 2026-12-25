@@ -47,10 +47,44 @@ struct MixStatus: Equatable, Sendable {
     var rate = 1.0
     var isRunning = true
 
-    private func passed(at date: Date) -> TimeInterval { isRunning ? max(0, date.timeIntervalSince(start)) : .infinity }
-    func progress(at date: Date) -> Double { min(1, passed(at: date) * rate / plan.length) }
-    /// How fast the new song plays compared to its own tempo.
-    func tempo(at date: Date) -> Double { plan.tempo(after: passed(at: date) - plan.length / rate) }
+    /// Seconds of music since the mix began, or nil when it is over.
+    func time(at date: Date) -> TimeInterval? { isRunning ? date.timeIntervalSince(start) * rate : nil }
+}
+
+/// A mix laid out over time, for its graphs. Zero is the moment it begins.
+struct MixCourse: Equatable, Sendable {
+    let plan: MixPlan
+    let isMatched: Bool
+    let oldBPM: Double?
+    /// Counted like the old song: a matched song at half its tempo is given twice its beats.
+    let newBPM: Double?
+    /// The mix, with something before and after it.
+    let range: ClosedRange<TimeInterval>
+
+    init(_ plan: MixPlan) {
+        self.plan = plan
+        isMatched = if case .matched = plan.notes.outcome { plan.notes.oldBPM != nil } else { false }
+        oldBPM = plan.notes.oldBPM
+        newBPM = isMatched ? plan.notes.oldBPM.map { $0 / plan.tempo } : plan.notes.newBPM
+        let before = max(3, plan.length * 0.45)
+        range = -before...(plan.length + (isMatched ? MixPlan.glide + 2 : before))
+    }
+
+    /// 0 while the songs are apart, 1 once they keep the same time.
+    func meeting(at time: TimeInterval) -> Double {
+        guard isMatched else { return 0 }
+        let part = min(max(1 - time / range.lowerBound, 0), 1)
+        return part * part * (3 - 2 * part)
+    }
+
+    /// Tempo of the new song. Before the mix, it is on its way from its own to the one it will be played at.
+    func newTempo(at time: TimeInterval) -> Double? {
+        guard let newBPM, let oldBPM, isMatched else { return newBPM }
+        let share = time <= plan.length ? meeting(at: time) : max(0, 1 - (time - plan.length) / MixPlan.glide)
+        return newBPM + (oldBPM - newBPM) * share
+    }
+
+    func volumes(at time: TimeInterval) -> (outgoing: Double, incoming: Double) { plan.volumes(at: min(max(time / plan.length, 0), 1)) }
 }
 
 /// How one song gives way to the next. Times are in seconds, on the timeline of the song they belong to.

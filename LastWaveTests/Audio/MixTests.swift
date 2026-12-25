@@ -153,14 +153,24 @@ struct MixPlannerTests {
 
     @Test func aMixCanBeWatched() {
         let start = Date(timeIntervalSince1970: 1_000)
-        let plan = MixPlan(cueOut: 0, length: 16, shape: .bassSwap, tempo: 0.96, bassSwap: (0.5, 1))
-        var mix = MixStatus(plan: plan, isAutomatic: true, old: stubTrack("A", by: "B"), new: stubTrack("C", by: "D"), start: start)
-        #expect(mix.progress(at: start - 1) == 0 && mix.progress(at: start + 4) == 0.25)
-        #expect(mix.tempo(at: start + 4) == 0.96)
-        // Six seconds to return to its own tempo.
-        #expect(abs(mix.tempo(at: start + 19) - 0.98) < 0.0001 && mix.tempo(at: start + 30) == 1)
+        var plan = MixPlan(cueOut: 0, length: 16, shape: .bassSwap, tempo: 0.96, bassSwap: (0.5, 1))
+        var mix = MixStatus(plan: plan, isAutomatic: true, old: stubTrack("A", by: "B"), new: stubTrack("C", by: "D"), start: start, rate: 2)
+        #expect(mix.time(at: start - 1) == -2 && mix.time(at: start + 4) == 8)
         mix.isRunning = false
-        #expect(mix.progress(at: start) == 1 && mix.tempo(at: start) == 1)
+        #expect(mix.time(at: start) == nil)
+
+        // The new song has 62.5 beats a minute, so it counts double.
+        plan.notes = MixNotes(oldBPM: 120, newBPM: 62.5, outcome: .matched(bars: 8))
+        let course = MixCourse(plan)
+        #expect(course.newBPM == 125 && course.range.upperBound == 24)
+        #expect(course.newTempo(at: course.range.lowerBound) == 125)
+        #expect(course.newTempo(at: 0) == 120 && course.newTempo(at: 16) == 120)
+        // Six seconds to return to its own tempo.
+        #expect(course.newTempo(at: 19) == 122.5 && course.newTempo(at: 24) == 125)
+
+        plan.notes.outcome = .temposApart
+        let apart = MixCourse(plan)
+        #expect(apart.newTempo(at: 8) == 62.5 && apart.meeting(at: 8) == 0)
         #expect(SongKey(tonic: 9, isMinor: true).name == "A minor" && SongKey(tonic: 0, isMinor: false).name == "C major")
         #expect(SongKey(tonic: 4, isMinor: true).name == "E minor" && SongKey(tonic: 7, isMinor: false).name == "G major")
         #expect(abs(MixPlanner.tempo(from: 86, to: 172) - 1) < 0.0001)
