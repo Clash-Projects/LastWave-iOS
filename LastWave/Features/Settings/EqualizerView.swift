@@ -148,7 +148,7 @@ private struct Fader: View {
             .frame(maxWidth: .infinity)
             .frame(height: Self.trackHeight)
             .contentShape(.rect)
-            .gesture(VerticalDrag(isEnabled: isEnabled, pointsPerDecibel: pointsPerDecibel, gain: $gain))
+            .overlay { VerticalDrag(isEnabled: isEnabled, pointsPerDecibel: pointsPerDecibel, gain: $gain) }
             Text(label)
         }
         .font(.caption)
@@ -167,13 +167,16 @@ private struct Fader: View {
 }
 
 /// UIKit's recognizer can leave sideways drags to the row of bands and win upright ones from the page; `DragGesture` can't.
-private struct VerticalDrag: UIGestureRecognizerRepresentable {
+private struct VerticalDrag: UIViewRepresentable {
     let isEnabled: Bool
     let pointsPerDecibel: Double
     @Binding var gain: Double
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var startGain = 0.0
+        var drag: VerticalDrag
+        private var startGain = 0.0
+
+        init(_ drag: VerticalDrag) { self.drag = drag }
 
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
@@ -184,29 +187,32 @@ private struct VerticalDrag: UIGestureRecognizerRepresentable {
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
             other is UIPanGestureRecognizer
         }
+
+        @objc func move(_ recognizer: UIPanGestureRecognizer) {
+            switch recognizer.state {
+            case .began:
+                startGain = drag.gain
+            case .changed, .ended:
+                drag.gain = draggedGain(startGain - recognizer.translation(in: recognizer.view).y / drag.pointsPerDecibel)
+            default:
+                break
+            }
+        }
     }
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.move))
         pan.maximumNumberOfTouches = 1
         pan.delegate = context.coordinator
-        return pan
+        view.addGestureRecognizer(pan)
+        return view
     }
 
-    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        recognizer.isEnabled = isEnabled
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        switch recognizer.state {
-        case .began:
-            context.coordinator.startGain = gain
-        case .changed, .ended:
-            gain = draggedGain(context.coordinator.startGain - recognizer.translation(in: recognizer.view).y / pointsPerDecibel)
-        default:
-            break
-        }
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.drag = self
+        view.isUserInteractionEnabled = isEnabled
     }
 }
