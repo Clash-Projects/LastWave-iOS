@@ -16,7 +16,7 @@ struct SlowPulse: ViewModifier {
 
     func body(content: Content) -> some View {
         if isOn, !reduceMotion {
-            content.phaseAnimator([1, 0.4]) { view, strength in view.opacity(strength) } animation: { _ in .easeInOut(duration: 1.2) }
+            content.phaseAnimator([1, 0.6]) { view, strength in view.opacity(strength) } animation: { _ in .easeInOut(duration: 1.2) }
         } else {
             content
         }
