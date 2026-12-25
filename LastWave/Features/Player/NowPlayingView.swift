@@ -50,6 +50,7 @@ struct NowPlayingView: View {
         .background {
             let colors = palette.background(for: scheme).map { Color($0) }
             LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+                .overlay { FrostedCover(url: track?.artworkURL) }
                 .overlay { if navigator.nowPlayingPanel == .lyrics { LyricsGlow(colors: colors).transition(.opacity) } }
                 .overlay { if fillsScreen { tallCanvas(over: palette) } }
                 .ignoresSafeArea()
@@ -169,6 +170,35 @@ private struct TopButtons: View {
     }
 }
 
+/// The cover behind the whole player, as if seen through frosted glass.
+private struct FrostedCover: View {
+    let url: URL?
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    /// Blurred small and then enlarged, which looks the same and costs little.
+    private static let side: CGFloat = 120
+
+    var body: some View {
+        if !reduceTransparency {
+            GeometryReader { proxy in
+                Artwork(url: url, hasCorners: false)
+                    .frame(width: Self.side, height: Self.side)
+                    .saturation(1.6)
+                    .blur(radius: 20, opaque: true)
+                    .overlay { (scheme == .dark ? Color.black : .white).opacity(CoverFrost.veil) }
+                    .scaleEffect(x: proxy.size.width / Self.side * 1.2, y: proxy.size.height / Self.side * 1.2)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
+            }
+            .opacity(CoverFrost.strength)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
 private struct Cover<Moving: View>: View {
     let url: URL?
     /// Small, beside the title.
@@ -191,7 +221,10 @@ private struct Cover<Moving: View>: View {
             }
             .mask {
                 LinearGradient(
-                    stops: [.init(color: .black, location: 0.5), .init(color: .black.opacity(bleed == nil ? 1 : 0), location: 0.95)],
+                    stops: [
+                        .init(color: .black, location: 0.45), .init(color: .black.opacity(bleed == nil ? 1 : 0.8), location: 0.64),
+                        .init(color: .black.opacity(bleed == nil ? 1 : 0.3), location: 0.82), .init(color: .black.opacity(bleed == nil ? 1 : 0), location: 0.98),
+                    ],
                     startPoint: .top, endPoint: .bottom
                 )
             }

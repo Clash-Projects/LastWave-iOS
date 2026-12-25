@@ -129,6 +129,13 @@ extension Color.Resolved {
     }
 }
 
+/// The blurred cover over the palette's colours. Weak enough for `PlayerInk` on any cover.
+enum CoverFrost {
+    /// Black in dark mode, white in light mode, over the blurred cover.
+    static let veil = 0.65
+    static let strength = 0.7
+}
+
 /// Strengths of the text colour on a cover's background.
 enum PlayerInk {
     /// Artist names, times and credits: at least 4.5:1.

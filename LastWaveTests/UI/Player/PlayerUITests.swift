@@ -142,7 +142,15 @@ struct ArtworkPaletteTests {
             let palette = ArtworkPalette(dominant: ArtworkPalette.dominantColors(in: pixels([(1, rgb)])))
             let backgrounds = palette.background(for: scheme)
             #expect(backgrounds.count == 3)
-            for background in backgrounds + [palette.surface(for: scheme)] {
+            // Behind Now Playing lies the blurred cover too: black and white are its extremes.
+            let frosted = backgrounds.flatMap { base in
+                [Float(0), 1].map { cover in
+                    let (veil, strength) = (Float(CoverFrost.veil), Float(CoverFrost.strength))
+                    let frost = (cover * (1 - veil) + (1 - ink) * veil) * strength
+                    return Color.Resolved(red: frost + base.red * (1 - strength), green: frost + base.green * (1 - strength), blue: frost + base.blue * (1 - strength))
+                }
+            }
+            for background in backgrounds + frosted + [palette.surface(for: scheme)] {
                 func contrast(_ opacity: Double) -> Float {
                     let alpha = Float(opacity)
                     func mix(_ channel: Float) -> Float { alpha * ink + (1 - alpha) * channel }
