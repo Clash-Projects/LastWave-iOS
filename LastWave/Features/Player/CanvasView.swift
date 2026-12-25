@@ -6,7 +6,7 @@ import UIKit
 struct CanvasView: UIViewRepresentable {
     let canvas: CanvasLoop
     let isPlaying: Bool
-    let onReady: () -> Void
+    let onReady: @MainActor () -> Void
 
     func makeUIView(context: Context) -> LoopView { LoopView(canvas: canvas, onReady: onReady) }
 
@@ -23,7 +23,7 @@ struct CanvasView: UIViewRepresentable {
         private var readiness: NSKeyValueObservation?
         private var endObserver: (any NSObjectProtocol)?
 
-        init(canvas: CanvasLoop, onReady: @escaping () -> Void) {
+        init(canvas: CanvasLoop, onReady: @escaping @MainActor () -> Void) {
             // Decoration must not cost anything in Low Data Mode.
             let asset = AVURLAsset(url: canvas.url, options: [AVURLAssetAllowsConstrainedNetworkAccessKey: false])
             let item = AVPlayerItem(asset: asset)
