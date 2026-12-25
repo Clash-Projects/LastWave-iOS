@@ -87,6 +87,7 @@ extension Navigator {
             tab = .search
             searchQuery = "mira vale"
         case .stats: tab = .stats
+        case .statsEnd: (tab, showsStatsEnd) = (.stats, true)
         case .library: tab = .library
         case .downloads: openLibrary(.downloads)
         case .likedSongs: openLibrary(.likedSongs)

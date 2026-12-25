@@ -9,6 +9,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -36,6 +37,9 @@ PLANS = {
         ("ios17", PRO, 17, "large", None),
     ],
 }
+
+# Screens whose movement matters: they get a clip of this many seconds as well.
+CLIPS = {("iphone", "lyrics"): 14}
 
 START_LIMIT = 60  # seconds for the app to draw something
 SETTLE_LIMIT = 10  # seconds after that for it to stop moving
@@ -171,6 +175,13 @@ def find_crash(pid, folder):
     return "No crash report was written."
 
 
+def record(udid, path, seconds):
+    recorder = subprocess.Popen(["xcrun", "simctl", "io", udid, "recordVideo", "--codec=h264", "--force", str(path)])
+    time.sleep(seconds)
+    recorder.send_signal(signal.SIGINT)  # makes it finish the file
+    recorder.wait(timeout=60)
+
+
 def photograph(udid, name, screen, out, springboard, notes, failures):
     output = (out / f"{name}-{screen}.txt").resolve()
     pid, picture, start = None, None, time.monotonic()
@@ -184,6 +195,11 @@ def photograph(udid, name, screen, out, springboard, notes, failures):
             picture, warning = shoot(udid, path, pid, springboard, picture)
             if warning:
                 notes.append(f"{path.name}: {warning}")
+        if seconds := CLIPS.get((name, screen)):
+            simctl("terminate", udid, BUNDLE_ID)
+            simctl("ui", udid, "appearance", "dark")
+            pid = int(simctl("launch", udid, BUNDLE_ID, "-demo", "YES", "-moves", "YES", "-screen", screen).split(":")[-1])
+            record(udid, out / f"{name}-{screen}.mp4", seconds)
     except RuntimeError as error:
         said = output.read_text(errors="replace")[-2000:] if output.exists() else ""
         crash = find_crash(pid, out / "crashes") if pid and not running(pid) else ""

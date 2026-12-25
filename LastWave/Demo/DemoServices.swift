@@ -95,7 +95,9 @@ final class DemoPlayer: PlayerControlling {
     var allowsAutoplay = true
 
     var duration: TimeInterval { current?.duration ?? 0 }
-    func livePosition(at date: Date) -> TimeInterval { position }
+    /// Pictures need a clock that stands still, clips one that runs.
+    private let startedAt = UserDefaults.standard.bool(forKey: "moves") ? Date.now : nil
+    func livePosition(at date: Date) -> TimeInterval { position + (startedAt.map { max(0, date.timeIntervalSince($0)) } ?? 0) }
 
     func play(_ tracks: [Track], startingAt index: Int) {
         queue = tracks.map { QueueEntry(track: $0) }

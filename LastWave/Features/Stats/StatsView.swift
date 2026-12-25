@@ -53,6 +53,7 @@ struct StatsView: View {
             .frame(maxWidth: 920)
             .frame(maxWidth: .infinity)
         }
+        .defaultScrollAnchor(navigator.showsStatsEnd ? .bottom : nil)
         .background(Color.waveBackground)
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await model.load(key, from: services.listens, refresh: true) }

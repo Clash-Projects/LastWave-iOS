@@ -3,7 +3,7 @@ import Foundation
 /// Launch arguments CI uses for screenshots: `-demo YES -screen nowPlaying`.
 struct LaunchOptions: Sendable {
     enum Screen: String, CaseIterable, Sendable {
-        case home, search, searchResults, stats, playlist, album, artist
+        case home, search, searchResults, stats, statsEnd, playlist, album, artist
         case library, likedSongs, history, savedAlbums, savedArtists, userPlaylist, playlistPicker
         case nowPlaying, lyrics, lyricShare, queue
         case podcasts, podcast, recognition, jam

@@ -109,12 +109,8 @@ struct ProfileView: View {
                         .textContentType(.name)
                         .submitLabel(.done)
                         .frame(minHeight: Metrics.minTapTarget)
-                    PhotosPicker(selection: $picked, matching: .images) {
-                        ValueRow(title: settings.profilePhoto == nil ? "Choose Photo" : "Change Photo") {
-                            Image(systemName: "photo").foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
-                        }
-                    }
-                    .buttonStyle(.plain)
+                    PhotosPicker(settings.profilePhoto == nil ? "Choose Photo" : "Change Photo", selection: $picked, matching: .images)
+                        .frame(minHeight: Metrics.minTapTarget)
                     if settings.profilePhoto != nil {
                         Button("Remove Photo", role: .destructive) { settings.profilePhoto = nil }
                             .frame(minHeight: Metrics.minTapTarget)
