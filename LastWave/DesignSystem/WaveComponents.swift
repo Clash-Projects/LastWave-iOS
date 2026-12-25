@@ -133,6 +133,29 @@ struct WaveSegments<Option: Hashable>: View {
     }
 }
 
+/// For a code that gives access to an account: dots unless it is being typed. Not a `SecureField`,
+/// whose keyboard iOS leaves blank while the screen is mirrored or recorded.
+struct SecretField: View {
+    let title: String
+    @Binding var text: String
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        let isHidden = !isFocused && !text.isEmpty
+        TextField(title, text: $text)
+            .keyboardType(.asciiCapable)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .focused($isFocused)
+            .foregroundStyle(isHidden ? Color.clear : .primary)
+            .overlay(alignment: .leading) {
+                if isHidden { Text(verbatim: "••••••••••••").allowsHitTesting(false).accessibilityHidden(true) }
+            }
+            .accessibilityValue(text.isEmpty ? "" : "Filled in")
+    }
+}
+
 /// Title above a block of content.
 struct WaveSectionTitle: View {
     let title: String

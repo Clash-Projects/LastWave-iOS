@@ -207,11 +207,9 @@ private struct ConnectView: View {
         Button("Open Last.fm Again") { openURL(page) }.buttonStyle(WavePillStyle(isProminent: false, fillsWidth: true))
     }
 
-    /// Hidden while typing and never filled in again, since these codes give access to the account.
+    /// Never filled in again, since these codes give access to the account.
     private func field(_ title: String, _ text: Binding<String>) -> some View {
-        SecureField(title, text: text)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
+        SecretField(title: title, text: text)
             .padding(.horizontal, 20)
             .frame(minHeight: 56)
     }

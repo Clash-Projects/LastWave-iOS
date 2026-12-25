@@ -171,10 +171,7 @@ private struct PasteLoginView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(service.pasteHelp).font(.subheadline).foregroundStyle(Color.waveSecondary)
                     HStack(spacing: 12) {
-                        // Hidden, since it gives access to the account.
-                        SecureField(service == .spotify ? "sp_dc" : "Cookies", text: $text)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
+                        SecretField(title: service == .spotify ? "sp_dc" : "Cookies", text: $text)
                             .onSubmit(connect)
                         PasteButton(payloadType: String.self) { @Sendable strings in
                             Task { @MainActor in text = strings.first ?? text }
