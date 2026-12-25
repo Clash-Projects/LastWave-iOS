@@ -17,7 +17,8 @@ struct SabrTests {
 
         func answer(_ request: URLRequest) throws -> (Data, URLResponse) {
             requests.append(request)
-            let response = try #require(HTTPURLResponse(url: try #require(request.url), statusCode: 200, httpVersion: nil, headerFields: nil))
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
             if requests.count == 1, !first.isEmpty { return (first, response) }
 
             let body = try Wire.fields(of: [UInt8](try #require(request.httpBody)))
@@ -60,6 +61,11 @@ struct SabrTests {
         )
     }
 
+    private func context(of request: URLRequest) throws -> [(field: Int, value: Wire.Value)] {
+        let body = try Wire.fields(of: [UInt8](request.httpBody ?? Data()))
+        return try Wire.fields(of: [UInt8](try #require(body.data(19))))
+    }
+
     @Test func servesTheFileByRangeAndAsksOnceForEachSegment() async throws {
         let song = try Self.song.get()
         let server = Server(song)
@@ -77,8 +83,8 @@ struct SabrTests {
 
         let request = try #require(await server.requests.last)
         #expect(request.url?.query()?.contains("rn=\(song.ranges.count)") == true)
-        let context = try Wire.fields(of: [UInt8](try #require(try Wire.fields(of: [UInt8](request.httpBody ?? Data())).data(19))))
-        #expect(context.data(2) == Data([9, 9]))
+        let sent = try context(of: request)
+        #expect(sent.data(2) == Data([9, 9]))
     }
 
     @Test func followsARedirectAndSendsWhatItWasGiven() async throws {
@@ -92,8 +98,8 @@ struct SabrTests {
         _ = try await session.fetch(HybridRange(start: 0, end: 99))
         let request = try #require(await server.requests.last)
         #expect(request.url?.host() == "r2.googlevideo.com")
-        let context = try Wire.fields(of: [UInt8](try #require(try Wire.fields(of: [UInt8](request.httpBody ?? Data())).data(19))))
-        #expect(context.data(3) == Data([4, 2]))
+        let sent = try context(of: request)
+        #expect(sent.data(3) == Data([4, 2]))
     }
 
     @Test func givesUpWhenYouTubeRefuses() async throws {
