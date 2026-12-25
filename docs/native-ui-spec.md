@@ -68,7 +68,7 @@ Full-screen cover with a zoom transition; drag down closes it. It follows the ap
 **Library:** title; tiles in two columns for Liked Songs (large, across both), Albums, Artists, Downloads and History, each with its count; then Playlists as a connected list with New Playlist; then Recently Added as a grid.
 **Lists of songs:** Play and Shuffle pills at the top, connected `TrackRow`s, swipe to remove, edit mode to reorder where it means something, `.searchable` past 20 songs, sort menu.
 **Downloads:** a card with storage used, active downloads with a ring and cancel, failed ones with the reason and Retry, then finished ones.
-**Settings:** connected groups on `waveBackground`, each with a `section` title: Appearance (System, Light, Dark as segments), Audio, Downloads, Lyrics, Addons, Scrobbling, Live Activities, About with licences and source link. Footers explain only what is not obvious.
+**Settings:** connected groups on `waveBackground`, each with a `section` title: Appearance (System, Light, Dark as segments), Audio, Downloads, Lyrics, Addons, Scrobbling, Live Activities, App Icon (black, white or green, drawn from the SVG lines), About with licences and source link. Footers explain only what is not obvious.
 **Addons:** reorderable in priority order, status in words, toggle, swipe to delete. The add sheet never shows the whole address after saving, since it can hold a token.
 **Equaliser:** ten vertical sliders with frequency labels, a response curve above them, presets, preamp, on/off. Each band is adjustable in 0.5 dB steps with VoiceOver.
 **Add to Playlist:** New Playlist first, then playlists with artwork; closes with `.success`.

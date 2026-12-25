@@ -51,6 +51,7 @@ struct SettingsView: View {
             ConnectedGroup(title: "Live Activities", footer: "Also in the Dynamic Island, on iPhones that have one.") {
                 Toggle("Show on Lock Screen", isOn: $settings.liveActivities).waveToggle()
             }
+            AppIconPicker()
             ConnectedGroup(
                 title: "About",
                 footer: "LastWave is free software under the GNU General Public License, version 3. It comes with no warranty."

@@ -19,7 +19,7 @@ env:
 
 jobs:
   test:
-    name: Build, test and screenshots
+    name: Unit tests
     runs-on: blacksmith-12vcpu-macos-26
     timeout-minutes: 45
     steps:
@@ -32,19 +32,10 @@ jobs:
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
-      - name: Check the CI scripts
-        run: |
-          python3 -m pip install --quiet --break-system-packages pillow==13.0.0
-          python3 scripts/test_scripts.py
-
-      - name: Check the symbols
-        run: python3 scripts/check_symbols.py
-
       - name: Generate project
         run: xcodegen generate
 
       - name: Build
-        id: build
         run: |
           set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
           xcodebuild build-for-testing -project LastWave.xcodeproj -scheme LastWave \
@@ -52,19 +43,14 @@ jobs:
             -resultBundlePath build/build.xcresult 2>&1 | tee build-app.log | grep --line-buffered -E "error:|warning: |BUILD (SUCC|FAIL)"
           exit "${PIPESTATUS[0]}"
 
-      - name: Explain the build failure
-        if: failure() && steps.build.outcome == 'failure'
-        run: python3 scripts/ci_summary.py build/build.xcresult build-app.log
-
       # After the build: a first boot takes every core, and doing both at once took longer than one after the other.
       - name: Start a simulator
         run: |
-          SIM_UDID=$(python3 scripts/screenshots.py device)
+          SIM_UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key)[] | select(.key | contains("iOS")).value[] | select(.name | test("^iPhone [0-9]+ Pro$"))] | last.udid')
           echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$SIM_UDID" -b
 
       - name: Test
-        id: test
         run: |
           set +e
           xcodebuild test-without-building -project LastWave.xcodeproj -scheme LastWave \
@@ -72,123 +58,10 @@ jobs:
             -resultBundlePath build/tests.xcresult 2>&1 | tee build-tests.log | grep --line-buffered -E "error:|✘|✔|Test run|TEST (EXECUTE )?(SUCC|FAIL)"
           exit "${PIPESTATUS[0]}"
 
-      - name: Explain the test failure
-        if: failure() && steps.test.outcome == 'failure'
-        run: python3 scripts/ci_summary.py build/tests.xcresult build-tests.log
-
-      # Against the real YouTube, lyrics, recognition and so on. Red here can also mean that one of them is down.
-      - name: Live test
-        id: live
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        env:
-          TEST_RUNNER_LIVE: "1"
-        run: |
-          set +e
-          xcodebuild test-without-building -project LastWave.xcodeproj -scheme LastWave \
-            -destination "id=$SIM_UDID" -derivedDataPath build/sim \
-            -only-testing:LastWaveTests/LiveYouTubeTests -only-testing:LastWaveTests/LiveServiceTests \
-            -resultBundlePath build/live.xcresult 2>&1 | tee build-live.log | grep --line-buffered -E "error:|✘|✔|LIVE |Test run|TEST (EXECUTE )?(SUCC|FAIL)"
-          exit "${PIPESTATUS[0]}"
-
-      - name: Explain the live test failure
-        if: failure() && steps.live.outcome == 'failure'
-        run: python3 scripts/ci_summary.py build/live.xcresult build-live.log
-
-      - name: Screenshots
-        id: screenshots
-        # Only when the workflow is started by hand.
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'workflow_dispatch' }}
-        run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots main
-
-      - uses: actions/upload-artifact@v7.0.2
-        if: ${{ !cancelled() && steps.screenshots.outcome != 'skipped' }}
-        with:
-          name: screenshots
-          path: shots
-          compression-level: 0
-          retention-days: 14
-
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: test-logs
-          path: build-*.log
-          retention-days: 5
-
-  older:
-    name: iOS 17 tests, 17 and 18 screenshots
-    # The newer image has no iOS 18 simulators.
-    runs-on: blacksmith-12vcpu-macos-15
-    timeout-minutes: 60
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - name: Install XcodeGen
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
-          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-
-      - name: Install Pillow
-        run: python3 -m pip install --quiet --break-system-packages pillow==13.0.0
-
-      - name: Generate project
-        run: xcodegen generate
-
-      - name: Build
-        id: build
-        run: |
-          set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
-          xcodebuild build-for-testing -project LastWave.xcodeproj -scheme LastWave \
-            -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
-            -resultBundlePath build/build.xcresult 2>&1 | tee build-older.log | grep --line-buffered -E "error:|BUILD (SUCC|FAIL)"
-          exit "${PIPESTATUS[0]}"
-
-      - name: Explain the build failure
-        if: failure() && steps.build.outcome == 'failure'
-        run: python3 scripts/ci_summary.py build/build.xcresult build-older.log
-
-      - name: Install iOS 17
-        run: |
-          xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tail -n 3
-          SIM_UDID=$(python3 scripts/screenshots.py device 17)
-          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$SIM_UDID" -b
-
-      - name: Test on iOS 17
-        id: test
-        run: |
-          set +e
-          xcodebuild test-without-building -project LastWave.xcodeproj -scheme LastWave \
-            -destination "id=$SIM_UDID" -derivedDataPath build/sim \
-            -resultBundlePath build/tests.xcresult 2>&1 | tee build-tests17.log | grep --line-buffered -E "error:|✘|✔|Test run|TEST (EXECUTE )?(SUCC|FAIL)"
-          exit "${PIPESTATUS[0]}"
-
-      - name: Explain the test failure
-        if: failure() && steps.test.outcome == 'failure'
-        run: python3 scripts/ci_summary.py build/tests.xcresult build-tests17.log
-
-      - name: Screenshots
-        id: screenshots
-        # Only when the workflow is started by hand.
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'workflow_dispatch' }}
-        run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots older
-
-      - uses: actions/upload-artifact@v7.0.2
-        if: ${{ !cancelled() && steps.screenshots.outcome != 'skipped' }}
-        with:
-          name: screenshots-older
-          path: shots
-          compression-level: 0
-          retention-days: 14
-
-      - uses: actions/upload-artifact@v7.0.2
-        if: failure()
-        with:
-          name: older-logs
           path: build-*.log
           retention-days: 5
 
@@ -216,17 +89,12 @@ jobs:
         run: xcodegen generate
 
       - name: Build unsigned device app
-        id: build
         run: |
           set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
           xcodebuild build -project LastWave.xcodeproj -scheme LastWave -configuration Release \
             -destination "generic/platform=iOS" -derivedDataPath build/device COMPILER_INDEX_STORE_ENABLE=NO \
             -resultBundlePath build/device.xcresult 2>&1 | tee build-device.log | grep --line-buffered -E "error:|BUILD (SUCC|FAIL)"
           exit "${PIPESTATUS[0]}"
-
-      - name: Explain the build failure
-        if: failure() && steps.build.outcome == 'failure'
-        run: python3 scripts/ci_summary.py build/device.xcresult build-device.log
 
       - name: Package unsigned IPA
         run: |

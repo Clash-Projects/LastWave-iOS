@@ -6,7 +6,7 @@ SwiftUI, Swift 6 with complete concurrency checking, iOS 17+. No third-party pac
 
 `Features` (views) → `Contracts` (protocols and models) ← `Audio`, `Services` (implementations). `App/AppServices` is the only place that knows concrete types. Views read `@Environment(AppServices.self)`.
 
-`-demo YES` swaps in `Demo/` services: made-up songs, no network. CI screenshots use it, with `-screen <LaunchOptions.Screen>` to open a screen.
+`-demo YES` swaps in `Demo/` services: made-up songs, no network. Unit tests use it; `-screen <LaunchOptions.Screen>` opens a screen.
 
 ## Ownership
 
@@ -21,7 +21,7 @@ SwiftUI, Swift 6 with complete concurrency checking, iOS 17+. No third-party pac
 | `LastWave/Features/Browse`, `LastWaveTests/UI/Browse` | Browse UI | Home, Search, album, artist and playlist views |
 | `LastWave/Features/{Library,Settings}`, `LastWaveTests/UI/Library` | Library UI | Library, lists, Downloads, Settings, Addons, Equaliser |
 | `LastWaveWidgets`, `LastWave/LiveActivity`, `LastWave/Shared/WidgetViews`, `LastWaveTests/Widgets` | Widgets | `NowPlayingBridge`, `WidgetPreviewScreen` |
-| `.github/workflows/ios-ci.yml`, `scripts` | CI and visual QA | Screenshots, IPA |
+| `.github/workflows/ios-ci.yml`, `scripts` | CI | Unit tests, IPA |
 
 Someone who needs a change in another owner's path asks the lead; they do not edit it.
 
