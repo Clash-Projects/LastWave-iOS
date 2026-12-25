@@ -16,7 +16,9 @@ extension AppServices {
             scrobbler: DemoScrobbler(),
             accounts: DemoAccounts(),
             sync: DemoSync(),
-            importer: DemoImporter()
+            importer: DemoImporter(),
+            canvases: DemoVideos(),
+            videos: DemoVideos()
         )
     }
 }

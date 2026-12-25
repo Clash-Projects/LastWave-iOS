@@ -162,6 +162,11 @@ final class AccountStore: AccountManaging {
         }
     }
 
+    /// Nil without a working login.
+    var connectedSpotify: SpotifyClient? {
+        account(for: .spotify)?.isExpired == false ? try? spotifyClient() : nil
+    }
+
     private func spotifyClient() throws -> SpotifyClient {
         load()
         if let spotify { return spotify }

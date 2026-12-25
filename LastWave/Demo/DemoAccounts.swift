@@ -41,3 +41,8 @@ final class DemoImporter: PlaylistImporting {
     func start(_ source: ImportSource) { state = .matching(title: "Night Drive", done: 12, total: 50) }
     func reset() { state = .idle }
 }
+
+struct DemoVideos: CanvasProviding, VideoProviding {
+    func canvas(for track: Track) async -> CanvasLoop? { nil }
+    func video(for track: Track) async throws -> MusicVideo { throw LastWaveError.notFound("There is no video for this song.") }
+}

@@ -37,6 +37,9 @@ final class AppSettings {
     var autoplay: Bool { didSet { store.set(autoplay, forKey: "autoplay") } }
     var normalizeLoudness: Bool { didSet { store.set(normalizeLoudness, forKey: "normalizeLoudness") } }
     var showRomanizedLyrics: Bool { didSet { store.set(showRomanizedLyrics, forKey: "showRomanizedLyrics") } }
+    var translatesLyrics: Bool { didSet { store.set(translatesLyrics, forKey: "translatesLyrics") } }
+    /// Loops from Spotify or Apple Music in place of covers.
+    var showsCanvas: Bool { didSet { store.set(showsCanvas, forKey: "showsCanvas") } }
     var liveActivities: Bool { didSet { store.set(liveActivities, forKey: "liveActivities") } }
     var equalizer: EqualizerSettings {
         didSet { store.set(try? JSONEncoder().encode(equalizer), forKey: "equalizer") }
@@ -59,6 +62,8 @@ final class AppSettings {
         autoplay = flag("autoplay", true)
         normalizeLoudness = flag("normalizeLoudness", true)
         showRomanizedLyrics = flag("showRomanizedLyrics", true)
+        translatesLyrics = flag("translatesLyrics", false)
+        showsCanvas = flag("showsCanvas", true)
         liveActivities = flag("liveActivities", true)
         let saved = store.data(forKey: "equalizer").flatMap { try? JSONDecoder().decode(EqualizerSettings.self, from: $0) }
         equalizer = saved.flatMap { $0.gains.count == EqualizerSettings.frequencies.count ? $0 : nil } ?? EqualizerSettings()

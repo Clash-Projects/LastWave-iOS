@@ -17,6 +17,8 @@ final class AppServices {
     let accounts: any AccountManaging
     let sync: any LibrarySyncing
     let importer: any PlaylistImporting
+    let canvases: any CanvasProviding
+    let videos: any VideoProviding
     /// Kept alive here; it feeds the widgets and the Live Activity.
     @ObservationIgnored private var bridge: NowPlayingBridge?
     @ObservationIgnored private var reporter: PlayReporter?
@@ -33,7 +35,9 @@ final class AppServices {
         scrobbler: any Scrobbling,
         accounts: any AccountManaging,
         sync: any LibrarySyncing,
-        importer: any PlaylistImporting
+        importer: any PlaylistImporting,
+        canvases: any CanvasProviding,
+        videos: any VideoProviding
     ) {
         self.settings = settings
         self.catalog = catalog
@@ -47,6 +51,8 @@ final class AppServices {
         self.accounts = accounts
         self.sync = sync
         self.importer = importer
+        self.canvases = canvases
+        self.videos = videos
     }
 
     static func make(for options: LaunchOptions) -> AppServices { options.isDemo ? .demo() : .live() }
@@ -73,7 +79,8 @@ final class AppServices {
         let services = AppServices(
             settings: settings, catalog: catalog, lyrics: lyrics, player: player, library: library, downloads: downloads, addons: addons,
             listens: listens, scrobbler: scrobbler, accounts: accounts, sync: LibrarySync(accounts: accounts, library: library),
-            importer: PlaylistImporter(catalog: catalog, library: library, accounts: accounts)
+            importer: PlaylistImporter(catalog: catalog, library: library, accounts: accounts),
+            canvases: CanvasRepository(spotify: { await accounts.connectedSpotify }), videos: MusicVideoFinder(catalog: catalog, resolver: youTube)
         )
         let reporter = PlayReporter(listens: listens, scrobbler: scrobbler)
         player.observer = reporter

@@ -102,6 +102,32 @@ actor YouTubeStreamResolver: StreamResolving {
         throw LastWaveError.unplayable(reason ?? "YouTube has no playable audio for this song.")
     }
 
+    // MARK: Video
+
+    /// Picture and sound together. HLS adapts to the connection; the plain file is a small one.
+    func video(id: String) async throws -> MusicVideo {
+        guard Self.isVideoID(id) else { throw LastWaveError.unplayable("This video is not on YouTube.") }
+        var file: MusicVideo?
+        var reason: String?
+        for client in Self.clients {
+            try Task.checkCancellation()
+            guard let data = try? await tube.post("player", Self.playerFields(id, client), as: client, attempts: 1, timeout: 8) else { continue }
+            let root = JSONNode(data)
+            reason = reason ?? root["playabilityStatus", "reason"].string
+            let streams = root["streamingData"]
+            if let url = streams["hlsManifestUrl"].string.flatMap(URL.init(string:)), url.scheme == "https",
+               let (_, response) = try? await tube.transport.data(Self.mediaRequest(url, headers: client.mediaHeaders)), response.statusCode == 200 {
+                return MusicVideo(url: url, headers: client.mediaHeaders)
+            }
+            if file == nil, let url = streams["formats"].array.filter({ Self.isAAC($0, in: "video/mp4") }).lazy.compactMap(Self.address).first,
+               await serves(url, headers: client.mediaHeaders) {
+                file = MusicVideo(url: url, headers: client.mediaHeaders)
+            }
+        }
+        if let file { return file }
+        throw LastWaveError.unplayable(reason ?? "YouTube has no playable video for this song.")
+    }
+
     private func replacement(for id: String) async -> String? {
         let fields: InnerTube.Fields = ["url": "https://music.youtube.com/watch?v=\(id)"]
         guard let data = try? await tube.post("navigation/resolve_url", fields, attempts: 1, timeout: 6),

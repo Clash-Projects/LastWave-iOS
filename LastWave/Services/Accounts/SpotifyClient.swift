@@ -115,9 +115,12 @@ actor SpotifyClient {
     }
 
     private static func row(_ item: JSONNode) -> ImportedRow? {
-        let wrapped = [item["itemV2", "data"], item["track", "data"], item["track"]].first(where: \.exists)
+        [item["itemV2", "data"], item["track", "data"], item["track"]].first(where: \.exists).flatMap(song)
+    }
+
+    private static func song(_ song: JSONNode) -> ImportedRow? {
         // Podcast episodes have no artists.
-        guard let song = wrapped, let title = song["name"].string, !title.isEmpty, song["artists"].exists else { return nil }
+        guard let title = song["name"].string, !title.isEmpty, song["artists"].exists else { return nil }
         let length = ["trackDuration", "duration"].lazy.compactMap { song[$0, "totalMilliseconds"].double }.first
         return ImportedRow(
             title: title,
@@ -127,22 +130,34 @@ actor SpotifyClient {
         )
     }
 
+    // MARK: Canvas
+
+    func canvas(for song: SongIdentity) async throws -> CanvasLoop? {
+        guard let term = SongMatcher.queries(for: song).first else { return nil }
+        let words = String(decoding: try JSONEncoder().encode(term), as: UTF8.self)
+        let hits = try await query("assistedCurationSearch", #"{"term":\#(words),"offset":0,"limit":5,"numberOfTopResults":5}"#)
+        let rated = hits["data", "searchV2", "tracksV2", "items"].array.compactMap { hit -> (uri: String, score: Int)? in
+            let data = hit["item", "data"]
+            guard let row = Self.song(data), let uri = data["uri"].string ?? data["id"].string.map({ "spotify:track:\($0)" }) else { return nil }
+            let found = SongIdentity(title: row.title, artist: row.artist, album: row.album ?? "", duration: row.duration ?? 0)
+            return SongMatcher.score(found, for: song).map { (uri, $0) }
+        }
+        guard let best = rated.max(by: { $0.score < $1.score }) else { return nil }
+        let answer = try await query("canvas", #"{"trackUri":"\#(best.uri)"}"#, isPosted: true)["data", "trackUnion", "canvas", "url"].string
+        guard let answer, let url = URL(string: answer), url.scheme == "https", url.pathExtension.lowercased() == "mp4" else { return nil }
+        return CanvasLoop(url: url, isTall: true)
+    }
+
     // MARK: Requests
 
     /// `variables` is JSON.
-    func query(_ name: String, _ variables: String) async throws -> JSONNode {
+    func query(_ name: String, _ variables: String, isPosted: Bool = false) async throws -> JSONNode {
         // Codes from an older player often keep working for a while, so they are a second chance.
         let codes = [try? await currentPlayer().queries[name], Self.knownQueries[name]].compactMap(\.self)
         var refusal = LastWaveError.badResponse("Spotify changed something LastWave relies on.")
         for code in MusicParser.uniqueValues(codes) {
-            guard var address = URLComponents(string: "https://api-partner.spotify.com/pathfinder/v1/query") else { break }
-            address.queryItems = [
-                URLQueryItem(name: "operationName", value: name),
-                URLQueryItem(name: "variables", value: variables),
-                URLQueryItem(name: "extensions", value: #"{"persistedQuery":{"version":1,"sha256Hash":"\#(code)"}}"#),
-            ]
-            guard let url = address.url else { break }
-            let answer = JSONNode(try await send(url))
+            guard let request = Self.request(name, variables, code: code, isPosted: isPosted) else { break }
+            let answer = JSONNode(try await send(request))
             if answer["data"].exists { return answer }
             if let message = answer["errors"].array.first?["message"].string, !message.contains("PersistedQuery") {
                 refusal = .badResponse("Spotify couldn't answer: \(message)")
@@ -151,10 +166,30 @@ actor SpotifyClient {
         throw refusal
     }
 
-    private func send(_ url: URL) async throws -> Data {
+    /// The player posts to a newer address what its own old one doesn't know.
+    private static func request(_ name: String, _ variables: String, code: String, isPosted: Bool) -> URLRequest? {
+        let extensions = #"{"persistedQuery":{"version":1,"sha256Hash":"\#(code)"}}"#
+        guard var address = URLComponents(string: "https://api-partner.spotify.com/pathfinder/\(isPosted ? "v2" : "v1")/query") else { return nil }
+        if !isPosted {
+            address.queryItems = [
+                URLQueryItem(name: "operationName", value: name), URLQueryItem(name: "variables", value: variables),
+                URLQueryItem(name: "extensions", value: extensions),
+            ]
+        }
+        guard let url = address.url else { return nil }
+        var request = URLRequest(url: url)
+        if isPosted {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data(#"{"operationName":"\#(name)","variables":\#(variables),"extensions":\#(extensions)}"#.utf8)
+        }
+        return request
+    }
+
+    private func send(_ request: URLRequest) async throws -> Data {
         var failures = 0
         while true {
-            var request = URLRequest(url: url)
+            var request = request
             request.setValue("Bearer \(try await accessToken())", forHTTPHeaderField: "Authorization")
             request.setValue(await clientToken(), forHTTPHeaderField: "Client-Token")
             request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
@@ -317,6 +352,7 @@ actor SpotifyClient {
         "libraryV3": "390c78e5b951029bad359785e69b07b536a509c581cbcd0aded5e5067f187455",
         "fetchLibraryTracks": "087278b20b743578a6262c2b0b4bcd20d879c503cc359a2285baf083ef944240",
         "profileAttributes": "08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0",
+        "assistedCurationSearch": "f78953bf9207d73493c27284103f5aeb6e728876d5793851bf79bc706127ff70",
         "canvas": "575138ab27cd5c1b3e54da54d0a7cc8d85485402de26340c2145f0f6bb5e7a9f",
     ]
 }

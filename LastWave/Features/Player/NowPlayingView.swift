@@ -6,7 +6,12 @@ struct NowPlayingView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var palette: ArtworkPalette?
+    @State private var canvas: CanvasLoop?
+    /// The loop shows its first picture.
+    @State private var isCanvasReady = false
 
     /// Room the controls need under a cover as wide as the screen; with less, the cover becomes a card.
     private static let controlsHeight: CGFloat = 330
@@ -14,6 +19,7 @@ struct NowPlayingView: View {
     var body: some View {
         let track = services.player.current
         let palette = palette ?? ArtworkPalette.cached(track?.artworkURL) ?? .neutral
+        let fillsScreen = canvas?.isTall == true && horizontalSizeClass != .regular && navigator.nowPlayingPanel == nil
         GeometryReader { proxy in
             let isWide = horizontalSizeClass == .regular || proxy.size.width > proxy.size.height
             let panel = isWide ? nil : navigator.nowPlayingPanel
@@ -26,7 +32,8 @@ struct NowPlayingView: View {
                     HStack(spacing: Metrics.margin) {
                         column(
                             for: track, panel: panel, isWide: isWide, accent: palette.accent(for: scheme),
-                            bleed: isBleeding ? CGSize(width: proxy.size.width, height: top + TopButtons.height) : nil
+                            bleed: isBleeding ? CGSize(width: proxy.size.width, height: top + TopButtons.height) : nil,
+                            hidesCover: fillsScreen && isCanvasReady
                         )
                         .frame(maxWidth: isWide ? min(560, proxy.size.height * 0.55) : .infinity)
                         if isWide, let panel = navigator.nowPlayingPanel {
@@ -42,8 +49,16 @@ struct NowPlayingView: View {
         }
         .background {
             LinearGradient(colors: palette.background(for: scheme).map { Color($0) }, startPoint: .top, endPoint: .bottom)
+                .overlay { if fillsScreen { tallCanvas(over: palette) } }
                 .ignoresSafeArea()
                 .animation(.smooth(duration: 0.8), value: palette)
+        }
+        .task(id: canvasKey(for: track)) {
+            canvas = nil
+            isCanvasReady = false
+            guard let track, services.settings.showsCanvas, !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+            let found = await services.canvases.canvas(for: track)
+            if !Task.isCancelled { canvas = found }
         }
         .loadPalette(of: track?.artworkURL, into: $palette)
         .accessibilityAction(.escape) { navigator.isNowPlayingOpen = false }
@@ -52,15 +67,49 @@ struct NowPlayingView: View {
         }
     }
 
+    private func canvasKey(for track: Track?) -> String { "\(track?.id ?? "")|\(services.settings.showsCanvas)|\(reduceMotion)" }
+
+    @ViewBuilder
+    private var canvasView: some View {
+        if let canvas {
+            CanvasView(canvas: canvas, isPlaying: services.player.isPlaying && scenePhase == .active) {
+                withAnimation(.smooth(duration: 0.6)) { isCanvasReady = true }
+            }
+            .id(canvas)
+            .opacity(isCanvasReady ? 1 : 0)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// The controls stay readable on any loop, since the lower half fades into the cover's own background.
+    private func tallCanvas(over palette: ArtworkPalette) -> some View {
+        let shade = Color(palette.background(for: scheme)[0])
+        return canvasView.overlay {
+            LinearGradient(
+                stops: [
+                    .init(color: shade.opacity(0.5), location: 0), .init(color: shade.opacity(0), location: 0.2),
+                    .init(color: shade.opacity(0), location: 0.4), .init(color: shade.opacity(0.9), location: 0.66), .init(color: shade, location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .opacity(isCanvasReady ? 1 : 0)
+        }
+    }
+
     /// `bleed` is the width of a cover that fills the top of the screen and how far up it reaches; nil shows it as a card, which shrinks to make room.
-    private func column(for track: Track, panel: Navigator.NowPlayingPanel?, isWide: Bool, accent: Color, bleed: CGSize?) -> some View {
+    private func column(
+        for track: Track, panel: Navigator.NowPlayingPanel?, isWide: Bool, accent: Color, bleed: CGSize?, hidesCover: Bool
+    ) -> some View {
         let isCompact = panel != nil
         // One cover and one title in both layouts, so they glide between them.
         let layout = isCompact ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 24))
         let gap = Spacer(minLength: 12).frame(maxHeight: isWide ? 40 : .infinity)
         return VStack(spacing: 0) {
             layout {
-                Cover(url: track.artworkURL, isCompact: isCompact, bleed: bleed)
+                Cover(url: track.artworkURL, isCompact: isCompact, bleed: bleed) {
+                    if canvas?.isTall == false, !isCompact { canvasView }
+                }
+                .opacity(hidesCover ? 0 : 1)
                 TrackHeading(track: track, isCompact: isCompact)
             }
             .padding(.horizontal, Metrics.margin)
@@ -116,14 +165,17 @@ private struct TopButtons: View {
     }
 }
 
-private struct Cover: View {
+private struct Cover<Moving: View>: View {
     let url: URL?
     /// Small, beside the title.
     let isCompact: Bool
     let bleed: CGSize?
+    /// Lies over the cover.
+    @ViewBuilder let moving: Moving
 
     var body: some View {
         Artwork(url: url, side: isCompact ? 64 : nil, hasCorners: bleed == nil)
+            .overlay { moving.clipShape(.rect(cornerRadius: bleed == nil ? Metrics.artworkRadius(for: 420) : 0, style: .continuous)) }
             .frame(width: bleed?.width, height: bleed?.width)
             .frame(minHeight: isCompact ? nil : 120)
             .overlay(alignment: .top) {

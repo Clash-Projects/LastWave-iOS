@@ -35,10 +35,10 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $navigator.isNowPlayingOpen) {
             NowPlayingView()
-                .playlistPickerSheet(navigator, isActive: navigator.isNowPlayingOpen)
+                .sharedSheets(navigator, isActive: navigator.isNowPlayingOpen)
                 .navigationTransition(.zoom(sourceID: MiniPlayer.zoomID, in: zoom))
         }
-        .playlistPickerSheet(navigator, isActive: !navigator.isNowPlayingOpen)
+        .sharedSheets(navigator, isActive: !navigator.isNowPlayingOpen)
         .onAppear {
             guard let initialScreen else { return }
             // Far enough into the song for the wave to be seen.
@@ -63,11 +63,12 @@ struct RootView: View {
 
 private extension View {
     /// Attached to the shell and to Now Playing: a sheet can only appear above the screen that presents it.
-    func playlistPickerSheet(_ navigator: Navigator, isActive: Bool) -> some View {
+    func sharedSheets(_ navigator: Navigator, isActive: Bool) -> some View {
         sheet(item: Binding { isActive ? navigator.playlistPicker : nil } set: { navigator.playlistPicker = $0 }) { picker in
             PlaylistPickerView(tracks: picker.tracks)
                 .presentationDetents([.medium, .large])
         }
+        .fullScreenCover(item: Binding { isActive ? navigator.video : nil } set: { navigator.video = $0 }) { VideoScreen(track: $0) }
     }
 }
 
@@ -101,7 +102,8 @@ extension Navigator {
         case .accounts: paths[.home] = [.settings, .accounts]
         case .importing: paths[.home] = [.settings, .importing]
         case .nowPlaying: isNowPlayingOpen = true
-        case .lyrics:
+        case .lyrics, .lyricShare:
+            sharesLyrics = screen == .lyricShare
             nowPlayingPanel = .lyrics
             isNowPlayingOpen = true
         case .queue:
