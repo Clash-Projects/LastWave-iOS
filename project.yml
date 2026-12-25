@@ -63,6 +63,9 @@ targets:
         PRODUCT_NAME: LastWave
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIconWhite AppIconGreen
+        # iOS 26 draws the SVG icons in Resources/Icons itself. Older ones get the flat pictures in the asset catalog:
+        # those that Xcode would render from the SVGs add 4 MB.
+        ASSETCATALOG_OTHER_FLAGS: --enable-icon-stack-fallback-generation=disabled
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     dependencies:
       - target: LastWaveWidgets
