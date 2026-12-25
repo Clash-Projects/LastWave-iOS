@@ -158,7 +158,6 @@ If LastWave has been useful to you, consider supporting its development.
 - **[Metrolist](https://github.com/MetrolistGroup/Metrolist)**, **[InnerTubeX](https://github.com/MetrolistGroup/innertubex)** and **[QuackJS](https://github.com/MetrolistGroup/quackjs)**: YouTube playback
 - **[AutoEQ](https://github.com/jaakkopasanen/AutoEq)**: headphone measurements
 - **[LRCLIB](https://lrclib.net/)**, **[Better Lyrics](https://github.com/better-lyrics/better-lyrics)** and **[LyricsPlus](https://github.com/ibratabian17/YouLyPlus)**: synced lyrics
-- **[Google Sans Flex](https://github.com/googlefonts/googlesans-flex)**: the app's font
 
 Licensed under [GPL-3.0](LICENSE). What was adapted from where is in [UPSTREAM_NOTICES.md](UPSTREAM_NOTICES.md).
 
