@@ -24,6 +24,36 @@ extension StatsRange {
     }
 }
 
+extension ListeningStats.DayPart {
+    var title: String {
+        switch self {
+        case .morning: "Morning"
+        case .afternoon: "Afternoon"
+        case .evening: "Evening"
+        case .night: "Night"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .morning: "sunrise.fill"
+        case .afternoon: "sun.max.fill"
+        case .evening: "sunset.fill"
+        case .night: "moon.stars.fill"
+        }
+    }
+
+    /// Who listens mostly then.
+    var listener: String {
+        switch self {
+        case .morning: "Early Bird"
+        case .afternoon: "Daylight Listener"
+        case .evening: "Evening Listener"
+        case .night: "Night Owl"
+        }
+    }
+}
+
 extension ListeningStats {
     /// "12% more than by this time last month"; nil when there is nothing to compare with.
     var changeText: String? {

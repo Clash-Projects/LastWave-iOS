@@ -147,19 +147,22 @@ private struct StatsContent: View {
 
     var body: some View {
         let stats = snapshot.stats
-        VStack(alignment: .leading, spacing: Metrics.sectionGap) {
-            VStack(alignment: .leading, spacing: 12) {
-                HeroCard(stats: stats, isComplete: snapshot.isComplete)
+        // The page wears the colours of the most played song.
+        CoverColors(url: stats.top[.songs]?.first?.artworkURL) { tint in
+            // Lazy, so that each card grows when it comes into view.
+            LazyVStack(alignment: .leading, spacing: 12) {
+                HeroCard(stats: stats, isComplete: snapshot.isComplete, poster: tint.poster)
                 StatTiles {
                     StatTile(stats.songCount.formatted(), label: "Songs")
                     StatTile(stats.artistCount.formatted(), label: "Artists")
                     StatTile(stats.activeDays.formatted(), label: "Active Days")
                 }
-                TimelineCard(stats: stats)
-                HoursCard(stats: stats)
+                TopSection(stats: stats, tint: tint.accent).padding(.vertical, Metrics.sectionGap - 12)
+                TimelineCard(stats: stats, tint: tint.accent)
+                ClockCard(stats: stats, tint: tint.accent)
+                StreakCard(stats: stats, tint: tint.accent)
+                RecordsSection(stats: stats)
             }
-            RecordsSection(stats: stats)
-            TopSection(stats: stats)
         }
     }
 }

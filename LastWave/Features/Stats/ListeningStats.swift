@@ -65,6 +65,20 @@ struct ListeningStats: Sendable {
         var isCut = false
     }
 
+    /// When in the day somebody listens.
+    enum DayPart: CaseIterable, Hashable, Sendable {
+        case morning, afternoon, evening, night
+
+        init(hour: Int) {
+            self = switch hour {
+            case 5..<12: .morning
+            case 12..<17: .afternoon
+            case 17..<22: .evening
+            default: .night
+            }
+        }
+    }
+
     enum TopKind: CaseIterable, Hashable, Sendable { case songs, artists, albums }
 
     struct TopItem: Identifiable, Sendable {
@@ -88,6 +102,8 @@ struct ListeningStats: Sendable {
     private(set) var activeDays = 0
     /// Covers the whole period, days to come included.
     private(set) var timeline: [Bar]
+    /// Every day of the period, days to come included; empty for a single day.
+    private(set) var days: [Bar] = []
     /// Plays by hour of the day, 24 entries.
     private(set) var hours = Array(repeating: 0, count: 24)
     private(set) var bestDay: Bar?
@@ -97,6 +113,13 @@ struct ListeningStats: Sendable {
     private(set) var top: [TopKind: [TopItem]] = [:]
 
     var busiestHour: Int? { total.plays > 0 ? hours.indices.max { hours[$0] < hours[$1] } : nil }
+
+    /// Share of all plays in each part of the day.
+    var dayParts: [DayPart: Double] {
+        var parts: [DayPart: Double] = [:]
+        for (hour, plays) in hours.enumerated() where plays > 0 { parts[DayPart(hour: hour), default: 0] += Double(plays) / Double(total.plays) }
+        return parts
+    }
 
     /// Time is compared only when no length is missing on either side.
     var comparesTime: Bool { total.playsWithoutLength == 0 && previous.playsWithoutLength == 0 }
@@ -113,7 +136,7 @@ struct ListeningStats: Sendable {
         let period = range.period(at: now, calendar: calendar)
         let previousEnd = range.previousMoment(before: now, calendar: calendar)
         let previousStart = range.period(at: previousEnd, calendar: calendar).start
-        timeline = Self.emptyBars(range, period: period, calendar: calendar)
+        timeline = Self.emptyBars(of: range.barUnit, period: period, calendar: calendar)
 
         // Asking the calendar for every play is slow, and neighbours are mostly of the same day.
         var day = DateInterval(start: now, duration: 0)
@@ -138,6 +161,9 @@ struct ListeningStats: Sendable {
             }
         }
 
+        if range != .today {
+            self.days = Self.emptyBars(of: .day, period: period, calendar: calendar).map { Bar(start: $0.start, totals: days[$0.start] ?? Totals()) }
+        }
         let active = days.filter { $0.key >= period.start }
         activeDays = active.count
         bestDay = active.max { ($0.value.plays, $0.key) < ($1.value.plays, $1.key) }.map { Bar(start: $0.key, totals: $0.value) }
@@ -156,11 +182,11 @@ struct ListeningStats: Sendable {
         }
     }
 
-    private static func emptyBars(_ range: StatsRange, period: DateInterval, calendar: Calendar) -> [Bar] {
+    private static func emptyBars(of unit: Calendar.Component, period: DateInterval, calendar: Calendar) -> [Bar] {
         var bars = [Bar(start: period.start)]
-        while let date = calendar.date(byAdding: range.barUnit, value: bars.count, to: period.start), date < period.end {
+        while let date = calendar.date(byAdding: unit, value: bars.count, to: period.start), date < period.end {
             // Where clocks change at midnight a day starts at 1:00, and counting on from there would keep that hour.
-            bars.append(Bar(start: range == .today ? date : calendar.startOfDay(for: date)))
+            bars.append(Bar(start: unit == .hour ? date : calendar.startOfDay(for: date)))
         }
         return bars
     }

@@ -210,6 +210,25 @@ struct ListeningStatsTests {
 
     // MARK: Speed
 
+    @Test func everyDayOfThePeriodIsThere() throws {
+        let calendar = try calendar()
+        let now = try date("2026-03-18 12:00", calendar)
+        let listens = [listen(try date("2026-03-18 08:00", calendar)), listen(try date("2026-03-01 23:30", calendar)), listen(try date("2026-01-02 14:00", calendar))]
+        func days(_ range: StatsRange) -> [ListeningStats.Bar] { ListeningStats(listens, range: range, calendar: calendar, now: now).days }
+        #expect(days(.today).isEmpty)
+        #expect(days(.week).count == 7 && days(.month).count == 31)
+        let year = days(.year)
+        #expect(year.count == 365)
+        #expect(year.indices.filter { year[$0].totals.plays == 1 } == [1, 59, 76])
+    }
+
+    @Test func partsOfTheDayAddUp() throws {
+        let calendar = try calendar()
+        let listens = try ["04:59", "05:00", "16:00", "21:30"].map { listen(try date("2026-03-18 \($0)", calendar)) }
+        let stats = ListeningStats(listens, range: .today, calendar: calendar, now: try date("2026-03-18 23:00", calendar))
+        #expect(stats.dayParts == [.night: 0.25, .morning: 0.25, .afternoon: 0.25, .evening: 0.25])
+    }
+
     @Test func aYearOfHeavyListeningIsQuick() throws {
         let calendar = try calendar()
         let now = try date("2026-12-31 23:00", calendar)
