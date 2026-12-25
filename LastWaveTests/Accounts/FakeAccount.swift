@@ -49,7 +49,7 @@ final class FakeAccount: Sendable {
                 let id = body["browseId"].string ?? ""
                 if id == "FEmusic_liked_playlists" { return done(Self.grid(state.playlists)) }
                 if id == "FEmusic_history" { return done(Self.history(state.history)) }
-                if id == "VLLM", request.value(forHTTPHeaderField: "Cookie") == nil { return (404, Data()) }
+                if id == "VLLM", request.value(forHTTPHeaderField: "Authorization") == nil { return (404, Data()) }
                 if id == "VLLM" { return done(Self.page("Liked Music", state.liked, isOwn: false, broken: state.brokenLikes)) }
                 guard let list = state.playlists[String(id.dropFirst(2))] else { return (404, Data()) }
                 return done(Self.page(list.title, list.songs, isOwn: list.isOwn))
