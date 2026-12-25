@@ -34,6 +34,9 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private let store: PlaybackStore
     @ObservationIgnored private let listener: SongListener
     @ObservationIgnored private let podcasts: (any PodcastStoring)?
+    @ObservationIgnored private let covers: CoverFinder?
+    /// Entries whose cover was looked for.
+    @ObservationIgnored private var coverSearches: Set<QueueEntry.ID> = []
 
     @ObservationIgnored private var player = AVQueuePlayer()
     @ObservationIgnored private var playerObservers: [NSKeyValueObservation] = []
@@ -84,7 +87,8 @@ final class PlayerEngine: PlayerControlling {
     init(
         resolver: any StreamResolving, backup: (any StreamResolving)? = nil,
         catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings,
-        lyrics: (any LyricsProviding)? = nil, podcasts: (any PodcastStoring)? = nil, folder: URL = .applicationSupportDirectory.appending(path: "Player")
+        lyrics: (any LyricsProviding)? = nil, podcasts: (any PodcastStoring)? = nil, covers: CoverFinder? = nil,
+        folder: URL = .applicationSupportDirectory.appending(path: "Player")
     ) {
         self.resolver = resolver
         self.backup = backup
@@ -95,6 +99,7 @@ final class PlayerEngine: PlayerControlling {
         store = PlaybackStore(folder: folder)
         listener = SongListener(lyrics: lyrics)
         self.podcasts = podcasts
+        self.covers = covers
         network.start(queue: DispatchQueue(label: "in.clashprojects.lastwave.network"))
         system = SystemControls { [weak self] in self?.perform($0) } onEvent: { [weak self] in self?.handle($0) }
 
@@ -771,7 +776,21 @@ final class PlayerEngine: PlayerControlling {
         }
     }
 
+    /// For the song after this one too, so that its cover is there when it starts.
+    private func findCovers() {
+        guard let covers else { return }
+        for index in [list.index, list.following].compactMap(\.self) where coverSearches.insert(list.entries[index].id).inserted {
+            let track = list.entries[index].track
+            Task {
+                guard let url = await covers.cover(for: track), await ArtworkLoader.shared.image(for: url, side: 420) != nil else { return }
+                list.setCover(url, of: track.id)
+                publish()
+            }
+        }
+    }
+
     private func publish() {
+        findCovers()
         guard let track = list.current?.track else {
             system?.clear()
             return

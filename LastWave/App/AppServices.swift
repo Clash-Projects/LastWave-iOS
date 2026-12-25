@@ -89,7 +89,7 @@ final class AppServices {
         let player = PlayerEngine(
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]), backup: youTube,
             catalog: catalog, library: library, downloads: downloads, settings: settings, lyrics: lyrics,
-            podcasts: podcastStore
+            podcasts: podcastStore, covers: CoverFinder(catalog: catalog)
         )
         let scrobbler = Scrobbler()
         let listens = ListenStore(scrobbler: scrobbler)

@@ -39,7 +39,7 @@ final class SystemControls {
     private let commands: [MPRemoteCommand]
     private var isSessionActive = false
     private var silence: AVAudioPlayer?
-    private var artwork: (url: URL, image: MPMediaItemArtwork)?
+    private var artwork: (url: URL, trackID: Track.ID, image: MPMediaItemArtwork)?
     private var artworkTask: Task<Void, Never>?
     private var artworkURL: URL?
     private var shown: Status?
@@ -156,7 +156,7 @@ final class SystemControls {
         center.nextTrackCommand.isEnabled = status.hasNext
         center.changePlaybackPositionCommand.isEnabled = status.duration > 0
         center.likeCommand.isActive = status.isLiked
-        loadArtwork(status.track.artworkURL)
+        loadArtwork(of: status.track)
         publish()
     }
 
@@ -172,19 +172,28 @@ final class SystemControls {
         ]
         if let album = shown.track.album?.title { info[MPMediaItemPropertyAlbumTitle] = album }
         if shown.duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = shown.duration }
-        if let artwork, artwork.url == shown.track.artworkURL { info[MPMediaItemPropertyArtwork] = artwork.image }
+        // A song keeps its first cover until a better one has arrived.
+        if let artwork, artwork.url == shown.track.artworkURL || artwork.trackID == shown.track.id { info[MPMediaItemPropertyArtwork] = artwork.image }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = shown.rate > 0 ? .playing : .paused
     }
 
-    private func loadArtwork(_ url: URL?) {
+    private func loadArtwork(of track: Track) {
+        let url = track.artworkURL
         guard url != artworkURL else { return }
         artworkURL = url
         artworkTask?.cancel()
         guard let url, artwork?.url != url else { return }
         artworkTask = Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data), !Task.isCancelled else { return }
-            artwork = (url, Self.artwork(image))
-            publish()
+            // The network is often away for a moment when a song starts in the background.
+            for pause in [0, 2, 8, 30] {
+                try? await Task.sleep(for: .seconds(pause))
+                guard !Task.isCancelled else { return }
+                guard let image = await ArtworkLoader.shared.image(for: url, side: 420) else { continue }
+                guard !Task.isCancelled else { return }
+                artwork = (url, track.id, Self.artwork(image))
+                return publish()
+            }
         }
     }
 

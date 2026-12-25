@@ -20,6 +20,8 @@ final class NowPlayingBridge {
 
     private var artworkTask: Task<Void, Never>?
     private var isWaitingForArtwork = false
+    private var coveredTrack: Track?
+    private var tinyCover: Data?
 
     private let authorization = ActivityAuthorizationInfo()
     private var activity: Activity<PlaybackActivityAttributes>?
@@ -82,11 +84,15 @@ final class NowPlayingBridge {
     private func refresh(redraw: Bool = false) {
         let new = makeSnapshot(at: .now)
         if redraw || snapshot.map({ new.needsRedraw(after: $0) }) ?? true {
-            let isNewSong = new.current?.id != snapshot?.current?.id
             snapshot = new
             try? SharedContainer.save(new)
             reloadWidgets()
-            if isNewSong { shareArtwork() }
+        }
+        let track = player.current
+        if track?.id != coveredTrack?.id { tinyCover = nil }
+        if track?.id != coveredTrack?.id || track?.artworkURL != coveredTrack?.artworkURL {
+            coveredTrack = track
+            shareArtwork()
         }
         updateActivity()
     }
@@ -116,16 +122,25 @@ final class NowPlayingBridge {
     private func shareArtwork() {
         artworkTask?.cancel()
         isWaitingForArtwork = false
-        guard let track = player.current, let file = SharedContainer.artworkURL else { return }
+        guard let track = player.current else { return }
         isWaitingForArtwork = true
         let next = player.currentIndex.flatMap { player.queue.indices.contains($0 + 1) ? player.queue[$0 + 1].track : nil }
 
         artworkTask = Task {
             let cover = await Self.cover(for: track)
-            let isShared = if let cover { await ArtworkFile.shared.write(cover, for: track.id, to: file) } else { false }
+            var isShared = false
+            var tiny: Data?
+            if let cover {
+                if let file = SharedContainer.artworkURL {
+                    isShared = await ArtworkFile.shared.write(cover, for: track.id, to: file)
+                } else {
+                    tiny = SharedArtwork.tiny(cover)
+                }
+            }
             guard !Task.isCancelled else { return }
+            if let tiny { tinyCover = tiny }
             isWaitingForArtwork = false
-            if isShared { refresh(redraw: true) }
+            if isShared || tiny != nil { refresh(redraw: true) }
             // Ready in the cache, so skipping shows the next cover at once.
             if let next { _ = await Self.cover(for: next) }
         }
@@ -150,7 +165,7 @@ final class NowPlayingBridge {
         }
         if !snapshot.isPlaying { wasSwipedAway = false }
 
-        let state = ContentState(snapshot, item: item, lyricLine: lyricLine)
+        let state = ContentState(snapshot, item: item, lyricLine: lyricLine, cover: tinyCover)
         guard state != sentState else { return }
         sentState = state
         // Some slack, so the next song usually replaces a finished one before it looks stopped.

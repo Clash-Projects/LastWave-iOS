@@ -23,7 +23,7 @@ struct PlaybackSnapshot: Codable, Hashable, Sendable {
     static let empty = PlaybackSnapshot()
 }
 
-/// Live Activity payload. Artwork travels through `SharedContainer`, never in here (4 KB limit).
+/// Live Activity payload, 4 KB at most.
 struct PlaybackActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var trackID: String
@@ -35,6 +35,8 @@ struct PlaybackActivityAttributes: ActivityAttributes {
         var position: TimeInterval
         var updatedAt: Date
         var lyricLine: String?
+        /// A tiny cover, only when the signer dropped the App Group that `SharedArtwork` travels through.
+        var cover: Data?
     }
 }
 

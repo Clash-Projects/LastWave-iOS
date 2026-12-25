@@ -79,7 +79,7 @@ struct SnapshotTimingTests {
     func activityStateStaysUnderFourKilobytes(text: String) throws {
         let long = String(repeating: text, count: 3_000)
         let item = PlaybackSnapshot.Item(id: "dQw4w9WgXcQ", title: long, artist: long)
-        let state = PlaybackActivityAttributes.ContentState(playing(), item: item, lyricLine: long)
+        let state = PlaybackActivityAttributes.ContentState(playing(), item: item, lyricLine: long, cover: Data((0..<1_500).map { UInt8($0 % 251) }))
         #expect(try JSONEncoder().encode(state).count < 4_096)
         #expect(state.title.hasPrefix(text))
         #expect(state.title.hasSuffix("…"))
@@ -100,6 +100,19 @@ struct SharedArtworkTests {
 
         let cover = try #require(SharedArtwork.image(for: "a_B-9", side: 56, file: file))
         #expect(cover.size == CGSize(width: 56, height: 56))
+        // Noise is the hardest picture to make small.
+        let noise = UIGraphicsImageRenderer(size: CGSize(width: 96, height: 96)).image { context in
+            for x in 0..<96 {
+                for y in 0..<96 {
+                    UIColor(hue: .random(in: 0...1), saturation: 1, brightness: .random(in: 0...1), alpha: 1).setFill()
+                    context.fill(CGRect(x: x, y: y, width: 1, height: 1))
+                }
+            }
+        }
+        for picture in [wide, noise] {
+            let tiny = try #require(SharedArtwork.tiny(picture))
+            #expect(tiny.count <= 1_500 && UIImage(data: tiny) != nil)
+        }
         #expect(SharedArtwork.image(for: "another", side: 56, file: file) == nil)
         #expect(SharedArtwork.image(for: "a_B-9", side: 56, file: nil) == nil)
     }

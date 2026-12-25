@@ -47,6 +47,10 @@ struct PlayQueue: Codable, Equatable, Sendable {
         return repeatMode == .off ? nil : entries.count - 1
     }
 
+    mutating func setCover(_ url: URL, of id: Track.ID) {
+        for index in entries.indices where entries[index].track.id == id { entries[index].track.artworkURL = url }
+    }
+
     mutating func select(_ newIndex: Int) {
         if entries.indices.contains(newIndex) { index = newIndex }
     }

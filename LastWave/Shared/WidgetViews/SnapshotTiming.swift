@@ -53,7 +53,7 @@ extension PlaybackSnapshot {
 }
 
 extension PlaybackActivityAttributes.ContentState {
-    init(_ snapshot: PlaybackSnapshot, item: PlaybackSnapshot.Item, lyricLine: String?) {
+    init(_ snapshot: PlaybackSnapshot, item: PlaybackSnapshot.Item, lyricLine: String?, cover: Data? = nil) {
         self.init(
             trackID: item.id,
             title: item.title.clipped(),
@@ -63,7 +63,8 @@ extension PlaybackActivityAttributes.ContentState {
             duration: snapshot.duration,
             position: snapshot.position,
             updatedAt: snapshot.updatedAt,
-            lyricLine: lyricLine?.clipped()
+            lyricLine: lyricLine?.clipped(),
+            cover: cover
         )
     }
 
@@ -77,7 +78,7 @@ extension PlaybackActivityAttributes.ContentState {
 
 private extension String {
     /// Keeps an activity's state under the 4 KB limit; far longer than any line that fits on screen.
-    func clipped(toBytes limit: Int = 400) -> String {
+    func clipped(toBytes limit: Int = 200) -> String {
         guard utf8.count > limit else { return self }
         var used = 0
         let kept = prefix { character in

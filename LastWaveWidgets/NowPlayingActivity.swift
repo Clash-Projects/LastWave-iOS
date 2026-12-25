@@ -33,6 +33,6 @@ struct NowPlayingActivity: Widget {
     }
 
     private func cover(_ context: ActivityViewContext<PlaybackActivityAttributes>, side: CGFloat) -> UIImage? {
-        SharedArtwork.image(for: context.state.trackID, side: side)
+        SharedArtwork.image(for: context.state.trackID, side: side) ?? context.state.cover.flatMap(UIImage.init(data:))
     }
 }
