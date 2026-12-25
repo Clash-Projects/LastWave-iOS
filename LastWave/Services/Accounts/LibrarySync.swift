@@ -76,7 +76,7 @@ final class LibrarySync: LibrarySyncing {
 
     func refresh() {
         guard let memory else { return beginByDefault() }
-        if memory.lastSync.map({ $0.timeIntervalSinceNow < -Self.pause }) ?? true { syncNow() }
+        if !isRunning, memory.lastSync.map({ $0.timeIntervalSinceNow < -Self.pause }) ?? true { syncNow() }
     }
 
     func syncNow() { start(isFull: true) }
