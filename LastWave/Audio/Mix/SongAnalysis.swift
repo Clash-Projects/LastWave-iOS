@@ -138,7 +138,7 @@ enum SongAnalyzer {
     /// `downbeat` in frames.
     private static func grid(of onsets: Onsets) -> (bpm: Double, downbeat: Double, confidence: Double)? {
         let novelty = onsets.novelty
-        guard let coarse = roughPeriod(novelty) else { return nil }
+        guard let coarse = roughPeriod(novelty, onsets.kicks) else { return nil }
         let period = (-30...30).map { coarse * (1 + Double($0) / 1_000) }.max { score(novelty, $0) < score(novelty, $1) } ?? coarse
         let count = novelty.count
         let beats = Array(stride(from: phase(novelty, period, 0..<count).phase, to: Double(count - 1), by: period))
@@ -160,14 +160,18 @@ enum SongAnalyzer {
     }
 
     /// Strongest repetition between 70 and 180 beats a minute, leaning towards 120.
-    private static func roughPeriod(_ novelty: [Double]) -> Double? {
+    private static func roughPeriod(_ novelty: [Double], _ kicks: [Double]) -> Double? {
         let lags = Int(60 * framesPerSecond / 180)...Int((60 * framesPerSecond / 70).rounded(.up))
         guard lags.upperBound + 2 < novelty.count, novelty.contains(where: { $0 > 0 }) else { return nil }
+        // Kicks count as much as everything else: a hi-hat between the beats would make one and a half beats look like one.
+        let voices = [widened(novelty), widened(kicks)].filter { vDSP.sumOfSquares($0) > 0 }
         func strength(_ lag: Int) -> Double {
             let count = novelty.count - lag
-            let sum = vDSP.dot(novelty[0..<count], novelty[lag..<lag + count])
             let octaves = log2(60 * framesPerSecond / Double(lag) / 120)
-            return sum / Double(count) * exp(-0.5 * octaves * octaves)
+            let likeness = voices.reduce(0.0) { sum, voice in
+                sum + vDSP.dot(voice[0..<count], voice[lag..<lag + count]) / Double(count) / vDSP.meanSquare(voice)
+            }
+            return likeness * exp(-0.5 * octaves * octaves)
         }
         let strengths = (lags.lowerBound - 1...lags.upperBound + 1).map(strength)
         guard let best = strengths.indices.dropFirst().dropLast().max(by: { strengths[$0] < strengths[$1] }), strengths[best] > 0 else { return nil }
@@ -175,6 +179,14 @@ enum SongAnalyzer {
         let (left, right) = (strengths[best - 1], strengths[best + 1])
         let bend = left - 2 * strengths[best] + right
         return Double(lags.lowerBound - 1 + best) + (bend == 0 ? 0 : min(max((left - right) / (2 * bend), -0.5), 0.5))
+    }
+
+    /// Hits a little wider, for beats that fall between two frames.
+    private static func widened(_ values: [Double]) -> [Double] {
+        values.indices.map { index in
+            let before = index > 0 ? values[index - 1] : 0, after = index + 1 < values.count ? values[index + 1] : 0
+            return (before + 2 * values[index] + after) / 4
+        }
     }
 
     private static func score(_ novelty: [Double], _ period: Double) -> Double { phase(novelty, period, 0..<novelty.count).score }
@@ -262,6 +274,8 @@ enum SongAnalyzer {
         let first: Int?
         let last: Int?
         private let smooth: [Double]
+        /// Over a whole bar, so that its first beat doesn't look like a way back up.
+        private let slow: [Double]
         private let usual: Double
         private static let second = Int(SongAnalyzer.framesPerSecond)
 
@@ -270,13 +284,16 @@ enum SongAnalyzer {
             let floor = max(-50, sorted[min(raw.count * 95 / 100, raw.count - 1)] - 35)
             first = raw.firstIndex { $0 >= floor }
             last = raw.lastIndex { $0 >= floor }
-            // The mean of one second around each frame.
             var sums = [0.0]
             for value in raw { sums.append(sums[sums.count - 1] + pow(10, value / 10)) }
-            smooth = raw.indices.map { index in
-                let low = max(0, index - Self.second / 2), high = min(raw.count, index + Self.second / 2 + 1)
-                return 10 * log10((sums[high] - sums[low]) / Double(high - low) + 1e-12)
+            func mean(within reach: Int) -> [Double] {
+                raw.indices.map { index in
+                    let low = max(0, index - reach), high = min(raw.count, index + reach + 1)
+                    return 10 * log10((sums[high] - sums[low]) / Double(high - low) + 1e-12)
+                }
             }
+            smooth = mean(within: Self.second / 2)
+            slow = mean(within: Self.second)
             usual = smooth.sorted()[min(raw.count * 9 / 10, raw.count - 1)]
         }
 
@@ -292,11 +309,11 @@ enum SongAnalyzer {
 
         /// Where a steady fade begins, or nil when the song doesn't end with one.
         var fadeStart: Int? {
-            guard let last, let start = smooth[...last].lastIndex(where: { $0 >= usual - 3 }), last - start >= Self.second * 4,
-                  smooth[max(start, last - Self.second)] <= usual - 15 else { return nil }
+            guard let last, let start = slow[...last].lastIndex(where: { $0 >= usual - 3 }), last - start >= Self.second * 4,
+                  slow[max(start, last - Self.second)] <= usual - 15 else { return nil }
             // A fade only goes down. What climbs back is a quiet passage.
-            var lowest = smooth[start]
-            for value in smooth[start...last] {
+            var lowest = slow[start]
+            for value in slow[start...last] {
                 if value > lowest + 3 { return nil }
                 lowest = min(lowest, value)
             }

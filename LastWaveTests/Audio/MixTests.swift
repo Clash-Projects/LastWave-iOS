@@ -137,11 +137,12 @@ struct SongListenerTests {
     }
 
     @Test func aStreamedSongIsReadOnlyWhereNeeded() async throws {
-        let long = try LongSong("aac-clear", hasIndex: true)
+        // Long enough for its end to be a small part of it.
+        let long = try LongSong("aac-clear", seconds: 600, hasIndex: true)
         let site = try StubServer.host(StubServer.Site(data: Data(long.bytes)))
         let media = StreamedMedia(site, headers: [:], session: StubServer.session)
-        let samples = try await SongListener.samples(of: song(.remote(site, headers: [:]), media: media, duration: long.duration), in: 140...180)
-        #expect(abs(Double(samples.count) / SongAnalyzer.sampleRate - min(40, long.duration - 140)) < 0.5)
+        let samples = try await SongListener.samples(of: song(.remote(site, headers: [:]), media: media, duration: long.duration), in: 560...600)
+        #expect(abs(Double(samples.count) / SongAnalyzer.sampleRate - min(40, long.duration - 560)) < 0.5)
         #expect(samples.contains { abs($0) > 0.01 })
         #expect(try #require(StubServer.site(site)).served < long.bytes.count * 2 / 3)
     }
