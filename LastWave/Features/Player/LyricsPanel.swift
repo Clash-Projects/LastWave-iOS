@@ -314,6 +314,9 @@ private struct LyricRenderer: TextRenderer {
     var displayPadding: EdgeInsets { EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14) }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        // With `displayPadding`, iOS moves text that is aligned to the right by that much too far. The widest line always starts at 0.
+        var context = context
+        context.translateBy(x: -(layout.map(\.typographicBounds.rect.minX).min() ?? 0), y: 0)
         for line in layout { draw(line, in: context) }
     }
 

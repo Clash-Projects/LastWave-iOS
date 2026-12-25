@@ -98,7 +98,7 @@ enum DemoContent {
                 LyricWord(text: piece, start: start + Double(offset) * step, end: start + Double(offset + 1) * step)
             }
             clock = start + Double(pieces.count) * step + 0.9
-            return LyricLine(id: index, text: line, start: start, end: clock, words: words, role: index == 5 ? .duet : .lead)
+            return LyricLine(id: index, text: line, start: start, end: clock, words: words, role: index == 3 ? .duet : .lead)
         }
         return Lyrics(lines: lines, sync: .word, source: "LastWave Lyrics")
     }()
