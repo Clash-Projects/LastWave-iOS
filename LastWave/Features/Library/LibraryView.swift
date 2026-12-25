@@ -47,31 +47,41 @@ struct LibraryView: View {
         let columns = typeSize.isAccessibilitySize ? 1 : sizeClass == .regular ? 4 : 2
         let downloaded = DownloadGroups(services.downloads.items).finished.count
         return VStack(spacing: 12) {
-            likedTile(library.liked)
+            wideTile("Liked Songs", symbol: "heart.fill", detail: songCount(library.liked.count), covers: library.liked, to: .likedSongs)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
                 tile("Albums", symbol: "square.stack.fill", count: library.savedAlbums.count, to: .savedAlbums)
                 tile("Artists", symbol: "music.mic", count: library.savedArtists.count, to: .savedArtists)
                 tile("Podcasts", symbol: "mic.fill", count: services.podcastStore.followed.count, to: .podcasts)
                 tile("Downloads", symbol: "arrow.down", count: downloaded, to: .downloads)
-                tile("History", symbol: "clock.fill", count: library.history.count, to: .history)
             }
+            wideTile(
+                "History", symbol: "clock.fill", detail: counted(library.history.count, "play"),
+                covers: lastPlayed(library.history), to: .history
+            )
         }
     }
 
-    private func likedTile(_ liked: [Track]) -> some View {
-        Button { navigator.open(.likedSongs) } label: {
+    /// Without repeats, since a song on repeat fills the history.
+    private func lastPlayed(_ history: [HistoryEntry]) -> [Track] {
+        history.prefix(50).reduce(into: []) { songs, entry in
+            if !songs.contains(where: { $0.id == entry.track.id }) { songs.append(entry.track) }
+        }
+    }
+
+    private func wideTile(_ title: String, symbol: String, detail: String, covers: [Track], to route: Route) -> some View {
+        Button { navigator.open(route) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 12) {
-                    TileSymbol(name: "heart.fill")
+                    TileSymbol(name: symbol)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Liked Songs").waveFont(.title)
-                        Text(songCount(liked.count)).font(.subheadline).foregroundStyle(Color.waveSecondary)
+                        Text(title).waveFont(.title)
+                        Text(detail).font(.subheadline).foregroundStyle(Color.waveSecondary)
                     }
                 }
                 Spacer(minLength: 0)
                 if !typeSize.isAccessibilitySize {
                     HStack(spacing: -32) {
-                        ForEach(Array(liked.prefix(3).enumerated()), id: \.element.id) { index, track in
+                        ForEach(Array(covers.prefix(3).enumerated()), id: \.element.id) { index, track in
                             Artwork(url: track.artworkURL, side: 72)
                                 .shadow(color: .black.opacity(0.2), radius: 6)
                                 .zIndex(Double(-index))

@@ -6,6 +6,7 @@ struct HeadphonesView: View {
     @Environment(AppServices.self) private var services
     @State private var output = SystemControls.headphones
     @State private var query = ""
+    @FocusState private var isFocused: Bool
     @State private var models: [HeadphoneModel] = []
     @State private var isSearching = false
     @State private var problem: String?
@@ -48,14 +49,7 @@ struct HeadphonesView: View {
     private func search(_ output: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             WaveSectionTitle("Find a Profile")
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
-                TextField("Brand and model", text: $query).autocorrectionDisabled().submitLabel(.search)
-                if isSearching { ProgressView() }
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 60)
-            .connectedRow(index: 0, count: 1)
+            WaveSearchField(hint: "Brand and model", text: $query, isFocused: $isFocused, isBusy: isSearching)
             if let problem { ProblemLabel(problem) }
             ConnectedGroup {
                 ForEach(models) { model in

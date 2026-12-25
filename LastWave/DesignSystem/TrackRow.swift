@@ -6,7 +6,7 @@ extension Color {
 }
 
 /// The song row used on every list. Tapping it runs `action`; the context menu and ellipsis share `TrackMenu`.
-/// It brings its own padding, so `connectedRow` or `connectedListRow` goes straight on it.
+/// It brings its own padding, so `connectedRow` or `tintedListRow` goes straight on it.
 struct TrackRow: View {
     enum Leading { case artwork, number(Int) }
 

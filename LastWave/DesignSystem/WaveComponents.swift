@@ -13,14 +13,6 @@ extension View {
         background(Color.waveCard, in: connectedShape(isFirst: index == 0, isLast: index == count - 1))
     }
 
-    /// The same surface for a row of a plain `List` with `.listRowSpacing(Metrics.connectedGap)`.
-    func connectedListRow(index: Int, count: Int) -> some View {
-        listRowBackground(
-            connectedShape(isFirst: index == 0, isLast: index == count - 1).fill(Color.waveCard).padding(.horizontal, Metrics.margin)
-        )
-        .listRowSeparator(.hidden)
-    }
-
     /// With the neutral accent a switch would be white on white in dark mode.
     func waveToggle() -> some View { tint(Color(.systemGreen)) }
 }
@@ -41,6 +33,7 @@ struct WavePillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         PressableLabel(configuration: configuration) {
             configuration.label
+                .labelStyle(PillLabelStyle())
                 .waveFont(.button)
                 .foregroundStyle(isProminent ? Color.waveOnAccent : Color.primary)
                 .padding(.horizontal, 22)
@@ -49,6 +42,16 @@ struct WavePillStyle: ButtonStyle {
                     isProminent ? Color.waveAccent : Color.waveControl,
                     in: .rect(cornerRadius: configuration.isPressed ? 16 : 25, style: .continuous)
                 )
+        }
+    }
+}
+
+/// Lists set the symbol further from its title than other pages do.
+private struct PillLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon.accessibilityHidden(true)
+            configuration.title
         }
     }
 }
@@ -133,6 +136,49 @@ struct WaveSegments<Option: Hashable>: View {
     }
 }
 
+extension Text {
+    /// What an empty text field shows. The system's grey is too faint on the cards.
+    static func hint(_ text: String) -> Text { Text(text).foregroundStyle(Color.waveSecondary) }
+}
+
+struct WaveSearchField: View {
+    let hint: String
+    @Binding var text: String
+    let isFocused: FocusState<Bool>.Binding
+    var isBusy = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").fontWeight(.semibold).foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
+            TextField(hint, text: $text, prompt: .hint(hint))
+                .focused(isFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            if isBusy { ProgressView() }
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                    isFocused.wrappedValue = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(Color.waveSecondary)
+                        .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear")
+                .padding(.trailing, -12)
+            }
+        }
+        .padding(.horizontal, 18)
+        .frame(minHeight: 52)
+        .liquidGlass(or: .waveControl)
+        .contentShape(.capsule)
+        .onTapGesture { isFocused.wrappedValue = true }
+    }
+}
+
 /// For a code that gives access to an account: dots unless it is being typed. Not a `SecureField`,
 /// whose keyboard iOS leaves blank while the screen is mirrored or recorded.
 struct SecretField: View {
@@ -143,7 +189,7 @@ struct SecretField: View {
 
     var body: some View {
         let isHidden = !isFocused && !text.isEmpty
-        TextField(title, text: $text)
+        TextField(title, text: $text, prompt: .hint(title))
             .keyboardType(.asciiCapable)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

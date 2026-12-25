@@ -61,7 +61,7 @@ extension View {
     /// `connectedRow` in the colour of the page.
     func tintedRow(index: Int, count: Int) -> some View { modifier(TintedRow(index: index, count: count, isListRow: false)) }
 
-    /// `connectedListRow` in the colour of the page, with the insets that go with it.
+    /// The same for a row of a plain `List` with `.listRowSpacing(Metrics.connectedGap)`, with the insets that go with it.
     func tintedListRow(index: Int, count: Int) -> some View { modifier(TintedRow(index: index, count: count, isListRow: true)) }
 
     /// A row of a plain list that is not part of a connected group.
@@ -222,7 +222,7 @@ struct PlayBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { start(shuffled: false) } label: { Label("Play", systemImage: "play.fill").labelStyle(.titleAndIcon) }
+            Button("Play", systemImage: "play.fill") { start(shuffled: false) }
                 .buttonStyle(WavePillStyle(fillsWidth: true))
             Button("Shuffle", systemImage: "shuffle") { start(shuffled: true) }
                 .buttonStyle(WaveCircleStyle(side: 50))

@@ -39,34 +39,10 @@ private struct SearchScreen: View {
     }
 
     private var field: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").fontWeight(.semibold).foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
-            TextField("Search", text: Binding { navigator.searchQuery } set: { enter($0) }, prompt: Text("Songs, artists, albums").foregroundStyle(Color.waveSecondary))
-                .focused($isFocused)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .onSubmit { run(navigator.searchQuery) }
-            if !navigator.searchQuery.isEmpty {
-                Button {
-                    enter("")
-                    isFocused = true
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Color.waveSecondary)
-                        .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear")
-                .padding(.trailing, -12)
-            }
-        }
-        .padding(.horizontal, 18)
-        .frame(minHeight: 52)
-        .liquidGlass(or: .waveControl)
-        .contentShape(.capsule)
-        .onTapGesture { isFocused = true }
+        WaveSearchField(
+            hint: "Songs, artists, albums", text: Binding { navigator.searchQuery } set: { enter($0) }, isFocused: $isFocused
+        )
+        .onSubmit { run(navigator.searchQuery) }
     }
 
     @ViewBuilder

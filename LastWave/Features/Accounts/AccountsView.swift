@@ -73,9 +73,20 @@ private struct AccountCard: View {
                     Text(service.pitch).font(.subheadline).foregroundStyle(Color.waveSecondary)
                 }
             }
+            let isConnected = account?.isExpired == false
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { actions(for: account) }
-                VStack(alignment: .leading, spacing: 8) { actions(for: account) }
+                HStack(spacing: 8) {
+                    mainAction(isConnected: isConnected)
+                    otherActions(for: account)
+                }
+                VStack(spacing: 8) {
+                    mainAction(isConnected: isConnected, fillsWidth: true)
+                    HStack(spacing: 8) { otherActions(for: account, fillsWidth: true) }.lineLimit(1).minimumScaleFactor(0.8)
+                }
+                VStack(spacing: 8) {
+                    mainAction(isConnected: isConnected, fillsWidth: true)
+                    otherActions(for: account, fillsWidth: true)
+                }
             }
         }
         .waveCard()
@@ -109,19 +120,26 @@ private struct AccountCard: View {
         }
     }
 
-    @ViewBuilder
-    private func actions(for account: MusicAccount?) -> some View {
-        if account == nil || account?.isExpired == true {
-            Button("Sign In", action: signIn).prominentAction().accessibilityLabel("Sign in to \(service.title)")
-            Button(service == .spotify ? "Paste sp_dc" : "Paste Cookies", action: paste).secondaryAction()
-        } else {
-            Button("Import") { navigator.open(.accountPlaylists(service)) }.prominentAction()
-                .accessibilityLabel("Import from \(service.title)")
-            if service == .youTube { Button("Channel", action: switchChannel).secondaryAction().accessibilityLabel("Switch channel") }
+    private func mainAction(isConnected: Bool, fillsWidth: Bool = false) -> some View {
+        Button(isConnected ? "Import" : "Sign In") {
+            if isConnected { navigator.open(.accountPlaylists(service)) } else { signIn() }
         }
-        if account != nil {
-            Button("Disconnect") { isDisconnecting = true }.secondaryAction().accessibilityLabel("Disconnect \(service.title)")
+        .buttonStyle(WavePillStyle(fillsWidth: fillsWidth))
+        .accessibilityLabel(isConnected ? "Import from \(service.title)" : "Sign in to \(service.title)")
+    }
+
+    private func otherActions(for account: MusicAccount?, fillsWidth: Bool = false) -> some View {
+        Group {
+            if account?.isExpired != false {
+                Button(service == .spotify ? "Paste sp_dc" : "Paste Cookies", action: paste)
+            } else if service == .youTube {
+                Button("Channel", action: switchChannel).accessibilityLabel("Switch channel")
+            }
+            if account != nil {
+                Button("Disconnect") { isDisconnecting = true }.accessibilityLabel("Disconnect \(service.title)")
+            }
         }
+        .buttonStyle(WavePillStyle(isProminent: false, fillsWidth: fillsWidth))
     }
 }
 

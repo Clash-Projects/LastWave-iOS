@@ -19,7 +19,7 @@ struct ImportView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     WaveSectionTitle("From a Link")
                     HStack(spacing: 12) {
-                        TextField("Playlist Link", text: $link, prompt: Text("https://"))
+                        TextField("Playlist Link", text: $link, prompt: .hint("https://"))
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()

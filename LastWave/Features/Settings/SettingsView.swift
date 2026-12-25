@@ -89,7 +89,13 @@ struct RouteRow: View {
 
     var body: some View {
         Button { navigator.open(route) } label: {
-            ValueRow(title: title) { Text(value).foregroundStyle(Color.waveSecondary) }
+            ValueRow(title: title) {
+                HStack(spacing: 8) {
+                    Text(value)
+                    Image(systemName: "chevron.right").font(.footnote.bold()).accessibilityHidden(true)
+                }
+                .foregroundStyle(Color.waveSecondary)
+            }
         }
         .buttonStyle(.plain)
     }

@@ -3,6 +3,7 @@ import SwiftUI
 struct PodcastsView: View {
     @Environment(AppServices.self) private var services
     @State private var query = ""
+    @FocusState private var isSearching: Bool
     @State private var results: PodcastShelf?
     @State private var problem: String?
 
@@ -10,14 +11,10 @@ struct PodcastsView: View {
 
     var body: some View {
         WaveScrollPage {
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
-                TextField("Shows and episodes", text: $query).autocorrectionDisabled().submitLabel(.search)
-                if !words.isEmpty, results == nil, problem == nil { ProgressView() }
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 60)
-            .connectedRow(index: 0, count: 1)
+            WaveSearchField(
+                hint: "Shows and episodes", text: $query, isFocused: $isSearching,
+                isBusy: !words.isEmpty && results == nil && problem == nil
+            )
             if let problem { ProblemLabel(problem) }
             if words.isEmpty { landing } else if let results { found(results) }
         }

@@ -113,7 +113,7 @@ struct AddAddonView: View {
             WaveScrollPage {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
-                        TextField("Addon Address", text: $address, prompt: Text("https://"))
+                        TextField("Addon Address", text: $address, prompt: .hint("https://"))
                             .keyboardType(.URL)
                             .textContentType(.URL)
                             .textInputAutocapitalization(.never)

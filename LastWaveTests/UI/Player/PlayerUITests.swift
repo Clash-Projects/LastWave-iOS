@@ -151,8 +151,12 @@ struct ArtworkPaletteTests {
                 }
             }
             for background in backgrounds + frosted + [palette.surface(for: scheme)] {
-                func contrast(_ opacity: Double) -> Float {
-                    let alpha = Float(opacity)
+                func contrast(_ opacity: Double, white: Double = 0) -> Float {
+                    let (alpha, white) = (Float(opacity), Float(white))
+                    let background = Color.Resolved(
+                        red: white + (1 - white) * background.red, green: white + (1 - white) * background.green,
+                        blue: white + (1 - white) * background.blue
+                    )
                     func mix(_ channel: Float) -> Float { alpha * ink + (1 - alpha) * channel }
                     let text = Color.Resolved(red: mix(background.red), green: mix(background.green), blue: mix(background.blue))
                     let (one, other) = (text.luminance + 0.05, background.luminance + 0.05)
@@ -160,6 +164,7 @@ struct ArtworkPaletteTests {
                 }
                 #expect(contrast(PlayerInk.secondary) >= 4.5, "secondary text on \(rgb)")
                 #expect(contrast(PlayerInk.otherLyric) >= 3, "quiet lyrics on \(rgb)")
+                #expect(contrast(PlayerInk.queueSecondary, white: PlayerInk.queueRow(in: scheme)) >= 4.5, "queue on \(rgb)")
             }
         }
     }

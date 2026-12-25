@@ -66,6 +66,7 @@ private struct QueueList: View {
 
     @Environment(AppServices.self) private var services
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var moves = 0
 
     var body: some View {
@@ -106,6 +107,7 @@ private struct QueueList: View {
             .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
             .environment(\.defaultMinListRowHeight, 0)
+            .environment(\.rowFill, .white.opacity(PlayerInk.queueRow(in: scheme)))
             .mask {
                 VStack(spacing: 0) {
                     Rectangle()
@@ -131,7 +133,7 @@ private struct QueueList: View {
     private func rows(_ entries: [QueueEntry], canMove: Bool) -> some DynamicViewContent {
         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
             QueueRow(entry: entry, canMove: canMove)
-                .connectedListRow(index: index, count: entries.count)
+                .tintedListRow(index: index, count: entries.count)
         }
     }
 
@@ -163,14 +165,14 @@ private struct QueueRow: View {
                     }
                     Text(track.artistLine)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.primary.opacity(PlayerInk.queueSecondary))
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if canMove {
                     // Shows that the row can be dragged; the list does the dragging.
                     Image(systemName: "line.3.horizontal")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
                         .accessibilityHidden(true)
                 }
             }

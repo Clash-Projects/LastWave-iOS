@@ -39,7 +39,7 @@ private struct JamEntrance: View {
         }
         .disabled(isJoining)
         ConnectedGroup(title: "Join a Room") {
-            TextField("Code or invitation link", text: $code)
+            TextField("Code or invitation link", text: $code, prompt: .hint("Code or invitation link"))
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.characters)
                 .submitLabel(.join)
@@ -177,7 +177,7 @@ private struct JamChat: View {
                 }
             }
             HStack(spacing: 8) {
-                TextField("Message", text: $text).submitLabel(.send).onSubmit(send)
+                TextField("Message", text: $text, prompt: .hint("Message")).submitLabel(.send).onSubmit(send)
                 Button("Send", systemImage: "arrow.up", action: send).buttonStyle(WaveCircleStyle(isProminent: !isEmpty)).disabled(isEmpty)
             }
             .padding(.leading, 16)

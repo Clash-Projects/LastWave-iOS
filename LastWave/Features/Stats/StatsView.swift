@@ -155,7 +155,7 @@ private struct StatsContent: View {
                 StatTiles {
                     StatTile(stats.songCount.formatted(), label: "Songs")
                     StatTile(stats.artistCount.formatted(), label: "Artists")
-                    StatTile(stats.activeDays.formatted(), label: "Active Days")
+                    StatTile(stats.activeDays.formatted(), label: "Days")
                 }
                 TopSection(stats: stats, tint: tint.accent).padding(.vertical, Metrics.sectionGap - 12)
                 TimelineCard(stats: stats, tint: tint.accent)

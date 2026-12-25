@@ -143,6 +143,11 @@ enum PlayerInk {
     /// Large lyrics that are not being sung: the lowest that keeps 3:1.
     static let otherLyric = 0.5
     static let unsungWord = 0.65
+    /// Artist names on the rows of the queue, which are lighter than the page.
+    static let queueSecondary = 0.8
+
+    /// White behind the rows of the queue: the player's colours show through, as on the pages of albums.
+    static func queueRow(in scheme: ColorScheme) -> Double { scheme == .dark ? 0.07 : 0.55 }
 }
 
 extension View {
