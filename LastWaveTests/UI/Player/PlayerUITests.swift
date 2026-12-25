@@ -49,6 +49,37 @@ struct LyricsTimingTests {
         #expect(lines[0].start == 0 && lines[0].end == 6)
         #expect(lines[4].start == 25 && lines[4].end == 31)
     }
+
+    @Test func theFocusMovesOnShortlyBeforeALine() {
+        let lines = [line(0, 0, 2), line(1, 4, 6), line(2, 6, 8), line(3, 8.2, 9)]
+        func focus(at time: Double) -> Int? { LyricsTiming.current(in: lines, at: time, lead: 0.4).focus }
+        #expect(focus(at: 3.5) == 0)
+        #expect(focus(at: 3.7) == 1)
+        // No pause, no lead; and only half of a short one.
+        #expect(focus(at: 5.9) == 1)
+        #expect(focus(at: 8.05) == 2)
+        #expect(focus(at: 8.15) == 3)
+    }
+
+    @Test func theWaveRisesAndSettles() {
+        #expect(LyricsTiming.swell(from: 1, to: 2, at: 1) == 0)
+        #expect(LyricsTiming.swell(from: 1, to: 2, at: 1.5) == 1)
+        #expect(LyricsTiming.swell(from: 1, to: 2, at: 2.3) == 0)
+        #expect(LyricsTiming.wave(at: 0) == 1 && LyricsTiming.wave(at: 1) == 0 && LyricsTiming.wave(at: -3) == 0)
+    }
+
+    @Test func aLineWithoutWordTimesIsSweptQuickly() {
+        let words = LyricsTiming.sweep(of: LyricLine(id: 0, text: "to the harbour", start: 10, end: 14))
+        #expect(words.map(\.text) == ["to", "the", "harbour"])
+        #expect(words.first?.start == 10 && abs((words.last?.end ?? 0) - 10.9) < 0.001)
+        #expect(zip(words, words.dropFirst()).allSatisfy { $0.end == $1.start })
+        #expect(LyricsTiming.sweep(of: LyricLine(id: 0, text: "", start: 1, end: 1)).isEmpty)
+    }
+
+    @Test func joinedScriptsKeepTheirLettersTogether() {
+        for text in ["Paper lanterns", "夜に駆ける", "사랑", "שלום", "Привет"] { #expect(LyricsTiming.lettersStandAlone(in: text)) }
+        for text in ["حبيبي", "तुम ही हो", "আমার"] { #expect(!LyricsTiming.lettersStandAlone(in: text)) }
+    }
 }
 
 struct QueueSectionsTests {

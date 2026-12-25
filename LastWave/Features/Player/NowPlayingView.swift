@@ -48,7 +48,9 @@ struct NowPlayingView: View {
             }
         }
         .background {
-            LinearGradient(colors: palette.background(for: scheme).map { Color($0) }, startPoint: .top, endPoint: .bottom)
+            let colors = palette.background(for: scheme).map { Color($0) }
+            LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+                .overlay { if navigator.nowPlayingPanel == .lyrics { LyricsGlow(colors: colors).transition(.opacity) } }
                 .overlay { if fillsScreen { tallCanvas(over: palette) } }
                 .ignoresSafeArea()
                 .animation(.smooth(duration: 0.8), value: palette)

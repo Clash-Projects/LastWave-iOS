@@ -126,7 +126,8 @@ private struct LyricsList: View {
             services.player.seek(to: line.start)
             resume(with: scroller)
         }
-        .blur(radius: min(2, max(0, Double(distance - 1)) * 0.5))
+        .blur(radius: min(3, max(0, Double(distance - 1)) * 0.8))
+        .modifier(TrailingBehind(focus: current.focus, lines: isTimed && isFollowing && !reduceMotion ? line.id - (current.focus ?? 0) : 0))
     }
 
     private func resume(with scroller: ScrollViewProxy) {
@@ -137,8 +138,27 @@ private struct LyricsList: View {
 
     private func follow(with scroller: ScrollViewProxy, animated: Bool) {
         guard isFollowing, let focus = current.focus else { return }
-        withAnimation(animated && !reduceMotion ? .smooth(duration: 0.5) : nil) {
+        withAnimation(animated && !reduceMotion ? .spring(duration: 0.65, bounce: 0.12) : nil) {
             scroller.scrollTo(focus, anchor: UnitPoint(x: 0.5, y: 0.3))
+        }
+    }
+}
+
+/// Lines further down follow the scrolling a little later, so that the page moves like a wave and not like a board.
+private struct TrailingBehind: ViewModifier {
+    let focus: Int?
+    /// How many lines below the current one.
+    let lines: Int
+
+    func body(content: Content) -> some View {
+        let lag = CGFloat(min(6, max(0, lines))) * 7
+        content.keyframeAnimator(initialValue: CGFloat(0), trigger: focus) { row, offset in
+            row.offset(y: offset)
+        } keyframes: { _ in
+            KeyframeTrack {
+                CubicKeyframe(lag, duration: 0.2)
+                SpringKeyframe(0, duration: 0.6, spring: .smooth)
+            }
         }
     }
 }
@@ -152,8 +172,8 @@ private struct LyricsClock: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !services.player.isPlaying)) { context in
-            Color.clear.onChange(of: LyricsTiming.current(in: lines, at: services.player.livePosition(at: context.date)), initial: true) { _, now in
-                withAnimation(.smooth(duration: 0.5)) { current = now }
+            Color.clear.onChange(of: LyricsTiming.current(in: lines, at: services.player.livePosition(at: context.date), lead: 0.42), initial: true) { _, now in
+                withAnimation(.smooth(duration: 0.55)) { current = now }
             }
         }
         .accessibilityHidden(true)
@@ -189,7 +209,7 @@ private struct LyricRow: View {
     private func content(isDuet: Bool) -> some View {
         VStack(alignment: isDuet ? .trailing : .leading, spacing: 4) {
             LyricText(line: line, isLit: isLit)
-                .waveFont(line.role == .background ? .section : .title)
+                .waveFont(line.role == .background ? .section : isTimed ? .display : .title)
             if services.settings.showRomanizedLyrics, let romanized = line.romanized, !romanized.isEmpty {
                 Text(romanized)
                     .font(.body)
@@ -203,26 +223,46 @@ private struct LyricRow: View {
         }
         .multilineTextAlignment(isDuet ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: isDuet ? .trailing : .leading)
+        .scaleEffect(isLit ? 1 : 0.88, anchor: isDuet ? .trailing : .leading)
         // Half of the 24 pt between lines on each side, so that the gaps are tappable too.
         .padding(.vertical, 12)
         .contentShape(.rect)
     }
 }
 
-/// Only the lit line of word-timed lyrics runs its timeline; every other line is still.
+/// Only a lit line runs its timeline; every other line is still.
 private struct LyricText: View {
     let line: LyricLine
     let isLit: Bool
 
     @Environment(AppServices.self) private var services
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .title) private var lift: CGFloat = 4
+
+    init(line: LyricLine, isLit: Bool) {
+        self.line = line
+        self.isLit = isLit
+        words = LyricsTiming.sweep(of: line)
+        movesLetters = LyricsTiming.lettersStandAlone(in: line.text)
+    }
+
+    private let words: [LyricWord]
+    private let movesLetters: Bool
 
     var body: some View {
-        let sweeps = isLit && !line.words.isEmpty
+        // Unsynced lyrics have no times at all.
+        let sweeps = isLit && line.end > line.start
         TimelineView(.animation(paused: !(sweeps && services.player.isPlaying))) { context in
-            let fills = sweeps ? fills(at: context.date) : []
+            let time = sweeps ? services.player.livePosition(at: context.date) : 0
+            let fills = sweeps ? words.map { LyricsTiming.fill(from: $0.start, to: $0.end, at: time) } : []
             if #available(iOS 18, *) {
                 text { $0.customAttribute(LyricWordIndex(value: $1)) }
-                    .textRenderer(LyricRenderer(fills: fills, unsung: isLit ? PlayerInk.unsungWord : PlayerInk.otherLyric, sung: isLit ? 1 : 0))
+                    .textRenderer(LyricRenderer(
+                        fills: fills, swells: sweeps && !reduceMotion ? words.map { LyricsTiming.swell(from: $0.start, to: $0.end, at: time) } : [],
+                        lift: movesLetters ? lift : 0, glow: scheme == .dark ? 0.7 : 0.25,
+                        unsung: isLit ? PlayerInk.unsungWord : PlayerInk.otherLyric, sung: isLit ? 1 : 0
+                    ))
             } else {
                 // Whole words light up instead of being swept.
                 text { word, index in
@@ -236,16 +276,11 @@ private struct LyricText: View {
     }
 
     private func text(_ style: (Text, Int) -> Text) -> Text {
-        guard !line.words.isEmpty else { return style(Text(line.text), 0) }
-        return line.words.enumerated().reduce(Text(verbatim: "")) { text, item in
+        guard !words.isEmpty else { return style(Text(line.text), 0) }
+        return words.enumerated().reduce(Text(verbatim: "")) { text, item in
             let word = style(Text(verbatim: item.element.text), item.offset)
             return text + Text(verbatim: item.offset == 0 || item.element.joinsPrevious ? "" : " ") + word
         }
-    }
-
-    private func fills(at date: Date) -> [Double] {
-        let time = services.player.livePosition(at: date)
-        return line.words.map { LyricsTiming.fill(from: $0.start, to: $0.end, at: time) }
     }
 }
 
@@ -254,75 +289,167 @@ private struct LyricWordIndex: TextAttribute {
     let value: Int
 }
 
-/// Draws each word dimmed, then its sung part on top at full strength with a soft edge.
+/// Draws each word dimmed, then its sung part on top at full strength with a soft edge. A wave runs through the letters where the singing is.
 @available(iOS 18, *)
 private struct LyricRenderer: TextRenderer {
     /// Sung part of each word; words without an entry count as sung.
     let fills: [Double]
+    /// How strongly each word moves its letters; empty for still text.
+    let swells: [Double]
+    /// Height of the wave; 0 keeps the letters in place and leaves only the glow.
+    let lift: CGFloat
+    let glow: Double
     var unsung: Double
     /// Strength of the sung layer, so that a line fades in and out as a whole.
     var sung: Double
+
+    private static let edge: CGFloat = 14
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(unsung, sung) }
         set { (unsung, sung) = (newValue.first, newValue.second) }
     }
 
-    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-        let edge: CGFloat = 12
-        for line in layout {
-            // A word can be drawn in several runs, for example around an emoji; the sweep crosses them as one.
-            var bounds: [Int: CGRect] = [:]
-            for run in line {
-                guard let word = run[LyricWordIndex.self]?.value else { continue }
-                let rect = run.typographicBounds.rect
-                bounds[word] = bounds[word]?.union(rect) ?? rect
-            }
-            for run in line {
-                var dimmed = context
-                dimmed.opacity *= unsung
-                dimmed.draw(run)
+    /// Room for lifted letters and their glow.
+    var displayPadding: EdgeInsets { EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14) }
 
-                var lit = context
-                lit.opacity *= sung
-                if let word = run[LyricWordIndex.self]?.value, fills.indices.contains(word), fills[word] < 1, let rect = bounds[word] {
-                    guard fills[word] > 0 else { continue }
-                    let reach = (rect.width + edge) * fills[word]
-                    let isReversed = run.layoutDirection == .rightToLeft
-                    let end = isReversed ? rect.maxX - reach : rect.minX + reach
-                    let start = isReversed ? end + edge : end - edge
-                    lit.clipToLayer { mask in
-                        mask.fill(
-                            Path(rect.insetBy(dx: -edge, dy: -edge)),
-                            with: .linearGradient(Gradient(colors: [.white, .clear]), startPoint: CGPoint(x: start, y: 0), endPoint: CGPoint(x: end, y: 0))
-                        )
-                    }
-                }
-                lit.draw(run)
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout { draw(line, in: context) }
+    }
+
+    private func draw(_ line: Text.Layout.Line, in context: GraphicsContext) {
+        // A word can be drawn in several runs, for example around an emoji; the sweep crosses them as one.
+        var bounds: [Int: CGRect] = [:]
+        var reversed: Set<Int> = []
+        for run in line {
+            guard let word = run[LyricWordIndex.self]?.value else { continue }
+            let rect = run.typographicBounds.rect
+            bounds[word] = bounds[word]?.union(rect) ?? rect
+            if run.layoutDirection == .rightToLeft { reversed.insert(word) }
+        }
+        // Where the singing is, and how strongly it moves. Two words overlap while the wave passes from one to the next.
+        let crests: [(x: CGFloat, strength: Double)] = bounds.compactMap { word, rect in
+            guard swells.indices.contains(word), swells[word] > 0.01 else { return nil }
+            let way: CGFloat = rect.width * fills[word]
+            return (reversed.contains(word) ? rect.maxX - way : rect.minX + way, swells[word])
+        }
+        for run in line {
+            let word = run[LyricWordIndex.self]?.value
+            var lit = context
+            lit.opacity *= sung
+            var isSung = true
+            if let word, fills.indices.contains(word), fills[word] < 1, let rect = bounds[word] {
+                isSung = fills[word] > 0
+                if isSung { clip(&lit, to: rect, fill: fills[word], isReversed: reversed.contains(word)) }
             }
+            var dimmed = context
+            dimmed.opacity *= unsung
+
+            let area = run.typographicBounds.rect
+            let reach = max(1, area.height * 0.9)
+            guard crests.contains(where: { $0.x > area.minX - reach && $0.x < area.maxX + reach }) else {
+                dimmed.draw(run)
+                if isSung { lit.draw(run) }
+                continue
+            }
+            for letter in run {
+                let rect = letter.typographicBounds.rect
+                let height: Double = crests.reduce(0) { max($0, LyricsTiming.wave(at: Double((rect.midX - $1.x) / reach)) * $1.strength) }
+                if lift > 0 {
+                    move(dimmed, of: rect, by: height) { $0.draw(letter) }
+                } else {
+                    dimmed.draw(letter)
+                }
+                guard isSung else { continue }
+                var lit = lit
+                if height > 0.05 { lit.addFilter(.shadow(color: .primary.opacity(glow * height), radius: 9)) }
+                move(lit, of: rect, by: lift > 0 ? height : 0) { $0.draw(letter) }
+            }
+        }
+    }
+
+    private func move(_ context: GraphicsContext, of rect: CGRect, by height: Double, draw: (GraphicsContext) -> Void) {
+        var moved = context
+        let scale = 1 + 0.07 * height
+        moved.translateBy(x: rect.midX, y: rect.maxY - lift * height)
+        moved.scaleBy(x: scale, y: scale)
+        moved.translateBy(x: -rect.midX, y: -rect.maxY)
+        draw(moved)
+    }
+
+    private func clip(_ context: inout GraphicsContext, to rect: CGRect, fill: Double, isReversed: Bool) {
+        let edge = Self.edge
+        let reach = (rect.width + edge) * fill
+        let end = isReversed ? rect.maxX - reach : rect.minX + reach
+        let start = isReversed ? end + edge : end - edge
+        context.clipToLayer { mask in
+            mask.fill(
+                Path(rect.insetBy(dx: -edge, dy: -edge)),
+                with: .linearGradient(Gradient(colors: [.white, .clear]), startPoint: CGPoint(x: start, y: 0), endPoint: CGPoint(x: end, y: 0))
+            )
         }
     }
 }
 
-/// Three dots that light up one after another until the singing starts again.
+/// Three dots that breathe and light up one after another. They swell and vanish as the singing starts again.
 private struct Interlude: View {
     let line: LyricLine
 
     @Environment(AppServices.self) private var services
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !services.player.isPlaying)) { context in
-            let progress = LyricsTiming.fill(from: line.start, to: line.end, at: services.player.livePosition(at: context.date))
-            HStack(spacing: 8) {
+            let time = services.player.livePosition(at: context.date)
+            let progress = LyricsTiming.fill(from: line.start, to: line.end, at: time)
+            let leaving = LyricsTiming.eased((time - line.end + 0.7) / 0.7)
+            HStack(spacing: 10) {
                 ForEach(0..<3) { dot in
+                    let light = min(1, max(0, progress * 3 - Double(dot)))
                     Circle()
-                        .fill(Color.primary.opacity(0.35 + 0.65 * min(1, max(0, progress * 3 - Double(dot)))))
-                        .frame(width: 12, height: 12)
+                        .fill(Color.primary.opacity(0.3 + 0.7 * light))
+                        .frame(width: 15, height: 15)
+                        .scaleEffect(reduceMotion ? 1 : 0.8 + 0.2 * light + 0.12 * sin(time * 2.4 - Double(dot) * 0.7))
                 }
             }
+            .scaleEffect(reduceMotion ? 1 : 1 + 0.35 * sin(leaving * .pi) - leaving * 0.6, anchor: .leading)
+            .opacity(1 - leaving)
         }
-        .padding(.vertical, 18)
+        .padding(.vertical, 20)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Instrumental")
     }
+}
+
+/// Slow light behind the lyrics. Its colours are the player's own background, so the text stays as readable as without it.
+struct LyricsGlow: View {
+    let colors: [Color]
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isAway = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let side = max(proxy.size.width, proxy.size.height)
+            ZStack {
+                colors[2]
+                light(colors[1], side: side * 1.1)
+                    .offset(x: side * (isAway ? 0.3 : -0.35), y: side * (isAway ? 0.35 : 0.1))
+                    .animation(drift(17), value: isAway)
+                light(colors[0], side: side * 1.2)
+                    .offset(x: side * (isAway ? -0.25 : 0.2), y: side * (isAway ? 0 : -0.35))
+                    .animation(drift(11), value: isAway)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
+        }
+        .onAppear { if !reduceMotion { isAway = true } }
+        .accessibilityHidden(true)
+    }
+
+    private func light(_ color: Color, side: CGFloat) -> some View {
+        RadialGradient(colors: [color, color.opacity(0)], center: .center, startRadius: 0, endRadius: side / 2).frame(width: side, height: side)
+    }
+
+    private func drift(_ seconds: Double) -> Animation { .easeInOut(duration: seconds).repeatForever(autoreverses: true) }
 }
