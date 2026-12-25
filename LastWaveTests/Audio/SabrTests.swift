@@ -105,7 +105,7 @@ struct SabrTests {
     @Test func givesUpWhenYouTubeRefuses() async throws {
         let song = try Self.song.get()
         var status = Wire()
-        status.add(1, 3)
+        status.add(1, 2)
         var redirect = Wire()
         redirect.add(1, Data("https://example.com/videoplayback".utf8))
         for answer in [Self.part(58, status.data), Self.part(44, Data()), Self.part(43, redirect.data), Data([20, 0xFF, 1])] {

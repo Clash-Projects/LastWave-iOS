@@ -41,11 +41,11 @@ actor YouTubeStreamResolver: StreamResolving {
     private var premium: (session: YouTubeSession, isOn: Bool, until: Date)?
     private var checkingPremium: Task<Void, Never>?
 
-    /// Makes a proof-of-origin token for a video and a visitor.
-    typealias Token = @Sendable (_ video: String, _ visitor: String) async -> String?
+    /// Makes a proof-of-origin token for a video and a visitor, one that the check says yes to.
+    typealias Token = @Sendable (_ video: String, _ visitor: String, _ isAccepted: @escaping @Sendable (String) async -> Bool) async -> String?
 
     init(
-        tube: InnerTube = .shared, session: SessionBox? = nil, token: @escaping Token = { _, _ in nil },
+        tube: InnerTube = .shared, session: SessionBox? = nil, token: @escaping Token = { _, _, _ in nil },
         now: @escaping @Sendable () -> Date = { .now }
     ) {
         self.tube = tube
@@ -198,7 +198,6 @@ actor YouTubeStreamResolver: StreamResolving {
         }
 
         func found(_ stream: AudioStream) -> Found { Found(stream: stream, client: client.id, foundAt: now()) }
-        var proof: String?
         for candidate in candidates {
             guard client.isWeb, let scriptPath else {
                 if let stream = await checked(candidate.stream, isSmall: key.isSmall) { return found(stream) }
@@ -209,26 +208,38 @@ actor YouTubeStreamResolver: StreamResolving {
                   let url = try? await script.open(url: candidate.url, cipher: candidate.cipher, at: scriptPath) else { continue }
             stream.source = .remote(url, headers: headers)
             if let stream = await checked(stream, isSmall: key.isSmall) { return found(stream) }
-            // Only some songs need the token, and it takes a second or two to make.
-            guard let visitor else { continue }
-            if proof == nil { proof = await token(key.id, visitor) }
-            guard let proof else { continue }
-            stream.source = .remote(url.appending(queryItems: [URLQueryItem(name: "pot", value: proof)]), headers: headers)
+            // Only some songs need a token, and it takes seconds to make. An address that is merely slow doesn't.
+            guard client.takesToken, let visitor, !(await serves(url, headers: headers)) else { continue }
+            @Sendable func address(_ proof: String) -> URL { url.appending(queryItems: [URLQueryItem(name: "pot", value: proof)]) }
+            guard let proof = await token(key.id, visitor, { await self.serves(address($0), headers: headers) }) else { continue }
+            stream.source = .remote(address(proof), headers: headers)
             if let stream = await checked(stream, isSmall: key.isSmall) { return found(stream) }
         }
 
         guard var (plan, stream) = sabr else { return nil }
         if client.isWeb {
-            guard let scriptPath, let visitor, let url = try? await script.open(url: plan.url.absoluteString, cipher: nil, at: scriptPath) else { return nil }
-            if proof == nil { proof = await token(key.id, visitor) }
+            guard let scriptPath, let url = try? await script.open(url: plan.url.absoluteString, cipher: nil, at: scriptPath) else { return nil }
             plan.url = url
-            plan.token = proof.flatMap(Self.decoded)
         }
-        // From the middle: without a good token only the beginning comes.
-        let middle = plan.length / 2
-        guard (try? await RangeFetcher(plan).fetch(HybridRange(start: middle, end: middle + 1))) != nil else { return nil }
+        if await !Self.serves(plan) {
+            guard client.takesToken, let visitor else { return nil }
+            let shut = plan
+            let proof = await token(key.id, visitor) { proof in
+                var plan = shut
+                plan.token = Self.decoded(proof)
+                return await Self.serves(plan)
+            }
+            guard let proof else { return nil }
+            plan.token = Self.decoded(proof)
+        }
         stream.source = .sabr(plan)
         return found(stream)
+    }
+
+    /// Asks for the middle, because without the token it needs a song only begins.
+    private static func serves(_ plan: SabrPlan) async -> Bool {
+        let middle = plan.length / 2
+        return (try? await RangeFetcher(plan).fetch(HybridRange(start: middle, end: middle + 1))) != nil
     }
 
     // MARK: Premium
@@ -308,10 +319,10 @@ actor YouTubeStreamResolver: StreamResolving {
     /// YouTube Music's own web player, the only one that can carry an account.
     static let music = web("WEB_REMIX", "67", "1.20260707.12.00", userAgent: InnerTube.webUserAgent)
 
-    private static func web(_ name: String, _ number: String, _ version: String, userAgent: String, usesMusicHost: Bool = true) -> InnerTube.Client {
+    private static func web(_ name: String, _ number: String, _ version: String, userAgent: String, usesMusicHost: Bool = true, takesToken: Bool = true) -> InnerTube.Client {
         InnerTube.Client(
             id: name, name: name, number: number, version: version, key: "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30", userAgent: userAgent,
-            usesMusicHost: usesMusicHost, mediaHeaders: ["User-Agent": userAgent], isWeb: true
+            usesMusicHost: usesMusicHost, mediaHeaders: ["User-Agent": userAgent], isWeb: true, takesToken: takesToken
         )
     }
 
@@ -342,7 +353,8 @@ actor YouTubeStreamResolver: StreamResolving {
             music,
             web(
                 "TVHTML5_SIMPLY", "75", "1.0",
-                userAgent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)"
+                userAgent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)",
+                takesToken: false
             ),
             web(
                 "MWEB", "2", "2.20261011.05.00",

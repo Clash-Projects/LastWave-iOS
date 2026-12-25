@@ -55,8 +55,10 @@ actor InnerTube {
         var mediaHeaders: [String: String] = [:]
         /// Only offers audio inside a video file.
         var isProgressive = false
-        /// Runs YouTube's player script: its addresses are locked, and need a token on some songs.
+        /// Runs YouTube's player script: its addresses are locked.
         var isWeb = false
+        /// A proof-of-origin token opens the songs that its addresses otherwise stop after a minute.
+        var takesToken = false
 
         var origin: String { usesMusicHost ? "https://music.youtube.com" : "https://www.youtube.com" }
 

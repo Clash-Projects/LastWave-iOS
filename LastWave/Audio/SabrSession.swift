@@ -189,6 +189,8 @@ actor SabrSession {
     private func read(_ bytes: [UInt8]) throws -> (Bool, pause: Int) {
         var open: [UInt8: (start: Int64, isHead: Bool, isOurs: Bool, data: Data)] = [:]
         var gotMedia = false
+        var hasMoved = false
+        var wantsProof = false
         var pause = 0
         var offset = 0
         while offset < bytes.count {
@@ -217,11 +219,12 @@ actor SabrSession {
                 guard let address = try Wire.fields(of: part).data(1).flatMap({ URL(string: String(decoding: $0, as: UTF8.self)) }), Self.isAllowed(address)
                 else { throw [UInt8].damaged }
                 url = address
+                hasMoved = true
             case 57: // Something to send back.
                 let fields = try Wire.fields(of: part)
                 if let type = fields.number(1), let value = fields.data(3) { contexts[type] = (value, fields.number(4) == 1) }
             case 58: // Whether the proof was good enough.
-                if try Wire.fields(of: part).number(1) == 3 { throw LastWaveError.unplayable("YouTube wants proof that this is not a bot.") }
+                wantsProof = try Wire.fields(of: part).number(1) ?? 0 > 1
             case 44, 46: // An error, or "ask the player again".
                 throw LastWaveError.unplayable("YouTube refused to send this song.")
             case 59: // Which of those things to send.
@@ -232,6 +235,8 @@ actor SabrSession {
             default: break
             }
         }
+        // It may still send the beginning.
+        if wantsProof, !gotMedia, !hasMoved { throw LastWaveError.unplayable("YouTube wants proof that this is not a bot.") }
         return (gotMedia, pause)
     }
 

@@ -80,7 +80,7 @@ final class AppServices {
         let library = LibraryStore()
         let podcastStore = PodcastStore()
         let addons = AddonStore()
-        let youTube = YouTubeStreamResolver(session: accounts.session, token: { await YouTubeAttestation.shared.token(for: $0, visitor: $1) })
+        let youTube = YouTubeStreamResolver(session: accounts.session, token: { await YouTubeAttestation.shared.token(for: $0, visitor: $1, isAccepted: $2) })
         let downloads = DownloadManager(
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons, forDownloads: true), youTube]),
             writer: HybridFileWriter(),

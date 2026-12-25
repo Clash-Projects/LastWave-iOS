@@ -11,34 +11,54 @@ final class YouTubeAttestation: NSObject, WKNavigationDelegate {
     private var proving: Task<Void, any Error>?
     private var visitor: String?
     private var validUntil = Date.distantPast
+    /// How many proofs were made, to tell them apart.
+    private var proofs = 0
+    /// Whether the media hosts have taken a token of the current proof.
+    private var isProven = false
     private var restUntil = Date.distantPast
     private var opening: CheckedContinuation<Void, any Error>?
 
-    /// A token for one video; nil when YouTube doesn't accept the proof.
-    func token(for video: String, visitor: String) async -> String? {
-        // iOS stops web pages in the background, so this would wait for nothing.
-        guard Date.now > restUntil, UIApplication.shared.applicationState != .background else { return nil }
-        do {
-            if self.visitor != visitor || Date.now > validUntil || page == nil {
-                if self.visitor != visitor { proving = nil }
-                self.visitor = visitor
-                let task = if let proving { proving } else { Task { try await prove(video, visitor) } }
-                proving = task
-                defer { if proving == task { proving = nil } }
-                try await task.value
+    /// A token for one video that `isAccepted` has tried out. YouTube only believes about one proof in six that WebKit
+    /// makes, and hands out useless tokens for the others without a word, so this goes on until one works.
+    func token(for video: String, visitor: String, isAccepted: @Sendable (String) async -> Bool) async -> String? {
+        for _ in 0..<5 {
+            // iOS stops web pages in the background, so this would wait for nothing.
+            guard Date.now > restUntil, UIApplication.shared.applicationState != .background else { return nil }
+            do {
+                if self.visitor != visitor || Date.now > validUntil {
+                    if self.visitor != visitor { proving = nil }
+                    self.visitor = visitor
+                    let task = if let proving { proving } else { Task { try await prove(video, visitor) } }
+                    proving = task
+                    defer { if proving == task { proving = nil } }
+                    try await task.value
+                }
+                let proof = proofs
+                let token = try await run("return await lastwave.token(video)", ["video": video])
+                if await isAccepted(token) {
+                    if proof == proofs { isProven = true }
+                    return token
+                }
+                // A proof that has worked before is not to blame.
+                if isProven { return nil }
+                if proof == proofs { validUntil = .distantPast }
+            } catch {
+                page = nil
+                validUntil = .distantPast
+                restUntil = .now + 60
+                return nil
             }
-            return try await run("return await lastwave.token(video)", ["video": video])
-        } catch {
-            page = nil
-            validUntil = .distantPast
-            restUntil = .now + 60
-            return nil
         }
+        restUntil = .now + 300
+        return nil
     }
 
     private func prove(_ video: String, _ visitor: String) async throws {
-        try await open()
-        guard let seconds = Double(try await run("return String(await lastwave.prove(video, visitor))", ["video": video, "visitor": visitor])), seconds > 0 else { throw LastWaveError.badResponse("YouTube did not accept the proof.") }
+        isProven = false
+        proofs += 1
+        if page == nil { try await open() }
+        let answer = try await run("return String(await lastwave.prove(video, visitor))", ["video": video, "visitor": visitor])
+        guard let seconds = Double(answer), seconds > 0 else { throw LastWaveError.badResponse("YouTube did not accept the proof.") }
         validUntil = .now + max(60, seconds - 600)
     }
 
@@ -56,8 +76,6 @@ final class YouTubeAttestation: NSObject, WKNavigationDelegate {
             await configuration.websiteDataStore.httpCookieStore.setCookie(consent)
         }
         let page = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
-        // A web view's own name lacks the browser's, and YouTube then hands out proofs that its media hosts refuse.
-        page.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
         page.navigationDelegate = self
         self.page = page
         try await withCheckedThrowingContinuation { continuation in
@@ -78,6 +96,7 @@ final class YouTubeAttestation: NSObject, WKNavigationDelegate {
     /// iOS took the page's process away, and with it the proof.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         page = nil
+        validUntil = .distantPast
         opened(.failure(URLError(.cancelled)))
     }
 

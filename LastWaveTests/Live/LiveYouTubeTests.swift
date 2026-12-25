@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Synchronization
 import Testing
 @testable import LastWave
 
@@ -24,7 +25,7 @@ struct LiveYouTubeTests {
     private static let song = "dQw4w9WgXcQ"
     /// YouTube cuts this one off after a minute for web players without a token.
     private static let guarded = "_JZom_gVfuw"
-    private static let resolver = YouTubeStreamResolver(token: { await YouTubeAttestation.shared.token(for: $0, visitor: $1) })
+    private static let resolver = YouTubeStreamResolver(token: { await YouTubeAttestation.shared.token(for: $0, visitor: $1, isAccepted: $2) })
 
     /// Plays the start and a place far into the song, and listens whether there is any sound.
     private func listen(to source: StreamSource, at place: Double = 100) async throws {
@@ -62,34 +63,27 @@ struct LiveYouTubeTests {
         Issue.record("\(id): \(reasons)")
     }
 
-    @Test func aTokenOpensAGuardedSong() async throws {
-        let player = await InnerTube.shared.player()
-        let visitor = try #require(player.visitor)
-        let token = try #require(await YouTubeAttestation.shared.token(for: Self.guarded, visitor: visitor))
-        #expect(token.count > 80)
-        // What each step says, because "nothing that works" would not tell where it went wrong.
-        let path = try #require(player.script), script = YouTubePlayerScript(transport: .live)
-        for client in YouTubeStreamResolver.clients where client.isWeb {
-            let fields: InnerTube.Fields = [
-                "videoId": Self.guarded, "contentCheckOk": true, "racyCheckOk": true,
-                "playbackContext": ["contentPlaybackContext": ["signatureTimestamp": try await script.timestamp(at: path)]],
-            ]
-            let answer = JSONNode(try await InnerTube.shared.post("player", fields, as: client, visitor: visitor))
-            let state = answer["playabilityStatus"]
-            report("\(client.id): \(state["status"].string ?? "-") \(state["reason"].string ?? ""), \(answer["streamingData", "adaptiveFormats"].array.count) formats")
-            guard var (plan, _) = YouTubeStreamResolver.sabrPlan(in: answer, client: client, isSmall: false) else { continue }
-            plan.url = try await script.open(url: plan.url.absoluteString, cipher: nil, at: path)
-            for proof in [nil, Data(base64Encoded: token.replacing("-", with: "+").replacing("_", with: "/"))] {
-                plan.token = proof
-                let middle = HybridRange(start: plan.length / 2, end: plan.length / 2 + 1)
-                var result = "plays"
-                do { _ = try await SabrSession(plan).fetch(middle) } catch { result = "\(error)" }
-                report("\(client.id) SABR \(proof == nil ? "without" : "with") token: \(result)")
-            }
-        }
-        let stream = try #require(try await Self.resolver.ask(YouTubeStreamResolver.music, for: Self.guarded))
+    @Test func aSongThatWebPlayersCutOffPlays() async throws {
+        let stream = try await Self.resolver.stream(for: Track(id: Self.guarded, title: "", artists: []), quality: .high, fresh: false)
         report("guarded song: \(describe(stream))")
         try await listen(to: stream.source)
+    }
+
+    /// YouTube believes only some of WebKit's proofs, so whether one of the five tries works is reported and not required.
+    @Test func webKitMakesTokens() async throws {
+        let made = Mutex(0)
+        let visitor = try #require(await InnerTube.shared.player().visitor)
+        _ = await YouTubeAttestation().token(for: Self.guarded, visitor: visitor) { token in
+            made.withLock { $0 += token.count > 80 ? 1 : 0 }
+            return false
+        }
+        #expect(made.withLock { $0 } == 5)
+        if let stream = try await Self.resolver.ask(YouTubeStreamResolver.music, for: Self.guarded) {
+            report("guarded song through the web player: \(describe(stream))")
+            try await listen(to: stream.source)
+        } else {
+            report("guarded song through the web player: no token was accepted")
+        }
     }
 
     @Test(arguments: ["VISIONOS_1_02", "MWEB"])
@@ -97,7 +91,7 @@ struct LiveYouTubeTests {
         let client = try #require(YouTubeStreamResolver.clients.first { $0.id == id })
         if client.isWeb {
             // This one offers nothing else.
-            let stream = try #require(try await Self.resolver.ask(client, for: Self.guarded))
+            let stream = try #require(try await Self.resolver.ask(client, for: Self.song))
             guard case .sabr = stream.source else { Issue.record("came as \(describe(stream))"); return }
             try await listen(to: stream.source)
         } else {

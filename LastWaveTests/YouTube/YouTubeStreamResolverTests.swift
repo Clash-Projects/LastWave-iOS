@@ -36,6 +36,12 @@ struct YouTubeStreamResolverTests {
         """.utf8)
     }
 
+    /// An address that only the player script can open.
+    private static let locked = Data("""
+    {"streamingData":{"expiresInSeconds":"21540","adaptiveFormats":[{"itag":141,"mimeType":"audio/mp4; codecs=\\"mp4a.40.2\\"","bitrate":256000,
+    "signatureCipher":"s=ABCDEFGH&sp=sig&url=https%3A%2F%2Fr1.googlevideo.com%2Fvideoplayback%3Fexpire%3D\(Int(start.timeIntervalSince1970) + 21_600)%26clen%3D6800000%26n%3Dabcdefgh"}]}}
+    """.utf8)
+
     private static func refusal(_ reason: String) -> Data {
         Data(#"{"playabilityStatus":{"status":"ERROR","reason":"\#(reason)"}}"#.utf8)
     }
@@ -148,15 +154,26 @@ struct YouTubeStreamResolverTests {
         #expect(await fake.players.suffix(2) == ["VISIONOS 0.1", "VISIONOS 1.02"])
     }
 
+    @Test func goesOnUntilATokenOpensTheAddress() async throws {
+        let fake = FakeYouTube(
+            answer: { $0.clientVersion.hasPrefix("WEB_REMIX") && $0.url?.lastPathComponent == "player" ? (200, Self.locked) : (500, Data()) },
+            probe: { $0.url?.query()?.hasSuffix("&pot=good") == true ? 206 : 403 },
+            file: { $0.url?.path() == "/s/player/test/base.js" ? (200, YouTubePlayerScriptTests.source) : (404, Data()) }, hasScript: true
+        )
+        let resolver = YouTubeStreamResolver(tube: fake.tube, token: { video, visitor, isAccepted in
+            guard video == "AAAAAAAAAAA", visitor == "VISITOR0123456789=" else { return nil }
+            for token in ["bad", "worse", "good"] where await isAccepted(token) { return token }
+            return nil
+        }, now: { Self.start })
+        let stream = try await resolver.stream(for: track, quality: .high, fresh: false)
+        guard case .remote(let url, _) = stream.source else { Issue.record("not a file address"); return }
+        #expect(url.query()?.hasSuffix("&pot=good") == true)
+    }
+
     /// Made-up answers, because no real account may be used here.
     @Test func premiumAccountsGetTheirBetterFiles() async throws {
-        let expire = Int(Self.start.timeIntervalSince1970) + 21_600
-        let locked = Data("""
-        {"streamingData":{"expiresInSeconds":"21540","adaptiveFormats":[{"itag":141,"mimeType":"audio/mp4; codecs=\\"mp4a.40.2\\"","bitrate":256000,
-        "signatureCipher":"s=ABCDEFGH&sp=sig&url=https%3A%2F%2Fr1.googlevideo.com%2Fvideoplayback%3Fexpire%3D\(expire)%26clen%3D6800000%26n%3Dabcdefgh"}]}}
-        """.utf8)
         let fake = FakeYouTube(
-            answer: { $0.value(forHTTPHeaderField: "Authorization") == nil ? (200, Self.player()) : (200, locked) },
+            answer: { $0.value(forHTTPHeaderField: "Authorization") == nil ? (200, Self.player()) : (200, Self.locked) },
             file: { $0.url?.path() == "/s/player/test/base.js" ? (200, YouTubePlayerScriptTests.source) : (404, Data()) }, hasScript: true
         )
         let box = SessionBox()
