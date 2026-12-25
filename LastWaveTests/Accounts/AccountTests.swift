@@ -72,8 +72,8 @@ private let playerScript = #"""
     new l("libraryV3","query","\#(String(repeating: "a", count: 64))",null),new l("fetchPlaylist","query","\#(String(repeating: "b", count: 64))",null)
     """#
 
-/// Spotify with one playlist of `songs` songs.
-private func spotify(songs: Int = 3, isAnonymous: Bool = false) -> ServiceStub {
+/// Spotify with one playlist of `songs` songs. Its phone address may know no Canvas.
+private func spotify(songs: Int = 3, isAnonymous: Bool = false, phoneHasCanvas: Bool = true) -> ServiceStub {
     ServiceStub { request in
         let url = try #require(request.url)
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -87,12 +87,27 @@ private func spotify(songs: Int = 3, isAnonymous: Bool = false) -> ServiceStub {
             #expect(query("totpVer") == "12" && query("totpServer") == "028076")
             return .init(body: #"{"accessToken":"\#(bearer)","isAnonymous":\#(isAnonymous),"accessTokenExpirationTimestampMs":99999999999999}"#)
         case ("clienttoken.spotify.com", _): return .init(body: #"{"granted_token":{"token":"client","expires_after_seconds":3600}}"#)
+        case ("spclient.wg.spotify.com", "/canvaz-cache/v0/canvases"):
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(bearer)")
+            #expect(request.value(forHTTPHeaderField: "Accept") == "application/protobuf")
+            #expect(request.httpBody == Data("\n\u{11}\n\u{0F}spotify:track:1\n\u{11}\n\u{0F}spotify:track:4".utf8))
+            return .init(body: phoneHasCanvas ? "\nA\n\u{2}id\u{12}+https://canvaz.scdn.co/upload/a/b_1.cnvs.mp4*\u{F}spotify:track:1" : "\u{10}\u{3}")
+        case ("api-partner.spotify.com", "/pathfinder/v2/query"):
+            #expect(JSONNode(request.httpBody ?? Data())["variables", "trackUri"].string == "spotify:track:1")
+            return .init(body: #"{"data":{"trackUnion":{"canvas":{"type":"VIDEO","url":"https://canvaz.scdn.co/web.cnvs.mp4"}}}}"#)
         case ("api-partner.spotify.com", _):
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(bearer)")
             #expect(request.value(forHTTPHeaderField: "Cookie") == nil)
             let offset = JSONNode(Data(query("variables").utf8))["offset"].int ?? 0
             switch query("operationName") {
             case "profileAttributes": return .init(body: #"{"data":{"me":{"profile":{"name":"Listener"}}}}"#)
+            case "searchTracks":
+                func hit(_ title: String, _ album: String, _ id: Int) -> String {
+                    #"{"item":{"data":{"uri":"spotify:track:\#(id)","name":"\#(title)","duration":{"totalMilliseconds":200040},"artists":{"items":[{"profile":{"name":"Artist"}}]},"albumOfTrack":{"name":"\#(album)"}}}}"#
+                }
+                // The first one is how another search of Spotify's answers: without names.
+                let hits = [#"{"item":{"data":{"uri":"spotify:track:9"}}}"#, hit("Other Tune", "Album", 2), hit("Song (Remix)", "Album", 3), hit("Song", "Album", 1), hit("Song", "Summer", 4)]
+                return .init(body: #"{"data":{"searchV2":{"tracksV2":{"items":[\#(hits.joined(separator: ","))]}}}}"#)
             case "libraryV3":
                 return .init(body: #"""
                     {"data":{"me":{"libraryV3":{"totalCount":2,"items":[
@@ -129,6 +144,13 @@ struct SpotifyClientTests {
         #expect(list.rows.last == ImportedRow(title: "Song 229", artist: "A, B", album: "Album", duration: 200.5))
         // One sign-in serves all requests.
         #expect(server.requests(to: "/api/token").count == 1)
+    }
+
+    @Test(arguments: [(true, "https://canvaz.scdn.co/upload/a/b_1.cnvs.mp4"), (false, "https://canvaz.scdn.co/web.cnvs.mp4")])
+    func theCanvasOfTheRightSongIsFound(phoneHasCanvas: Bool, address: String) async throws {
+        let client = SpotifyClient(cookie: "cookie", fetch: spotify(phoneHasCanvas: phoneHasCanvas).fetch, sleep: { _ in })
+        let song = SongIdentity(stubTrack("Song", by: "Artist", album: "Album", duration: 200))
+        #expect(try await client.canvas(for: song) == CanvasLoop(url: try #require(URL(string: address)), isTall: true))
     }
 
     @Test func aDeadCookieCountsAsSignedOut() async {

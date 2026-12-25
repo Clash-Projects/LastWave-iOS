@@ -4,6 +4,9 @@ import Foundation
 actor CanvasRepository: CanvasProviding {
     private struct Answer {
         var canvas: CanvasLoop?
+        /// A miss can also mean that a service was down, and Apple's cover that Spotify was, so those don't count for long.
+        var isFinal: Bool
+        var hadSpotify: Bool
         var date = Date.now
     }
 
@@ -22,14 +25,16 @@ actor CanvasRepository: CanvasProviding {
 
     func canvas(for track: Track) async -> CanvasLoop? {
         guard track.podcast == nil else { return nil }
-        // A miss can also mean that a service was down, so it doesn't count for long.
-        if let answer = answers[track.id], answer.canvas != nil || answer.date.timeIntervalSinceNow > -600 { return answer.canvas }
+        let client = await spotify()
+        if let answer = answers[track.id], answer.hadSpotify == (client != nil), answer.isFinal || answer.date.timeIntervalSinceNow > -600 {
+            return answer.canvas
+        }
         var canvas: CanvasLoop?
-        if let client = await spotify() { canvas = try? await client.canvas(for: SongIdentity(track)) }
+        if let client { canvas = try? await client.canvas(for: SongIdentity(track)) }
         if canvas == nil, !Task.isCancelled { canvas = try? await apple.canvas(for: track) }
         if Task.isCancelled { return canvas }
         if answers.count > 200 { answers = [:] }
-        answers[track.id] = Answer(canvas: canvas)
+        answers[track.id] = Answer(canvas: canvas, isFinal: canvas?.isTall ?? false || client == nil && canvas != nil, hadSpotify: client != nil)
         return canvas
     }
 }

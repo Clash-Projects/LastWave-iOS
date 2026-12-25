@@ -133,19 +133,44 @@ actor SpotifyClient {
     // MARK: Canvas
 
     func canvas(for song: SongIdentity) async throws -> CanvasLoop? {
-        guard let term = SongMatcher.queries(for: song).first else { return nil }
+        var uris: [String] = []
+        for term in SongMatcher.queries(for: song).prefix(2) where uris.isEmpty { uris = try await tracks(like: song, term: term) }
+        guard let best = uris.first else { return nil }
+        // The phone app's address first, the web player's as a second chance.
+        if let url = try? await phoneCanvas(of: uris) { return CanvasLoop(url: url, isTall: true) }
+        let answer = try await query("canvas", #"{"trackUri":"\#(best)"}"#, isPosted: true)["data", "trackUnion", "canvas", "url"].string
+        guard let answer, let url = URL(string: answer), url.scheme == "https", url.pathExtension.lowercased() == "mp4" else { return nil }
+        return CanvasLoop(url: url, isTall: true)
+    }
+
+    /// Addresses of the same recording, best first. A song is often on several albums, of which not all have a Canvas.
+    private func tracks(like song: SongIdentity, term: String) async throws -> [String] {
         let words = String(decoding: try JSONEncoder().encode(term), as: UTF8.self)
-        let hits = try await query("assistedCurationSearch", #"{"term":\#(words),"offset":0,"limit":5,"numberOfTopResults":5}"#)
+        let hits = try await query("searchTracks", """
+            {"searchTerm":\(words),"offset":0,"limit":10,"numberOfTopResults":5,"includeAudiobooks":false,"includePreReleases":false}
+            """)
         let rated = hits["data", "searchV2", "tracksV2", "items"].array.compactMap { hit -> (uri: String, score: Int)? in
             let data = hit["item", "data"]
-            guard let row = Self.song(data), let uri = data["uri"].string ?? data["id"].string.map({ "spotify:track:\($0)" }) else { return nil }
+            guard let row = Self.song(data), let uri = data["uri"].string, uri.hasPrefix("spotify:track:") else { return nil }
             let found = SongIdentity(title: row.title, artist: row.artist, album: row.album ?? "", duration: row.duration ?? 0)
             return SongMatcher.score(found, for: song).map { (uri, $0) }
         }
-        guard let best = rated.max(by: { $0.score < $1.score }) else { return nil }
-        let answer = try await query("canvas", #"{"trackUri":"\#(best.uri)"}"#, isPosted: true)["data", "trackUnion", "canvas", "url"].string
-        guard let answer, let url = URL(string: answer), url.scheme == "https", url.pathExtension.lowercased() == "mp4" else { return nil }
-        return CanvasLoop(url: url, isTall: true)
+        return Array(MusicParser.uniqueValues(rated.sorted { $0.score > $1.score }.map(\.uri)).prefix(3))
+    }
+
+    /// Asks in Protocol Buffers: a list of messages with one text each.
+    private func phoneCanvas(of uris: [String]) async throws -> URL? {
+        guard let url = URL(string: "https://spclient.wg.spotify.com/canvaz-cache/v0/canvases") else { return nil }
+        func field(_ content: Data) -> Data { Data([0x0A, UInt8(content.count)]) + content }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = uris.map { field(field(Data($0.utf8))) }.reduce(Data(), +)
+        request.setValue("application/protobuf", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/protobuf", forHTTPHeaderField: "Accept")
+        request.setValue("Spotify/9.0.34.593 iOS/18.4 (iPhone15,3)", forHTTPHeaderField: "User-Agent")
+        // The answer holds only canvases of these songs, so the first video in it will do. Some canvases are pictures.
+        let answer = String(decoding: try await send(request), as: UTF8.self)
+        return answer.firstMatch(of: /https:\/\/[A-Za-z0-9.\-]+\/[A-Za-z0-9._~\/%\-]+?\.mp4/).flatMap { URL(string: String($0.output)) }
     }
 
     // MARK: Requests
@@ -192,8 +217,9 @@ actor SpotifyClient {
             var request = request
             request.setValue("Bearer \(try await accessToken())", forHTTPHeaderField: "Authorization")
             request.setValue(await clientToken(), forHTTPHeaderField: "Client-Token")
-            request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            for (name, value) in ["User-Agent": Self.userAgent, "Accept": "application/json"] where request.value(forHTTPHeaderField: name) == nil {
+                request.setValue(value, forHTTPHeaderField: name)
+            }
             let (data, response) = try await fetch(request)
             switch response.statusCode {
             case 200..<300: return data
@@ -352,7 +378,7 @@ actor SpotifyClient {
         "libraryV3": "390c78e5b951029bad359785e69b07b536a509c581cbcd0aded5e5067f187455",
         "fetchLibraryTracks": "087278b20b743578a6262c2b0b4bcd20d879c503cc359a2285baf083ef944240",
         "profileAttributes": "08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0",
-        "assistedCurationSearch": "f78953bf9207d73493c27284103f5aeb6e728876d5793851bf79bc706127ff70",
+        "searchTracks": "bc1ca2fcd0ba1013a0fc88e6cc4f190af501851e3dafd3e1ef85840297694428",
         "canvas": "575138ab27cd5c1b3e54da54d0a7cc8d85485402de26340c2145f0f6bb5e7a9f",
     ]
 }
