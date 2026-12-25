@@ -22,7 +22,7 @@ struct VideoScreen: View {
         .overlay(alignment: .topTrailing) {
             // Beside the video player's own controls, which have no way out.
             Button("Close Video", systemImage: "xmark") { dismiss() }
-                .buttonStyle(WaveCircleStyle())
+                .buttonStyle(WaveCircleStyle(isGlass: true))
                 .padding(.horizontal, Metrics.margin)
         }
         .environment(\.colorScheme, .dark)

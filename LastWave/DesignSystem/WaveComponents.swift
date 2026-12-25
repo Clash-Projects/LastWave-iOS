@@ -57,15 +57,18 @@ struct WavePillStyle: ButtonStyle {
 struct WaveCircleStyle: ButtonStyle {
     var side: CGFloat = 44
     var isProminent = false
+    /// For a button that floats over content.
+    var isGlass = false
 
     func makeBody(configuration: Configuration) -> some View {
         PressableLabel(configuration: configuration) {
-            configuration.label
+            let symbol = configuration.label
                 .labelStyle(.iconOnly)
                 .font(.system(size: side * 0.4, weight: .semibold))
                 .foregroundStyle(isProminent ? Color.waveOnAccent : Color.primary)
                 .frame(width: side, height: side)
-                .background(isProminent ? Color.waveAccent : Color.waveControl, in: .circle)
+            let fill = isProminent ? Color.waveAccent : Color.waveControl
+            Group { if isGlass { symbol.liquidGlass(or: fill) } else { symbol.background(fill, in: .circle) } }
                 .frame(minWidth: Metrics.minTapTarget, minHeight: Metrics.minTapTarget)
         }
     }

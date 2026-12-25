@@ -27,13 +27,20 @@ struct BottomBar: View {
         .padding(.bottom, Self.gap)
         .frame(maxWidth: .infinity)
         .background {
-            // Content is gone by the middle of the upper pill, so nothing shows between the two.
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.waveBackground.opacity(0), .waveBackground], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 60)
-                Color.waveBackground
+            Group {
+                if #available(iOS 26, *) {
+                    // Glass needs the content behind it.
+                    LinearGradient(colors: [.waveBackground.opacity(0), .waveBackground.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+                } else {
+                    // Content is gone by the middle of the upper pill, so nothing shows between the two.
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.waveBackground.opacity(0), .waveBackground], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 60)
+                        Color.waveBackground
+                    }
+                    .padding(.top, -28)
+                }
             }
-            .padding(.top, -28)
             .ignoresSafeArea()
             .allowsHitTesting(false)
         }
@@ -62,7 +69,7 @@ private struct Dock: View {
                     .padding(.horizontal, isOn ? 18 : 0)
                     .frame(minWidth: 56, minHeight: Self.height - 12)
                     .background {
-                        if isOn { Capsule().fill(Color.waveControl).matchedGeometryEffect(id: "selection", in: pill) }
+                        if isOn { Capsule().fill(.primary.opacity(0.1)).matchedGeometryEffect(id: "selection", in: pill) }
                     }
                     .contentShape(.rect)
                 }
@@ -73,9 +80,7 @@ private struct Dock: View {
             }
         }
         .padding(6)
-        .background(Color.waveCard, in: .capsule)
-        .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.14), radius: 16, y: 6)
+        .dockSurface()
         // The bar has a fixed height; larger sizes use the large content viewer, as a system tab bar does.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .contain)
@@ -87,6 +92,19 @@ private struct Dock: View {
             navigator.paths[tab] = []
         } else {
             withAnimation(reduceMotion ? nil : .snappy(extraBounce: 0.1)) { navigator.tab = tab }
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func dockSurface() -> some View {
+        if #available(iOS 26, *) {
+            liquidGlass(or: .waveCard)
+        } else {
+            background(Color.waveCard, in: .capsule)
+                .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+                .shadow(color: .black.opacity(0.14), radius: 16, y: 6)
         }
     }
 }

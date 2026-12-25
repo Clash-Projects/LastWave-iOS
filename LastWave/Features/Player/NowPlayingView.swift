@@ -148,19 +148,20 @@ private struct TopButtons: View {
     var body: some View {
         HStack {
             Button("Close Player", systemImage: "chevron.down") { navigator.isNowPlayingOpen = false }
-                .buttonStyle(WaveCircleStyle())
+                .buttonStyle(WaveCircleStyle(isGlass: true))
             Spacer()
             if let track {
                 Menu("More", systemImage: "ellipsis") {
                     TrackMenu(track: track)
                     Section {
+                        Button("Jam", systemImage: "person.2.wave.2.fill") { navigator.open(.jam) }
                         SpeedPicker()
                         Menu("Sleep Timer", systemImage: "moon.zzz") { SleepTimerOptions() }
                         Button("Between Songs", systemImage: "arrow.triangle.merge") { navigator.open(.mixing) }
                     }
                 }
                 .menuStyle(.button)
-                .buttonStyle(WaveCircleStyle())
+                .buttonStyle(WaveCircleStyle(isGlass: true))
             }
         }
         .padding(.horizontal, Metrics.margin)

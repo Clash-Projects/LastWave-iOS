@@ -35,6 +35,9 @@ struct SettingsView: View {
                 Toggle("Moving Covers", isOn: $settings.showsCanvas).waveToggle()
             }
             ConnectedGroup(title: "Lyrics", footer: LyricsReadingRows.footer) { LyricsReadingRows(settings: settings) }
+            ConnectedGroup(title: "Jam", footer: "Listen to the same songs with others at the same time.") {
+                RouteRow(title: "Room", value: services.jam.room.map { $0.name.isEmpty ? $0.code : $0.name } ?? "None", route: .jam)
+            }
             ConnectedGroup(title: "Accounts", footer: "Playlists and liked songs from YouTube Music and Spotify.") {
                 RouteRow(title: "Connected", value: connectedAccounts, route: .accounts)
             }

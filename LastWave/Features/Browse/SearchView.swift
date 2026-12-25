@@ -64,7 +64,7 @@ private struct SearchScreen: View {
         }
         .padding(.horizontal, 18)
         .frame(minHeight: 52)
-        .background(Color.waveControl, in: .capsule)
+        .liquidGlass(or: .waveControl)
         .contentShape(.capsule)
         .onTapGesture { isFocused = true }
     }

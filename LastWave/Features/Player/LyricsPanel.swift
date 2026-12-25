@@ -136,9 +136,9 @@ private struct LyricsList: View {
     private var tools: some View {
         HStack(spacing: 8) {
             Button("Lyrics Options", systemImage: "slider.horizontal.3") { navigator.showsLyricsOptions = true }
-                .buttonStyle(WaveCircleStyle())
+                .buttonStyle(WaveCircleStyle(isGlass: true))
             Button("Share Lyrics", systemImage: "square.and.arrow.up") { navigator.sharesLyrics = true }
-                .buttonStyle(WaveCircleStyle())
+                .buttonStyle(WaveCircleStyle(isGlass: true))
         }
         .padding(.horizontal, Metrics.margin)
         .padding(.bottom, 8)

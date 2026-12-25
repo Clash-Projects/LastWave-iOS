@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The pill above the dock: the current song, on a quiet version of its cover's colour.
+/// The pill above the dock: the current song on glass, or before iOS 26 on a quiet version of its cover's colour.
 struct MiniPlayer: View {
     static let height: CGFloat = 64
     static let zoomID = "player"
@@ -46,11 +46,8 @@ struct MiniPlayer: View {
         }
         .padding(.horizontal, 8)
         .frame(height: Self.height)
-        .background(surface, in: .capsule)
         .overlay(alignment: .bottom) { ProgressLine().padding(.horizontal, 30).padding(.bottom, 3) }
-        .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
-        .zoomSource(in: zoom, surface: surface)
-        .shadow(color: .black.opacity(0.14), radius: 16, y: 6)
+        .pill(surface, zoom: zoom)
         .contentShape(.capsule)
         // The bar has a fixed height; larger sizes use the large content viewer, as a system tab bar does.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -98,6 +95,19 @@ private struct ProgressLine: View {
 }
 
 private extension View {
+    @ViewBuilder
+    func pill(_ surface: Color, zoom: Namespace.ID) -> some View {
+        if #available(iOS 26, *) {
+            matchedTransitionSource(id: MiniPlayer.zoomID, in: zoom) { $0.clipShape(.rect(cornerRadius: MiniPlayer.height / 2)) }
+                .liquidGlass(or: surface)
+        } else {
+            background(surface, in: .capsule)
+                .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+                .zoomSource(in: zoom, surface: surface)
+                .shadow(color: .black.opacity(0.14), radius: 16, y: 6)
+        }
+    }
+
     @ViewBuilder
     func zoomSource(in zoom: Namespace.ID, surface: Color) -> some View {
         if #available(iOS 18, *) {

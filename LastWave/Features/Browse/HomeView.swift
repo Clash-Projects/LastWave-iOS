@@ -62,7 +62,12 @@ private struct Greeting: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            HStack(alignment: .top, spacing: 8) {
+            HStack(spacing: 12) {
+                WaveMark()
+                    .fill(.primary)
+                    .aspectRatio(WaveMark.ratio, contentMode: .fit)
+                    .frame(height: Metrics.minTapTarget)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.text(for: context.date))
                         .waveFont(.display)
@@ -74,15 +79,13 @@ private struct Greeting: View {
                         .foregroundStyle(Color.waveSecondary)
                 }
                 Spacer(minLength: 0)
-                NavigationLink(value: Route.jam) { Label("Jam", systemImage: "person.2.wave.2.fill") }
-                    .buttonStyle(WaveCircleStyle(isProminent: services.jam.room != nil))
                 if services.hasProfile {
                     NavigationLink(value: Route.settings) { ProfilePicture(side: Metrics.minTapTarget) }
                         .buttonStyle(WaveCardStyle())
                         .accessibilityLabel("Settings")
                 } else {
                     NavigationLink(value: Route.settings) { Label("Settings", systemImage: "gearshape.fill") }
-                        .buttonStyle(WaveCircleStyle())
+                        .buttonStyle(WaveCircleStyle(isGlass: true))
                 }
             }
         }
