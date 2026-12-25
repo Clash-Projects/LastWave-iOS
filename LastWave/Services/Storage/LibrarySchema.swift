@@ -40,8 +40,15 @@ struct LibraryDatabase: Sendable {
     enum Change: Sendable {
         /// `movesToTop` false keeps the entry's place in its list.
         case put(LibraryList, id: String, date: Date, movesToTop: Bool, any Encodable & Sendable)
+        case putAll(LibraryList, [Row])
         case remove(LibraryList, ids: [String])
         case clear(LibraryList)
+    }
+
+    struct Row: Sendable {
+        var id: String
+        var date: Date
+        var value: any Encodable & Sendable
     }
 
     private static let log = Logger(subsystem: "in.clashprojects.lastwave", category: "library")
@@ -107,6 +114,19 @@ struct LibraryDatabase: Sendable {
                     if movesToTop { record.date = date }
                 } else {
                     context.insert(LibraryRecord(key: key, list: list.rawValue, date: date, payload: payload))
+                }
+            case .putAll(let list, let rows):
+                let name = list.rawValue
+                let saved = try context.fetch(FetchDescriptor<LibraryRecord>(predicate: #Predicate<LibraryRecord> { $0.list == name }))
+                let records = Dictionary(saved.map { ($0.key, $0) }) { first, _ in first }
+                for row in rows {
+                    let payload = try JSONEncoder().encode(row.value)
+                    let key = "\(name)/\(row.id)"
+                    if let record = records[key] {
+                        record.payload = payload
+                    } else {
+                        context.insert(LibraryRecord(key: key, list: name, date: row.date, payload: payload))
+                    }
                 }
             case .remove(let list, let ids):
                 let keys = ids.map { "\(list.rawValue)/\($0)" }

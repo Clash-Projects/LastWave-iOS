@@ -1,7 +1,8 @@
 import Foundation
 
 /// Read-only walk over an untyped answer. Missing pieces give empty nodes instead of errors.
-struct JSONNode {
+/// Unchecked, since the compiler can't see that parsed JSON never changes.
+struct JSONNode: @unchecked Sendable {
     private let raw: Any?
 
     init(_ data: Data) { raw = try? JSONSerialization.jsonObject(with: data) }
@@ -17,6 +18,14 @@ struct JSONNode {
     var double: Double? { (raw as? NSNumber)?.doubleValue ?? (raw as? String).flatMap(Double.init) }
     var int: Int? { double.flatMap { Int(exactly: $0) } }
     var bool: Bool { (raw as? NSNumber)?.boolValue ?? false }
+
+    /// The object's own text values.
+    var strings: [String: String] {
+        guard let object = raw as? NSDictionary else { return [:] }
+        return object.reduce(into: [:]) { result, entry in
+            if let name = entry.key as? String, let value = entry.value as? String { result[name] = value }
+        }
+    }
 
     /// Every value stored under `key`, at any depth. Only values that share a list keep their order.
     func all(_ key: String) -> [JSONNode] {

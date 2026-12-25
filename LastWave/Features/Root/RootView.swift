@@ -4,6 +4,7 @@ struct RootView: View {
     let initialScreen: LaunchOptions.Screen?
 
     @Environment(AppServices.self) private var services
+    @Environment(\.scenePhase) private var scenePhase
     @State private var navigator = Navigator()
     @Namespace private var zoom
 
@@ -16,6 +17,7 @@ struct RootView: View {
             }
         }
         .environment(navigator)
+        .onChange(of: scenePhase, initial: true) { if scenePhase == .active { services.sync.refresh() } }
         .onOpenURL { navigator.open($0, hasSong: services.player.current != nil) }
     }
 
@@ -96,6 +98,8 @@ extension Navigator {
         case .addons: paths[.home] = [.settings, .addons]
         case .equalizer: paths[.home] = [.settings, .equalizer]
         case .scrobbling: paths[.home] = [.settings, .scrobbling]
+        case .accounts: paths[.home] = [.settings, .accounts]
+        case .importing: paths[.home] = [.settings, .importing]
         case .nowPlaying: isNowPlayingOpen = true
         case .lyrics:
             nowPlayingPanel = .lyrics

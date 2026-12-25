@@ -134,4 +134,10 @@ protocol MusicCatalog: Sendable {
     func playlist(id: String) async throws -> PlaylistDetail
     /// Endless-play continuation for a song; excludes the song itself.
     func radio(for track: Track) async throws -> [Track]
+    /// Nil when the ID is not a song that can be played.
+    func track(id: Track.ID) async throws -> Track?
+}
+
+extension MusicCatalog {
+    func track(id: Track.ID) async throws -> Track? { nil }
 }

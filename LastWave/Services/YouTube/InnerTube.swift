@@ -37,7 +37,7 @@ struct HTTPTransport: Sendable {
     }
 }
 
-/// YouTube's private API, signed out. Holds the visitor session that the catalogue and the player share.
+/// YouTube's private API. Signed out unless a call brings a session. Holds the visitor session that the catalogue and the player share.
 actor InnerTube {
     static let shared = InnerTube()
 
@@ -82,7 +82,7 @@ actor InnerTube {
 
     /// Posts as `client`, or as YouTube Music on the web when nil.
     func post(
-        _ endpoint: String, _ fields: Fields, as client: Client? = nil,
+        _ endpoint: String, _ fields: Fields, as client: Client? = nil, session: YouTubeSession? = nil,
         attempts: Int = 2, timeout: TimeInterval = 15
     ) async throws -> Data {
         let config = await currentConfig()
@@ -91,11 +91,12 @@ actor InnerTube {
         var failures = 0
         while true {
             do {
-                let request = try makeRequest(endpoint, fields, client, visitorData: config.visitorData, clean: clean, timeout: timeout)
+                let request = try makeRequest(endpoint, fields, client, session: session, visitorData: config.visitorData, clean: clean, timeout: timeout)
                 let (data, response) = try await transport.data(request)
                 switch response.statusCode {
                 case 200..<300:
-                    remember(data, afterCleanRetry: clean, sent: config.visitorData)
+                    // A visitor that belongs to an account must not leak into signed-out calls.
+                    if session == nil { remember(data, afterCleanRetry: clean, sent: config.visitorData) }
                     return data
                 case 400 where !clean:
                     // Nearly always the device's language or a stale visitor: resend once without them.
@@ -131,7 +132,7 @@ actor InnerTube {
     // MARK: Requests
 
     private func makeRequest(
-        _ endpoint: String, _ fields: Fields, _ client: Client,
+        _ endpoint: String, _ fields: Fields, _ client: Client, session: YouTubeSession? = nil,
         visitorData: String?, clean: Bool, timeout: TimeInterval
     ) throws -> URLRequest {
         guard let url = URL(string: "\(client.origin)/youtubei/v1/\(endpoint)?key=\(client.key)&prettyPrint=false") else {
@@ -164,7 +165,23 @@ actor InnerTube {
             "Cookie": Self.consentCookie,
         ] { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue(visitorData, forHTTPHeaderField: "X-Goog-Visitor-Id")
+        for (name, value) in session?.headers(origin: client.origin) ?? [:] {
+            request.setValue(name == "Cookie" ? "\(Self.consentCookie); \(value)" : value, forHTTPHeaderField: name)
+        }
         return request
+    }
+
+    /// A page of the site itself, as the signed-in browser would load it.
+    func page(_ path: String, session: YouTubeSession) async throws -> Data {
+        guard let url = URL(string: "https://music.youtube.com/\(path)") else { throw URLError(.badURL) }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        for (name, value) in session.headers(origin: "https://music.youtube.com") { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue(Self.webUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        request.setValue("https://music.youtube.com/", forHTTPHeaderField: "Referer")
+        let (data, response) = try await transport.data(request)
+        guard response.statusCode == 200 else { throw LastWaveError.http(status: response.statusCode) }
+        return data
     }
 
     /// InnerTube refuses language and region codes it does not know.

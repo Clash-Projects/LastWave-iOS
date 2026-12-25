@@ -2,12 +2,29 @@ import Foundation
 
 struct YouTubeCatalog: MusicCatalog {
     private let tube: InnerTube
+    /// Used for every request. The app's own catalogue has none, so that songs play the same with and without a login.
+    private let session: YouTubeSession?
+    /// Whose home page to show, when someone is signed in.
+    private let listener: SessionBox?
 
-    init(tube: InnerTube = .shared) { self.tube = tube }
+    init(tube: InnerTube = .shared, session: YouTubeSession? = nil, listener: SessionBox? = nil) {
+        self.tube = tube
+        self.session = session
+        self.listener = listener
+    }
 
     // MARK: Home
 
     func home(continuation: String?) async throws -> HomePage {
+        if let session = listener?.current {
+            do {
+                return try await YouTubeCatalog(tube: tube, session: session).home(continuation: continuation)
+            } catch {
+                try Task.checkCancellation()
+                // A next page only fits the list it belongs to.
+                if continuation != nil { throw error }
+            }
+        }
         let list: JSONNode
         if let continuation {
             list = try await post("browse", ["continuation": continuation])["continuationContents", "sectionListContinuation"]
@@ -218,6 +235,11 @@ struct YouTubeCatalog: MusicCatalog {
         return queue.tracks.filter { $0.id != track.id }
     }
 
+    /// What YouTube Music knows about one song.
+    func track(id: Track.ID) async throws -> Track? {
+        try await loadQueue(["videoId": id]).tracks.first { $0.id == id }
+    }
+
     private func mix(_ id: String) async throws -> PlaylistDetail {
         let queue = try await loadQueue(["playlistId": id])
         guard let first = queue.tracks.first else { throw LastWaveError.notFound("This mix is not available.") }
@@ -237,7 +259,7 @@ struct YouTubeCatalog: MusicCatalog {
     // MARK: Requests
 
     private func post(_ endpoint: String, _ fields: InnerTube.Fields, attempts: Int = 2) async throws -> JSONNode {
-        JSONNode(try await tube.post(endpoint, fields, attempts: attempts))
+        JSONNode(try await tube.post(endpoint, fields, session: session, attempts: attempts))
     }
 
     private func browse(_ id: String, params: String? = nil) async throws -> JSONNode {
@@ -252,8 +274,12 @@ struct YouTubeCatalog: MusicCatalog {
 
     /// Follows a list to its end. A page that keeps failing leaves the songs loaded so far.
     private func allTracks(in list: JSONNode) async throws -> [Track] {
-        var rows = list["contents"].array
-        var tracks = MusicParser.tracks(rows)
+        MusicParser.tracks(try await allRows(in: list, mustBeComplete: false))
+    }
+
+    private func allRows(in list: JSONNode, mustBeComplete: Bool) async throws -> [JSONNode] {
+        var rows = list["contents"].array + list["items"].array
+        var all = rows
         var token = MusicParser.continuation(list, rows: rows)
         var seen = Set<String>()
         while let current = token, seen.count < 600, seen.insert(current).inserted {
@@ -262,16 +288,55 @@ struct YouTubeCatalog: MusicCatalog {
                 page = try await post("browse", ["continuation": current], attempts: 3)
             } catch {
                 try Task.checkCancellation()
+                if mustBeComplete { throw error }
                 break
             }
-            let shelf = ["musicPlaylistShelfContinuation", "musicShelfContinuation"]
+            let shelf = ["musicPlaylistShelfContinuation", "musicShelfContinuation", "gridContinuation"]
                 .map { page["continuationContents", $0] }.first(where: \.exists)
-            rows = shelf?["contents"].array
+            rows = shelf.map { $0["contents"].array + $0["items"].array }
                 ?? page["onResponseReceivedActions"].array.flatMap { $0["appendContinuationItemsAction", "continuationItems"].array }
-            tracks += MusicParser.tracks(rows)
+            all += rows
             token = MusicParser.continuation(shelf ?? page, rows: rows)
         }
-        return MusicParser.unique(tracks)
+        if mustBeComplete, token != nil { throw LastWaveError.badResponse("YouTube Music sent only a part of this playlist.") }
+        return all
+    }
+
+    // MARK: The signed-in library
+
+    func savedPlaylists() async throws -> [PlaylistSummary] {
+        let root = try await signedInPage("FEmusic_liked_playlists")
+        guard let grid = root["contents"].all("gridRenderer").first else { return [] }
+        return MusicParser.unique(try await allRows(in: grid, mustBeComplete: false).compactMap { row -> PlaylistSummary? in
+            // Liked songs have their own place, and episodes saved for later are not songs.
+            guard case .playlist(let playlist)? = MusicParser.item(row), ![YouTubeLibrary.likedID, "SE"].contains(playlist.id) else { return nil }
+            return playlist
+        })
+    }
+
+    /// Everything a sync has to know. Throws rather than leave songs out, which would look like they were removed.
+    func editablePlaylist(id: String) async throws -> EditablePlaylist {
+        let root = try await signedInPage(id.hasPrefix("VL") ? id : "VL\(id)")
+        guard let title = MusicParser.text(Self.header(root)["title"]) else { throw LastWaveError.notFound("This playlist is not available.") }
+        let rows = try await allRows(in: Self.trackList(root), mustBeComplete: true).map { $0["musicResponsiveListItemRenderer"] }.filter(\.exists)
+        let entries = rows.compactMap { row -> EditablePlaylist.Entry? in
+            guard let id = row["playlistItemData", "videoId"].string, let track = MusicParser.song(row) else { return nil }
+            return .init(track: track, entryID: id == track.id ? row["playlistItemData", "playlistSetVideoId"].string : nil)
+        }
+        return EditablePlaylist(
+            title: title,
+            isOwn: !root.all("musicEditablePlaylistDetailHeaderRenderer").isEmpty,
+            entries: entries,
+            hasUnreadableRows: entries.count < rows.count
+        )
+    }
+
+    private func signedInPage(_ id: String) async throws -> JSONNode {
+        let root = try await browse(id)
+        // YouTube answers a worn-out login with the page everyone sees.
+        let marks = root["responseContext", "serviceTrackingParams"].all("params").flatMap(\.array)
+        if marks.contains(where: { $0["key"].string == "logged_in" && $0["value"].string == "0" }) { throw LastWaveError.http(status: 401) }
+        return root
     }
 
     // MARK: Page layout
@@ -296,4 +361,19 @@ struct YouTubeCatalog: MusicCatalog {
         let rows = (columns.exists ? columns : sections(root))["contents"].array
         return rows.lazy.flatMap { [$0["musicPlaylistShelfRenderer"], $0["musicShelfRenderer"]] }.first(where: \.exists) ?? root["none"]
     }
+}
+
+struct EditablePlaylist: Sendable {
+    struct Entry: Sendable {
+        var track: Track
+        /// Names this one row, which YouTube wants when it is removed.
+        var entryID: String?
+    }
+
+    var title: String
+    /// Made by this account, so it can be changed.
+    var isOwn: Bool
+    var entries: [Entry]
+    /// Some songs, such as those no longer available, could not be read. They are still in the playlist.
+    var hasUnreadableRows = false
 }

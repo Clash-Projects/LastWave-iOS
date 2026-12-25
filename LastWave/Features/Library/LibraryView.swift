@@ -22,10 +22,13 @@ struct LibraryView: View {
             NewPlaylistButton { name in
                 navigator.open(.userPlaylist(library.createPlaylist(named: name, tracks: []).id))
             }
-            .cardRow(index: 0, count: library.playlists.count + 1)
+            .cardRow(index: 0, count: library.playlists.count + 2)
+            Button { navigator.open(.importing) } label: { NewPlaylistLabel(title: "Import Playlist", symbol: "square.and.arrow.down") }
+                .buttonStyle(.plain)
+                .cardRow(index: 1, count: library.playlists.count + 2)
             ForEach(Array(library.playlists.enumerated()), id: \.element.id) { index, playlist in
                 LibraryPlaylistRow(playlist: playlist)
-                    .cardRow(index: index + 1, count: library.playlists.count + 1)
+                    .cardRow(index: index + 2, count: library.playlists.count + 2)
             }
 
             if !library.savedAlbums.isEmpty {

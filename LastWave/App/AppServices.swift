@@ -14,6 +14,9 @@ final class AppServices {
     let addons: any AddonManaging
     let listens: any ListenHistoryProviding
     let scrobbler: any Scrobbling
+    let accounts: any AccountManaging
+    let sync: any LibrarySyncing
+    let importer: any PlaylistImporting
     /// Kept alive here; it feeds the widgets and the Live Activity.
     @ObservationIgnored private var bridge: NowPlayingBridge?
     @ObservationIgnored private var reporter: PlayReporter?
@@ -27,7 +30,10 @@ final class AppServices {
         downloads: any DownloadManaging,
         addons: any AddonManaging,
         listens: any ListenHistoryProviding,
-        scrobbler: any Scrobbling
+        scrobbler: any Scrobbling,
+        accounts: any AccountManaging,
+        sync: any LibrarySyncing,
+        importer: any PlaylistImporting
     ) {
         self.settings = settings
         self.catalog = catalog
@@ -38,13 +44,17 @@ final class AppServices {
         self.addons = addons
         self.listens = listens
         self.scrobbler = scrobbler
+        self.accounts = accounts
+        self.sync = sync
+        self.importer = importer
     }
 
     static func make(for options: LaunchOptions) -> AppServices { options.isDemo ? .demo() : .live() }
 
     private static func live() -> AppServices {
         let settings = AppSettings()
-        let catalog = YouTubeCatalog()
+        let accounts = AccountStore()
+        let catalog = YouTubeCatalog(listener: accounts.session)
         let lyrics = LyricsRepository()
         let library = LibraryStore()
         let addons = AddonStore()
@@ -62,7 +72,8 @@ final class AppServices {
         let listens = ListenStore(scrobbler: scrobbler)
         let services = AppServices(
             settings: settings, catalog: catalog, lyrics: lyrics, player: player, library: library, downloads: downloads, addons: addons,
-            listens: listens, scrobbler: scrobbler
+            listens: listens, scrobbler: scrobbler, accounts: accounts, sync: LibrarySync(accounts: accounts, library: library),
+            importer: PlaylistImporter(catalog: catalog, library: library, accounts: accounts)
         )
         let reporter = PlayReporter(listens: listens, scrobbler: scrobbler)
         player.observer = reporter

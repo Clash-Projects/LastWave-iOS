@@ -11,7 +11,9 @@ enum Route: Hashable {
     case playlist(PlaylistSummary)
     case userPlaylist(UserPlaylist.ID)
     case likedSongs, history, downloads, savedAlbums, savedArtists
-    case settings, addons, equalizer, scrobbling
+    case settings, addons, equalizer, scrobbling, accounts, importing
+    /// Playlists of a connected account, to import from.
+    case accountPlaylists(MusicService)
 }
 
 /// Where the user is. Views get it with `@Environment(Navigator.self)`.
@@ -41,6 +43,15 @@ final class Navigator {
         paths[tab, default: []].append(route)
     }
 
+    /// Goes back to the import page when it is under the current one.
+    func showImport() {
+        if let index = paths[tab]?.lastIndex(of: .importing) {
+            paths[tab]?.removeSubrange((index + 1)...)
+        } else {
+            open(.importing)
+        }
+    }
+
     func path(for tab: AppTab) -> Binding<[Route]> {
         Binding { self.paths[tab] ?? [] } set: { self.paths[tab] = $0 }
     }
@@ -64,6 +75,9 @@ extension View {
             case .addons: AddonsView()
             case .equalizer: EqualizerView()
             case .scrobbling: ScrobblingView()
+            case .accounts: AccountsView()
+            case .importing: ImportView()
+            case .accountPlaylists(let service): AccountPlaylistsView(service: service)
             }
         }
     }

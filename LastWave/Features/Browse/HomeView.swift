@@ -21,6 +21,8 @@ struct HomeView: View {
             .readableWidth()
         }
         .refreshable { await model?.refresh() }
+        // Another account has another Home page.
+        .onChange(of: services.accounts.account(for: .youTube)) { Task { await model?.refresh() } }
         .tabScreen()
         // Names the page for the back button's menu.
         .navigationTitle("Home")

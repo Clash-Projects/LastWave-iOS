@@ -33,19 +33,29 @@ struct NewPlaylistButton: View {
             name = ""
             isNaming = true
         } label: {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: Metrics.artworkRadius(for: Metrics.rowArtwork), style: .continuous)
-                    .fill(Color.waveControl)
-                    .frame(width: Metrics.rowArtwork, height: Metrics.rowArtwork)
-                    .overlay { Image(systemName: "plus").font(.title3.bold()) }
-                Text("New Playlist")
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, 4)
-            .contentShape(.rect)
+            NewPlaylistLabel(title: "New Playlist", symbol: "plus")
         }
         .buttonStyle(.plain)
         .playlistNameAlert("New Playlist", isPresented: $isNaming, name: $name, confirm: "Create", fallback: "New Playlist", action: create)
+    }
+}
+
+struct NewPlaylistLabel: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: Metrics.artworkRadius(for: Metrics.rowArtwork), style: .continuous)
+                .fill(Color.waveControl)
+                .frame(width: Metrics.rowArtwork, height: Metrics.rowArtwork)
+                .overlay { Image(systemName: symbol).font(.title3.bold()) }
+                .accessibilityHidden(true)
+            Text(title)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
+        .contentShape(.rect)
     }
 }
 

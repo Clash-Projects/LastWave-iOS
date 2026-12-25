@@ -13,7 +13,10 @@ extension AppServices {
             downloads: DemoDownloads(),
             addons: DemoAddons(),
             listens: DemoListens(),
-            scrobbler: DemoScrobbler()
+            scrobbler: DemoScrobbler(),
+            accounts: DemoAccounts(),
+            sync: DemoSync(),
+            importer: DemoImporter()
         )
     }
 }
@@ -207,6 +210,8 @@ final class DemoLibrary: LibraryStoring {
             playlist.tracks.insert(contentsOf: moved, at: destination - source.count(in: 0..<destination))
         }
     }
+
+    func merge(_ backup: LibraryBackup) {}
 
     func recordPlay(_ track: Track) { history.insert(HistoryEntry(id: UUID(), track: track, playedAt: .now), at: 0) }
     func clearHistory() { history = [] }

@@ -31,6 +31,10 @@ struct SettingsView: View {
             ConnectedGroup(title: "Lyrics", footer: "Shows how lines in other scripts sound, in Latin letters.") {
                 Toggle("Romanized Lyrics", isOn: $settings.showRomanizedLyrics).waveToggle()
             }
+            ConnectedGroup(title: "Accounts", footer: "Playlists and liked songs from YouTube Music and Spotify.") {
+                RouteRow(title: "Connected", value: connectedAccounts, route: .accounts)
+            }
+            BackupGroup()
             ConnectedGroup(title: "Addons", footer: "Addons find songs in other places, often in better quality.") {
                 RouteRow(title: "Installed", value: services.addons.addons.count.formatted(), route: .addons)
             }
@@ -58,9 +62,11 @@ struct SettingsView: View {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
-    private var connectedServices: String {
-        let names = services.scrobbler.accounts.map(\.service.title)
-        return names.isEmpty ? "None" : names.formatted(.list(type: .and, width: .narrow))
+    private var connectedServices: String { list(services.scrobbler.accounts.map(\.service.title)) }
+    private var connectedAccounts: String { list(services.accounts.accounts.map(\.service.title)) }
+
+    private func list(_ names: [String]) -> String {
+        names.isEmpty ? "None" : names.formatted(.list(type: .and, width: .narrow))
     }
 
     private func equalizerSummary(_ equalizer: EqualizerSettings) -> String {

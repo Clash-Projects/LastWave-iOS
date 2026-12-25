@@ -111,6 +111,57 @@ final class LibraryStore: LibraryStoring {
         write(.put(.playlists, id: id.uuidString, date: .now, movesToTop: false, playlist))
     }
 
+    // MARK: Many at once
+
+    func merge(_ backup: LibraryBackup) {
+        // Lists are sorted by date, so earlier rows need later dates.
+        let now = Date.now
+        func rows<Item: Identifiable & Encodable & Sendable>(_ items: [Item]) -> [LibraryDatabase.Row] where Item.ID == String {
+            items.enumerated().map { .init(id: $1.id, date: now.addingTimeInterval(-Double($0) / 1_000_000), value: $1) }
+        }
+        func new<Item: Identifiable>(_ items: [Item], notIn old: [Item]) -> [Item] {
+            var seen = Set(old.map(\.id))
+            return items.filter { seen.insert($0.id).inserted }
+        }
+
+        let likes = new(backup.liked, notIn: liked)
+        if !likes.isEmpty {
+            liked = likes + liked
+            likedIDs.formUnion(likes.map(\.id))
+            write(.putAll(.liked, rows(likes)))
+        }
+        let albums = new(backup.savedAlbums, notIn: savedAlbums)
+        if !albums.isEmpty {
+            savedAlbums = albums + savedAlbums
+            write(.putAll(.albums, rows(albums)))
+        }
+        let artists = new(backup.savedArtists, notIn: savedArtists)
+        if !artists.isEmpty {
+            savedArtists = artists + savedArtists
+            write(.putAll(.artists, rows(artists)))
+        }
+
+        for playlist in backup.playlists {
+            guard let mine = playlists.first(where: { $0.id == playlist.id }) else { continue }
+            let missing = new(playlist.tracks, notIn: mine.tracks)
+            if !missing.isEmpty { add(missing, to: mine.id) }
+        }
+        let lists = new(backup.playlists, notIn: playlists)
+        if !lists.isEmpty {
+            playlists = lists + playlists
+            write(.putAll(.playlists, lists.enumerated().map {
+                .init(id: $1.id.uuidString, date: now.addingTimeInterval(-Double($0) / 1_000_000), value: $1)
+            }))
+        }
+
+        let plays = new(backup.history, notIn: history)
+        if !plays.isEmpty {
+            write(.putAll(.history, plays.map { .init(id: $0.id.uuidString, date: $0.playedAt, value: $0) }))
+            history = (history + plays).sorted { $0.playedAt > $1.playedAt }
+            trimHistory()
+        }
+    }
+
     // MARK: History and searches
 
     func recordPlay(_ track: Track) {
@@ -122,10 +173,13 @@ final class LibraryStore: LibraryStoring {
             history.insert(entry, at: 0)
         }
         write(.put(.history, id: entry.id.uuidString, date: entry.playedAt, movesToTop: true, entry))
-        if history.count > Self.historyLimit {
-            write(.remove(.history, ids: history.dropFirst(Self.historyLimit).map(\.id.uuidString)))
-            history.removeSubrange(Self.historyLimit...)
-        }
+        trimHistory()
+    }
+
+    private func trimHistory() {
+        guard history.count > Self.historyLimit else { return }
+        write(.remove(.history, ids: history.dropFirst(Self.historyLimit).map(\.id.uuidString)))
+        history.removeSubrange(Self.historyLimit...)
     }
 
     func clearHistory() {

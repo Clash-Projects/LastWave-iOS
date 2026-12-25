@@ -112,6 +112,9 @@ protocol LibraryStoring: AnyObject, Observable {
     func removeTracks(at offsets: IndexSet, from id: UserPlaylist.ID)
     func moveTracks(in id: UserPlaylist.ID, fromOffsets source: IndexSet, toOffset destination: Int)
 
+    /// Adds what is not here yet, on top of the lists. Never removes anything.
+    func merge(_ backup: LibraryBackup)
+
     func recordPlay(_ track: Track)
     func clearHistory()
     func recordSearch(_ query: String)

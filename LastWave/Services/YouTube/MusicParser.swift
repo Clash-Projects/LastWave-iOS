@@ -42,6 +42,12 @@ enum MusicParser {
         })
     }
 
+    /// `row` is the content of a list row.
+    static func song(_ row: JSONNode) -> Track? {
+        guard case .track(let track)? = listItem(row, labelled: false) else { return nil }
+        return track
+    }
+
     private static func listItem(_ row: JSONNode, labelled: Bool) -> CatalogItem? {
         let columns = row["flexColumns"].array.map { $0["musicResponsiveListItemFlexColumnRenderer", "text"] }
         guard let titleColumn = columns.first, let title = text(titleColumn) else { return nil }
@@ -254,5 +260,10 @@ enum MusicParser {
     static func unique<Item: Identifiable>(_ items: [Item]) -> [Item] {
         var seen = Set<Item.ID>()
         return items.filter { seen.insert($0.id).inserted }
+    }
+
+    static func uniqueValues<Value: Hashable>(_ values: [Value]) -> [Value] {
+        var seen = Set<Value>()
+        return values.filter { seen.insert($0).inserted }
     }
 }
