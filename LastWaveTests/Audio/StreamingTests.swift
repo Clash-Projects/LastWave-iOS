@@ -1,5 +1,4 @@
 import AVFoundation
-import Synchronization
 import Testing
 @testable import LastWave
 
@@ -100,7 +99,7 @@ struct StreamingTests {
         #expect(player.currentTime().seconds >= 2)
         #expect(await eventually { player.currentTime().seconds > 2.9 })
         #expect(item.error == nil)
-        #expect(meter.heard.load(ordering: .relaxed) > 30_000)
+        #expect(meter.heard.withLock { $0 } > 30_000)
         withExtendedLifetime(loader) {}
     }
 
@@ -152,11 +151,11 @@ struct StreamingTests {
         #expect(abs(item.duration.seconds - duration) < 0.5)
 
         let seekBegin = clock.now, target = duration * 0.85
-        let heard = meter.heard.load(ordering: .relaxed)
+        let heard = meter.heard.withLock { $0 }
         await player.seek(to: CMTime(seconds: target, preferredTimescale: 44_100), toleranceBefore: .zero, toleranceAfter: .zero)
         #expect(await eventually { player.currentTime().seconds > target + 0.3 })
         let seeked = (share(), clock.now - seekBegin)
-        #expect(await eventually { meter.heard.load(ordering: .relaxed) > heard + 5_000 })
+        #expect(await eventually { meter.heard.withLock { $0 } > heard + 5_000 })
         // CI only lets lines with a check mark through.
         print("✔ MEASURED \(source) bytes=\(bytes.count) ready=\(ready) playing=\(playing) seeked=\(seeked) requests=\(StubServer.site(url)?.requests.count ?? 0)")
 

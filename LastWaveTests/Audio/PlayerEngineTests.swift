@@ -1,6 +1,5 @@
 import AVFoundation
 import Observation
-import Synchronization
 import Testing
 @testable import LastWave
 

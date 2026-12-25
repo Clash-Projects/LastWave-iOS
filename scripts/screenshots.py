@@ -1,6 +1,7 @@
 """Photographs the demo screens on simulators, dark and light, and lays them out on contact sheets.
 
 screenshots.py device                       prints the UDID of the main iPhone, so the tests can use the same one
+screenshots.py device <iOS version>         the same on an older iOS, such as 17
 screenshots.py shoot <app> <out> <plan>     takes every shot of that entry in PLANS
 """
 import json
@@ -274,6 +275,8 @@ def main(app, out, plan):
 if __name__ == "__main__":
     if sys.argv[1:] == ["device"]:
         print(pick_device(PRO))
+    elif len(sys.argv) == 3 and sys.argv[1] == "device":
+        print(pick_device(PRO, int(sys.argv[2])))
     elif len(sys.argv) == 5 and sys.argv[1] == "shoot":
         sys.exit(main(sys.argv[2], pathlib.Path(sys.argv[3]), PLANS[sys.argv[4]]))
     else:

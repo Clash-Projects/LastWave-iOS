@@ -1,6 +1,5 @@
 import AVFoundation
 import MediaToolbox
-import Synchronization
 import Testing
 @testable import LastWave
 
@@ -197,7 +196,7 @@ struct LongSong {
 
 /// Counts the audible samples a tap gets from the player.
 final class SoundMeter: Sendable {
-    let heard = Atomic<Int>(0)
+    let heard = Mutex(0)
 
     func audioMix(for track: AVAssetTrack) throws -> AVAudioMix {
         var callbacks = MTAudioProcessingTapCallbacks(
@@ -212,7 +211,7 @@ final class SoundMeter: Sendable {
                 var loud = 0
                 for index in 0..<framesOut.pointee where abs(samples[index]) > 0.01 { loud += 1 }
                 let meter = Unmanaged<SoundMeter>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
-                meter.heard.wrappingAdd(loud, ordering: .relaxed)
+                meter.heard.withLock { $0 += loud }
             }
         )
         var tap: MTAudioProcessingTap?

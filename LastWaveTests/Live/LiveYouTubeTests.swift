@@ -1,6 +1,5 @@
 import AVFoundation
 import Foundation
-import Synchronization
 import Testing
 @testable import LastWave
 
@@ -37,9 +36,9 @@ struct LiveYouTubeTests {
         player.play()
         #expect(await eventually(within: 20) { player.currentTime().seconds > 1 }, "\(item.error.map(String.init(describing:)) ?? "never started")")
         await player.seek(to: CMTime(seconds: place, preferredTimescale: 1_000), toleranceBefore: .zero, toleranceAfter: .zero)
-        let before = meter.heard.load(ordering: .relaxed)
+        let before = meter.heard.withLock { $0 }
         #expect(await eventually(within: 20) { player.currentTime().seconds > place + 1 }, "\(item.error.map(String.init(describing:)) ?? "stopped after the jump")")
-        if case .hls = source {} else { #expect(meter.heard.load(ordering: .relaxed) > before + 10_000) }
+        if case .hls = source {} else { #expect(meter.heard.withLock { $0 } > before + 10_000) }
         player.pause()
         withExtendedLifetime(loader) {}
     }

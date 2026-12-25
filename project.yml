@@ -92,7 +92,6 @@ targets:
   LastWaveTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: "18.0"  # the tests use Mutex and Atomic
     sources: [LastWaveTests]
     settings:
       base:

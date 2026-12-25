@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 @testable import LastWave
 
 /// A YouTube Music account that remembers its likes and playlists.

@@ -116,7 +116,7 @@ jobs:
           retention-days: 5
 
   older:
-    name: iOS 17 and 18 screenshots
+    name: iOS 17 tests, 17 and 18 screenshots
     if: github.event_name == 'workflow_dispatch'
     # The newer image has no iOS 18 simulators.
     runs-on: blacksmith-12vcpu-macos-15
@@ -143,19 +143,37 @@ jobs:
         id: build
         run: |
           set +e  # only xcodebuild's own status decides; grep fails when it finds nothing
-          xcodebuild build -project LastWave.xcodeproj -scheme LastWave \
+          xcodebuild build-for-testing -project LastWave.xcodeproj -scheme LastWave \
             -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
-            -resultBundlePath build/build.xcresult 2>&1 | tee build-ios18.log | grep --line-buffered -E "error:|BUILD (SUCC|FAIL)"
+            -resultBundlePath build/build.xcresult 2>&1 | tee build-older.log | grep --line-buffered -E "error:|BUILD (SUCC|FAIL)"
           exit "${PIPESTATUS[0]}"
 
       - name: Explain the build failure
         if: failure() && steps.build.outcome == 'failure'
-        run: python3 scripts/ci_summary.py build/build.xcresult build-ios18.log
+        run: python3 scripts/ci_summary.py build/build.xcresult build-older.log
 
       - name: Install iOS 17
-        run: xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tail -n 3
+        run: |
+          xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tail -n 3
+          SIM_UDID=$(python3 scripts/screenshots.py device 17)
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$SIM_UDID" -b
+
+      - name: Test on iOS 17
+        id: test
+        run: |
+          set +e
+          xcodebuild test-without-building -project LastWave.xcodeproj -scheme LastWave \
+            -destination "id=$SIM_UDID" -derivedDataPath build/sim \
+            -resultBundlePath build/tests.xcresult 2>&1 | tee build-tests17.log | grep --line-buffered -E "error:|✘|✔|Test run|TEST (EXECUTE )?(SUCC|FAIL)"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Explain the test failure
+        if: failure() && steps.test.outcome == 'failure'
+        run: python3 scripts/ci_summary.py build/tests.xcresult build-tests17.log
 
       - name: Screenshots
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots older
 
       - uses: actions/upload-artifact@v7.0.2
