@@ -44,7 +44,8 @@ struct MixPlanner {
         guard let ending = old.analysis, let opening = new.analysis, let oldGrid = ending.grid, let newGrid = opening.grid,
               oldGrid.confidence >= Self.certain, newGrid.confidence >= Self.certain else { return nil }
         // Half and double time count as the same tempo.
-        let tempo = [0.5, 1, 2].map { oldGrid.bpm / (newGrid.bpm * $0) }.min { abs($0 - 1) < abs($1 - 1) } ?? 0
+        let tempos: [Double] = [0.5, 1, 2].map { (factor: Double) -> Double in oldGrid.bpm / (newGrid.bpm * factor) }
+        let tempo: Double = tempos.min { abs($0 - 1) < abs($1 - 1) } ?? 0
         guard abs(tempo - 1) <= Self.largestStretch else { return nil }
 
         let bar = oldGrid.bar
@@ -64,11 +65,13 @@ struct MixPlanner {
                     )
                     let voices = Voices(plan, old: old, new: new)
                     guard voices.clash <= 1.5 else { continue }
-                    let score = rise(in: ending, at: cueOut, within: bar / 4, onlyUp: false)
-                        + rise(in: opening, at: cueIn + length * tempo, within: bar / 4, onlyUp: true)
-                        - Double(back) * 1.5 - Double(longest / bars - 1) * 2 - voices.cost
-                        - max(0, cueIn - opening.range.lowerBound) / bar * 0.75
-                    if score > best?.score ?? -.infinity { best = (plan, score) }
+                    let leaves = rise(in: ending, at: cueOut, within: bar / 4, onlyUp: false)
+                    let arrives = rise(in: opening, at: cueIn + length * tempo, within: bar / 4, onlyUp: true)
+                    let skipped: Double = max(0, cueIn - opening.range.lowerBound) / bar * 0.75
+                    let early: Double = Double(back) * 1.5
+                    let short: Double = Double(longest / bars - 1) * 2
+                    let score: Double = leaves + arrives - early - short - voices.cost - skipped
+                    if score > (best?.score ?? -Double.infinity) { best = (plan, score) }
                 }
             }
         }
