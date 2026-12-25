@@ -48,7 +48,7 @@ struct SabrTests {
 
     private static func part(_ type: UInt8, _ content: Data) -> Data {
         // The longest way to write a size: a full first byte, then four little-endian ones.
-        Data([type, 0xF0]) + (0..<4).map { UInt8(truncatingIfNeeded: content.count >> (8 * $0)) } + content
+        Data([type, 0xF0] + (0..<4).map { UInt8(truncatingIfNeeded: content.count >> (8 * $0)) }) + content
     }
 
     private static let song = Result { try LongSong("aac-clear", seconds: 60, hasIndex: true) }
