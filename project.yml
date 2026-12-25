@@ -17,6 +17,10 @@ settings:
     CODE_SIGN_IDENTITY: ""
     DEVELOPMENT_TEAM: ""
     GENERATE_INFOPLIST_FILE: "NO"
+  configs:
+    Release:
+      # Xcode strips symbols only from archives unless it is told to.
+      DEPLOYMENT_POSTPROCESSING: "YES"
 
 targets:
   LastWave:
@@ -59,7 +63,6 @@ targets:
         PRODUCT_NAME: LastWave
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        ENABLE_TESTABILITY: "YES"
     dependencies:
       - target: LastWaveWidgets
 

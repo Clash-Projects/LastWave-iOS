@@ -34,11 +34,11 @@ enum WaveTextStyle: CaseIterable {
     func uiFont(for size: DynamicTypeSize, isBold: Bool = false) -> UIFont {
         let spec = spec
         func axis(_ tag: String) -> Int { tag.utf8.reduce(0) { $0 << 8 | Int($1) } }
+        // The font file only holds what these styles need: weight 600 to 1000, width 100 to 112, optical size 14 to 54, all of it round.
         let variations: [Int: CGFloat] = [
             axis("wght"): min(1000, spec.weight + (isBold ? 120 : 0)),
             axis("wdth"): spec.width,
-            axis("ROND"): 100,
-            axis("opsz"): min(144, spec.size),
+            axis("opsz"): spec.size,
         ]
         let descriptor = UIFontDescriptor(fontAttributes: [
             .name: "GoogleSansFlex-Regular",

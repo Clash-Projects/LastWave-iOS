@@ -235,7 +235,7 @@ jobs:
           codesign --force --sign - --entitlements LastWaveWidgets/LastWaveWidgets.entitlements "$APP/PlugIns/LastWaveWidgets.appex"
           codesign --force --sign - --entitlements LastWave/LastWave.entitlements "$APP"
           mkdir -p Payload && ditto "$APP" Payload/LastWave.app
-          zip -qry LastWave-iOS.ipa Payload
+          zip -9 -qry LastWave-iOS.ipa Payload
           ls -lh LastWave-iOS.ipa
 
       - name: Check the IPA
@@ -248,6 +248,13 @@ jobs:
           path: LastWave-iOS.ipa
           archive: false  # the artifact is the .ipa itself, not a zip around it
           retention-days: 14
+
+      # Names for crash reports, which the app itself no longer carries.
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: symbols
+          path: build/device/Build/Products/Release-iphoneos/*.dSYM
+          retention-days: 90
 
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
