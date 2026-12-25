@@ -134,13 +134,17 @@ struct AudioFingerprint {
 /// Squared sizes of the frequencies in a stretch of sound.
 private final class PowerSpectrum {
     private let half: Int
-    private let transform: vDSP.FFT<DSPDoubleSplitComplex>
+    private let stages: vDSP_Length
+    private let setup: FFTSetupD
 
     init?(size: Int) {
-        guard let transform = vDSP.FFT(log2n: vDSP_Length(size.trailingZeroBitCount), radix: .radix2, ofType: DSPDoubleSplitComplex.self) else { return nil }
+        stages = vDSP_Length(size.trailingZeroBitCount)
+        guard let setup = vDSP_create_fftsetupD(stages, FFTRadix(kFFTRadix2)) else { return nil }
         half = size / 2
-        self.transform = transform
+        self.setup = setup
     }
+
+    deinit { vDSP_destroy_fftsetupD(setup) }
 
     func powers(of samples: [Double]) -> [Double] {
         // Even samples count as the real part, odd ones as the imaginary part.
@@ -150,7 +154,7 @@ private final class PowerSpectrum {
             imaginary.withUnsafeMutableBufferPointer { imaginary in
                 guard let realStart = real.baseAddress, let imaginaryStart = imaginary.baseAddress else { return }
                 var values = DSPDoubleSplitComplex(realp: realStart, imagp: imaginaryStart)
-                transform.forward(input: values, output: &values)
+                vDSP_fft_zripD(setup, &values, 1, stages, FFTDirection(kFFTDirection_Forward))
             }
         }
         // The first value packs both ends of the spectrum, and the transform doubles everything.

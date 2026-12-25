@@ -1,4 +1,5 @@
 import AVFoundation
+import Observation
 import Synchronization
 import Testing
 @testable import LastWave
@@ -37,6 +38,14 @@ private final class FakeObserver: PlayObserving {
     func songCounted(_ listen: Listen) { counted.append(listen) }
 }
 
+@MainActor @Observable
+private final class FakePodcasts: PodcastStoring {
+    var followed: [PodcastShow] = []
+    var progress: [Track.ID: EpisodeProgress] = [:]
+    func setFollowed(_ show: PodcastShow, _ followed: Bool) {}
+    func record(_ position: TimeInterval, of duration: TimeInterval, in track: Track) {}
+}
+
 private func tracks(_ names: String...) -> [Track] {
     names.map { Track(id: $0, title: $0, artists: [ArtistRef(name: "Tester")], duration: 3) }
 }
@@ -51,6 +60,26 @@ struct PlayerEngineTests {
         settings.autoplay = !radio.isEmpty
         settings.transition = transition
         return PlayerEngine(resolver: resolver, catalog: FakeCatalog(radio: radio), library: library, downloads: DemoDownloads(), settings: settings, folder: folder)
+    }
+
+    @Test func episodesGoOnWhereTheyStoppedAndEndWithoutRadio() async throws {
+        var episode = try #require(tracks("episode").first)
+        episode.podcast = PodcastRef(title: "Show")
+        let podcasts = FakePodcasts()
+        podcasts.progress["episode"] = EpisodeProgress(track: episode, position: 1.5, duration: 3, date: .now)
+        let settings = AppSettings(store: try #require(UserDefaults(suiteName: UUID().uuidString)))
+        settings.autoplay = true
+        let engine = PlayerEngine(
+            resolver: FakeResolver(), catalog: FakeCatalog(radio: tracks("radio")), library: library, downloads: DemoDownloads(), settings: settings,
+            podcasts: podcasts, folder: folder
+        )
+        let before = library.history.count
+        engine.play([episode], startingAt: 0)
+        #expect(await eventually { engine.isPlaying })
+        #expect(engine.position >= 1.4)
+        #expect(await eventually { !engine.isPlaying })
+        #expect(engine.queue.count == 1)
+        #expect(library.history.count == before)
     }
 
     @Test func runsOnToThePreloadedSongAndRecordsIt() async throws {

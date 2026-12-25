@@ -1,0 +1,220 @@
+{
+ "continuationContents": {
+  "musicShelfContinuation": {
+   "contents": [
+    {
+     "musicMultiRowListItemRenderer": {
+      "thumbnail": {
+       "musicThumbnailRenderer": {
+        "thumbnail": {
+         "thumbnails": [
+          {
+           "url": "https://i.ytimg.com/vi/_bBRVNkAfkQ/hq720.jpg?sqp=-oaymwEKCNUGEN8DIABIWg&rs=AMzJL3nmp32GgLHcI64VoqxJbfjLgHrk3g",
+           "width": 853,
+           "height": 479
+          }
+         ]
+        },
+        "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+        "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+       }
+      },
+      "onTap": {
+       "watchEndpoint": {
+        "videoId": "_bBRVNkAfkQ",
+        "params": "token"
+       }
+      },
+      "subtitle": {
+       "runs": [
+        {
+         "text": "2.1M views"
+        },
+        {
+         "text": " • "
+        },
+        {
+         "text": "Dec 12, 2025"
+        }
+       ]
+      },
+      "playbackProgress": {
+       "musicPlaybackProgressRenderer": {
+        "playbackProgressPercentage": 0,
+        "playbackProgressText": {
+         "runs": [
+          {
+           "text": " • "
+          },
+          {
+           "text": "2 hr 5 min"
+          }
+         ]
+        },
+        "videoPlaybackPositionFeedbackToken": "AB9zfpKolzc4S33x8ISMAz7zOKhWDlrxDDf4054MaCUIfd8rDRH0KUy9PfPyiB9IIQ6NLq54pUhabCuFFkzDD2Ye2n4ipntGAQ",
+        "durationText": {
+         "runs": [
+          {
+           "text": " • "
+          },
+          {
+           "text": "2 hr 5 min"
+          }
+         ]
+        },
+        "playedText": {
+         "runs": [
+          {
+           "text": " • "
+          },
+          {
+           "text": "Played",
+           "textColor": 4294921797
+          }
+         ]
+        }
+       }
+      },
+      "title": {
+       "runs": [
+        {
+         "text": "Deciphering Secrets of Ancient Civilizations, Noah's Ark, and Flood Myths | Lex Fridman Podcast #487",
+         "navigationEndpoint": {
+          "browseEndpoint": {
+           "browseId": "MPED_bBRVNkAfkQ",
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"
+            }
+           }
+          }
+         }
+        }
+       ]
+      },
+      "description": {
+       "runs": [
+        {
+         "text": "Irving Finkel is a scholar of ancient languages and a longtime curator at the British Museum, renowned for his expertise in Mesopotamian history and cuneiform writing. He specializes in reading and in"
+        }
+       ]
+      },
+      "displayStyle": "MUSIC_MULTI_ROW_LIST_ITEM_DISPLAY_STYLE_DETAILED"
+     }
+    },
+    {
+     "musicMultiRowListItemRenderer": {
+      "thumbnail": {
+       "musicThumbnailRenderer": {
+        "thumbnail": {
+         "thumbnails": [
+          {
+           "url": "https://i.ytimg.com/vi/Qp0rCU49lMs/hq720.jpg?sqp=-oaymwEKCNUGEN8DIABIWg&rs=AMzJL3nUJuOMkACUYFlctajSEpGEG822Sg",
+           "width": 853,
+           "height": 479
+          }
+         ]
+        },
+        "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+        "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+       }
+      },
+      "onTap": {
+       "watchEndpoint": {
+        "videoId": "Qp0rCU49lMs",
+        "params": "token"
+       }
+      },
+      "subtitle": {
+       "runs": [
+        {
+         "text": "1M views"
+        },
+        {
+         "text": " • "
+        },
+        {
+         "text": "Nov 30, 2025"
+        }
+       ]
+      },
+      "playbackProgress": {
+       "musicPlaybackProgressRenderer": {
+        "playbackProgressPercentage": 0,
+        "playbackProgressText": {
+         "runs": [
+          {
+           "text": " • "
+          },
+          {
+           "text": "3 hr 18 min"
+          }
+         ]
+        },
+        "videoPlaybackPositionFeedbackToken": "AB9zfpKYnaez-s9ihQCpkwV9kXwcpRqTpdkesgOEp-YXyd9GYYGX8CZzLpzFCvOdCFXEqYFeB4gJCtCBBpCByc3a_-Qa0gjo2g",
+        "durationText": {
+         "runs": [
+          {
+           "text": " • "
+          },
+          {
+           "text": "3 hr 18 min"
+          }
+         ]
+        },
+        "playedText": {
+         "runs": [
+          {
+           "text": " • "
+          },
+          {
+           "text": "Played",
+           "textColor": 4294921797
+          }
+         ]
+        }
+       }
+      },
+      "title": {
+       "runs": [
+        {
+         "text": "Michael Levin: Hidden Reality of Alien Intelligence & Biological Life | Lex Fridman Podcast #486",
+         "navigationEndpoint": {
+          "browseEndpoint": {
+           "browseId": "MPEDQp0rCU49lMs",
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"
+            }
+           }
+          }
+         }
+        }
+       ]
+      },
+      "description": {
+       "runs": [
+        {
+         "text": "Michael Levin is a biologist at Tufts University working on novel ways to understand and control complex pattern formation in biological systems.\nThank you for listening ❤ Check out our sponsors: http"
+        }
+       ]
+      },
+      "displayStyle": "MUSIC_MULTI_ROW_LIST_ITEM_DISPLAY_STYLE_DETAILED"
+     }
+    }
+   ],
+   "continuations": [
+    {
+     "nextContinuationData": {
+      "continuation": "token"
+     }
+    }
+   ],
+   "shelfDivider": {
+    "musicShelfDividerRenderer": {
+     "hidden": true
+    }
+   }
+  }
+ }
+}
