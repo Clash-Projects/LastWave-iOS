@@ -1,6 +1,49 @@
 import SwiftUI
 
-/// The dock with the mini player above it, lying over every tab.
+/// Apple's own tab bar with its Liquid Glass and the lens that follows a finger, on iPhones. An iPad would move it to the top.
+@MainActor
+enum SystemBar {
+    static let isUsed = if #available(iOS 26.1, *) { UIDevice.current.userInterfaceIdiom == .phone } else { false }
+}
+
+extension View {
+    /// The bar of the tab view and the mini player above it.
+    @ViewBuilder
+    func appBar(hasSong: Bool, zoom: Namespace.ID) -> some View {
+        if #available(iOS 26.1, *), SystemBar.isUsed {
+            tabBarMinimizeBehavior(.onScrollDown)
+                .tabViewBottomAccessory(isEnabled: hasSong) { AccessoryPlayer(zoom: zoom) }
+        } else {
+            overlay {
+                BottomBar(zoom: zoom)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea(.keyboard)
+            }
+        }
+    }
+
+    /// On each tab: lists scroll clear of `BottomBar`, which lies over all tabs. The system's bar does that by itself.
+    @ViewBuilder
+    func clearOfBar(hasSong: Bool) -> some View {
+        if SystemBar.isUsed {
+            self
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: BottomBar.height(hasSong: hasSong)) }
+                .toolbar(.hidden, for: .tabBar)
+        }
+    }
+}
+
+@available(iOS 26.1, *)
+private struct AccessoryPlayer: View {
+    let zoom: Namespace.ID
+
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    var body: some View { MiniPlayer(zoom: zoom, place: placement == .inline ? .besideTabs : .aboveTabs) }
+}
+
+/// The dock with the mini player above it, lying over every tab: where the system's bar isn't used.
 struct BottomBar: View {
     let zoom: Namespace.ID
 
@@ -109,7 +152,7 @@ private extension View {
     }
 }
 
-private extension AppTab {
+extension AppTab {
     var title: String {
         switch self {
         case .home: "Home"

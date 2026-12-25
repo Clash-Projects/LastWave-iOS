@@ -23,16 +23,12 @@ struct RootView: View {
 
     private var shell: some View {
         TabView(selection: $navigator.tab) {
-            stack(.home) { HomeView() }.tag(AppTab.home)
-            stack(.search) { SearchView() }.tag(AppTab.search)
-            stack(.stats) { StatsView() }.tag(AppTab.stats)
-            stack(.library) { LibraryView() }.tag(AppTab.library)
+            stack(.home) { HomeView() }
+            stack(.search) { SearchView() }
+            stack(.stats) { StatsView() }
+            stack(.library) { LibraryView() }
         }
-        .overlay {
-            BottomBar(zoom: zoom)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .ignoresSafeArea(.keyboard)
-        }
+        .appBar(hasSong: services.player.current != nil, zoom: zoom)
         .fullScreenCover(isPresented: $navigator.isNowPlayingOpen) {
             NowPlayingView()
                 .sharedSheets(navigator, isActive: navigator.isNowPlayingOpen)
@@ -53,11 +49,9 @@ struct RootView: View {
         NavigationStack(path: navigator.path(for: tab)) {
             root().routeDestinations()
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Lists scroll clear of the bar, which lies over all tabs.
-            Color.clear.frame(height: BottomBar.height(hasSong: services.player.current != nil))
-        }
-        .toolbar(.hidden, for: .tabBar)
+        .clearOfBar(hasSong: services.player.current != nil)
+        .tabItem { Label(tab.title, systemImage: tab.symbol) }
+        .tag(tab)
     }
 }
 

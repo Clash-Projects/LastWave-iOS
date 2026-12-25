@@ -1,11 +1,18 @@
 import SwiftUI
 
-/// The pill above the dock: the current song on glass, or before iOS 26 on a quiet version of its cover's colour.
+/// The current song above the tabs: in the system's bar, or as a pill of its own, before iOS 26 on a quiet version of its cover's colour.
 struct MiniPlayer: View {
+    enum Place {
+        case pill, aboveTabs
+        /// In one row with the tab bar, which got small while scrolling.
+        case besideTabs
+    }
+
     static let height: CGFloat = 64
     static let zoomID = "player"
 
     let zoom: Namespace.ID
+    var place = Place.pill
 
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
@@ -21,7 +28,7 @@ struct MiniPlayer: View {
         HStack(spacing: 4) {
             Button(action: open) {
                 HStack(spacing: 12) {
-                    Artwork(url: track?.artworkURL, side: 48, isCircle: true)
+                    Artwork(url: track?.artworkURL, side: place == .pill ? 48 : 34, isCircle: true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(track?.title ?? "")
                             .font(.subheadline.weight(.semibold))
@@ -40,14 +47,17 @@ struct MiniPlayer: View {
             .accessibilityShowsLargeContentViewer { Label(track?.title ?? "", systemImage: "music.note") }
 
             PlayPauseButton(size: 22).frame(width: Metrics.minTapTarget)
-            HapticButton(title: "Next", symbol: "forward.fill") { player.next() }
-                .buttonStyle(TransportStyle(size: 20))
-                .frame(width: Metrics.minTapTarget)
+            if place != .besideTabs {
+                HapticButton(title: "Next", symbol: "forward.fill") { player.next() }
+                    .buttonStyle(TransportStyle(size: 20))
+                    .frame(width: Metrics.minTapTarget)
+            }
         }
         .padding(.horizontal, 8)
-        .frame(height: Self.height)
+        .frame(height: place == .pill ? Self.height : nil)
+        .frame(maxHeight: place == .pill ? nil : .infinity)
         .overlay(alignment: .bottom) { ProgressLine().padding(.horizontal, 30).padding(.bottom, 3) }
-        .pill(surface, zoom: zoom)
+        .pill(surface, zoom: zoom, hasGlass: place == .pill)
         .contentShape(.capsule)
         // The bar has a fixed height; larger sizes use the large content viewer, as a system tab bar does.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -96,10 +106,11 @@ private struct ProgressLine: View {
 
 private extension View {
     @ViewBuilder
-    func pill(_ surface: Color, zoom: Namespace.ID) -> some View {
+    func pill(_ surface: Color, zoom: Namespace.ID, hasGlass: Bool) -> some View {
         if #available(iOS 26, *) {
-            matchedTransitionSource(id: MiniPlayer.zoomID, in: zoom) { $0.clipShape(.rect(cornerRadius: MiniPlayer.height / 2)) }
-                .liquidGlass(or: surface)
+            let source = matchedTransitionSource(id: MiniPlayer.zoomID, in: zoom) { $0.clipShape(.rect(cornerRadius: MiniPlayer.height / 2)) }
+            // The system's bar brings its own glass.
+            if hasGlass { source.liquidGlass(or: surface) } else { source }
         } else {
             background(surface, in: .capsule)
                 .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }

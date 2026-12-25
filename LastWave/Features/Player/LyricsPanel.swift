@@ -140,6 +140,7 @@ private struct LyricsList: View {
             Button("Share Lyrics", systemImage: "square.and.arrow.up") { navigator.sharesLyrics = true }
                 .buttonStyle(WaveCircleStyle(isGlass: true))
         }
+        .glassGroup()
         .padding(.horizontal, Metrics.margin)
         .padding(.bottom, 8)
     }

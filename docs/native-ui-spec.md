@@ -10,7 +10,7 @@ The bar: it looks and feels like LastWave, on an iPhone. LastWave means big roun
 - **Spacing:** `Metrics` only. Screen margin 20. Section gap 32. Section title to content 12. Titles line up with the content under them.
 - **Shapes:** blocks `waveCard()` (28). Lists are connected: `connectedRow` or `tintedListRow`, 2 pt gaps, no separators, chevrons only on settings that open a page. Searches use `WaveSearchField`. Choices are `WaveSegments`. Actions are `prominentAction()` / `secondaryAction()` pills or `WaveCircleStyle`.
 - **Screen titles:** `waveFont(.display)` in the content of the four tabs, with the navigation bar hidden or empty; pushed screens keep the system bar with its back button and an inline title.
-- **Glass:** almost none. The dock and mini player are solid cards, so they read on any content.
+- **Glass:** Liquid Glass only on what floats over content: the tab bar, the mini player, search fields and round buttons (`isGlass`). Before iOS 26 these are solid.
 - **Artwork:** always `Artwork`. Squeezed into the square, never cropped.
 - **Touch:** every target at least 44x44. Every icon-only button has an accessibility label.
 - **Symbols:** SF Symbols that exist on iOS 17, filled and bold for controls.
@@ -23,8 +23,8 @@ The bar: it looks and feels like LastWave, on an iPhone. LastWave means big roun
 
 ## Shell (player track)
 
-- Four tabs in this order: Home `house.fill`, Search `magnifyingglass`, Stats `chart.bar.fill`, Library `square.stack.fill`. A `TabView` with its own bar hidden keeps each tab alive; each tab owns a `NavigationStack` bound to `navigator.path(for:)`.
-- **Dock:** a floating pill centred at the bottom, `waveCard` with a hairline and a soft shadow, 60 high. The selected tab is a `waveControl` pill holding its icon and its name in bold; the others show the icon. The pill slides between tabs. Tapping the selected tab goes back to its root. Same on iPad.
+- Four tabs in this order: Home `house.fill`, Search `magnifyingglass`, Stats `chart.bar.fill`, Library `square.stack.fill`. On iPhones from iOS 26.1 the bar is the system's own, with the mini player as its bottom accessory, and it gets small while scrolling down (`SystemBar`). Elsewhere the `TabView` hides its bar and shows the dock below. A `TabView` keeps each tab alive; each tab owns a `NavigationStack` bound to `navigator.path(for:)`.
+- **Dock (iPad, and before iOS 26.1):** a floating pill centred at the bottom, `waveCard` with a hairline and a soft shadow, 60 high. The selected tab is a `waveControl` pill holding its icon and its name in bold; the others show the icon. The pill slides between tabs. Tapping the selected tab goes back to its root. Same on iPad.
 - **Mini player:** a second pill above the dock, 64 high, tinted with a quiet version of the cover's colour (light in light mode, dark in dark mode): round cover 48, title `.subheadline.weight(.semibold)`, artist `.caption`; play/pause as a filled circle, then next; a 2 pt progress line inside the bottom edge. Tap or swipe up opens the player. Swipe left or right skips. Spinner while loading. Gone while nothing is loaded.
 - Content fades into `waveBackground` behind both, and lists scroll clear of them. Both hide under the keyboard.
 - `navigator.playlistPicker` presents `PlaylistPickerView`, above Now Playing too.
