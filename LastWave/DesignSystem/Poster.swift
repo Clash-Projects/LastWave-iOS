@@ -22,14 +22,17 @@ private struct Waves: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 20, paused: !isMoving || reduceMotion)) { timeline in
             Canvas { context, size in
-                let time = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 20 * .pi)
+                // The waves are back where they started after this time.
+                let time = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 5 * Double.pi)
+                let (width, height) = (Double(size.width), Double(size.height))
                 for line in 0..<5 {
                     let depth = Double(line)
+                    let (middle, swing) = (height * (0.5 + depth * 0.09), height * (0.13 - depth * 0.012))
                     var path = Path()
-                    for x in stride(from: -4, through: size.width + 4, by: 4) {
-                        let angle = x / size.width * .pi * 2.2 + depth * 0.55 + time * 0.4
-                        let y = size.height * (0.5 + depth * 0.09) + sin(angle) * size.height * (0.13 - depth * 0.012)
-                        if path.isEmpty { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    for x in stride(from: -4, through: width + 4, by: 4) {
+                        let angle: Double = x / width * 2.2 * Double.pi + depth * 0.55 + time * 0.4
+                        let point = CGPoint(x: x, y: middle + sin(angle) * swing)
+                        if path.isEmpty { path.move(to: point) } else { path.addLine(to: point) }
                     }
                     context.stroke(path, with: .color(.white.opacity(0.12 - depth * 0.018)), lineWidth: 1.5)
                 }
