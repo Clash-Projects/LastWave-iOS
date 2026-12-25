@@ -75,10 +75,8 @@ jobs:
 
       - name: Screenshots
         id: screenshots
-        # native/ci is where this workflow itself is worked on.
-        if: >-
-          !cancelled() && steps.build.outcome == 'success' && (github.event_name == 'workflow_dispatch' ||
-          contains(fromJSON('["main", "feat/native-swiftui", "native/player", "native/browse", "native/library", "native/widgets", "native/ci", "native/integration"]'), github.ref_name))
+        # Only when the workflow is started by hand.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'workflow_dispatch' }}
         run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots main
 
       - uses: actions/upload-artifact@v7.0.2
@@ -98,7 +96,7 @@ jobs:
 
   ios18:
     name: iOS 18 screenshots
-    if: contains(fromJSON('["main", "feat/native-swiftui", "native/player", "native/integration"]'), github.ref_name)
+    if: github.event_name == 'workflow_dispatch'
     # The newer image has no iOS 18 simulators.
     runs-on: blacksmith-12vcpu-macos-15
     timeout-minutes: 30
