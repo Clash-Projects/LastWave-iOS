@@ -48,6 +48,8 @@ final class AppSettings {
     var translatesLyrics: Bool { didSet { store.set(translatesLyrics, forKey: "translatesLyrics") } }
     /// Loops from Spotify or Apple Music in place of covers.
     var showsCanvas: Bool { didSet { store.set(showsCanvas, forKey: "showsCanvas") } }
+    /// What others in a Jam see.
+    var jamName: String { didSet { store.set(jamName, forKey: "jamName") } }
     var liveActivities: Bool { didSet { store.set(liveActivities, forKey: "liveActivities") } }
     var equalizer: EqualizerSettings {
         didSet { store.set(try? JSONEncoder().encode(equalizer), forKey: "equalizer") }
@@ -79,6 +81,7 @@ final class AppSettings {
         showRomanizedLyrics = flag("showRomanizedLyrics", true)
         translatesLyrics = flag("translatesLyrics", false)
         showsCanvas = flag("showsCanvas", true)
+        jamName = store.string(forKey: "jamName") ?? ""
         liveActivities = flag("liveActivities", true)
         let saved = store.data(forKey: "equalizer").flatMap { try? JSONDecoder().decode(EqualizerSettings.self, from: $0) }
         equalizer = saved.flatMap { $0.gains.count == EqualizerSettings.frequencies.count ? $0 : nil } ?? EqualizerSettings()

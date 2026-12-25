@@ -11,6 +11,11 @@ struct AlbumRef: Codable, Hashable, Sendable {
     var title: String
 }
 
+struct PodcastRef: Codable, Hashable, Sendable {
+    var id: String?
+    var title: String
+}
+
 struct Track: Codable, Hashable, Identifiable, Sendable {
     /// YouTube video ID.
     var id: String
@@ -22,6 +27,8 @@ struct Track: Codable, Hashable, Identifiable, Sendable {
     var isExplicit = false
     var isVideo = false
     var isrc: String?
+    /// Set for episodes of podcasts, which are never scrobbled, mixed or followed by radio.
+    var podcast: PodcastRef?
 
     var artistLine: String { artists.map(\.name).formatted(.list(type: .and, width: .narrow)) }
     var primaryArtist: String { artists.first?.name ?? "" }

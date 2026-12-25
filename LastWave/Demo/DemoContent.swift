@@ -55,6 +55,22 @@ enum DemoContent {
         PlaylistSummary(id: slug($0), title: $0, subtitle: "LastWave", artworkURL: artwork($0))
     }
 
+    static let podcasts: [PodcastShow] = [("Second Side", "Theo Marsh"), ("Harbour Talk", "Mira Vale"), ("Loud Rooms", "Kaya Bloom")].map {
+        PodcastShow(id: slug($0.0), title: $0.0, publisher: $0.1, artworkURL: artwork($0.0))
+    }
+
+    static let episodes: [PodcastEpisode] = ["The Tape Nobody Kept", "How a Chorus Finds Its Room", "Recording in the Rain", "Letters to a Drummer"]
+        .enumerated().map { index, title in
+            let show = podcasts[index % podcasts.count]
+            return PodcastEpisode(
+                track: Track(
+                    id: "episode-\(index)", title: title, artists: [ArtistRef(name: show.title)], duration: Double(1_800 + index * 640),
+                    artworkURL: show.artworkURL, podcast: PodcastRef(id: show.id, title: show.title)
+                ),
+                published: "\(index + 1)d ago", about: "What was left on the floor, and who went back for it."
+            )
+        }
+
     static let home = HomePage(shelves: [
         Shelf(id: "picks", title: "Quick Picks", subtitle: nil, style: .songs, items: tracks.map(CatalogItem.track)),
         Shelf(id: "albums", title: "Albums for You", subtitle: nil, style: .cards, items: albums.map(CatalogItem.album)),

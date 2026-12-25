@@ -58,9 +58,11 @@ struct HomeView: View {
 }
 
 private struct Greeting: View {
+    @Environment(AppServices.self) private var services
+
     var body: some View {
         TimelineView(.everyMinute) { context in
-            HStack(alignment: .top, spacing: Metrics.gridGap) {
+            HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.text(for: context.date)).waveFont(.display).accessibilityAddTraits(.isHeader)
                     Text(context.date, format: .dateTime.weekday(.wide).month(.wide).day())
@@ -68,6 +70,8 @@ private struct Greeting: View {
                         .foregroundStyle(Color.waveSecondary)
                 }
                 Spacer(minLength: 0)
+                NavigationLink(value: Route.jam) { Label("Jam", systemImage: "person.2.wave.2.fill") }
+                    .buttonStyle(WaveCircleStyle(isProminent: services.jam.room != nil))
                 NavigationLink(value: Route.settings) { Label("Settings", systemImage: "gearshape.fill") }
                     .buttonStyle(WaveCircleStyle())
             }

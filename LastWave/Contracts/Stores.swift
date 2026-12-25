@@ -39,6 +39,8 @@ protocol PlayerControlling: AnyObject, Observable {
     var sleepTimer: SleepTimer? { get }
     var streamQuality: StreamQuality? { get }
     var streamProvider: String? { get }
+    /// False while others choose the music, whatever the setting says.
+    var allowsAutoplay: Bool { get set }
 
     /// Frame-accurate position, for word-synced lyrics.
     func livePosition(at date: Date) -> TimeInterval

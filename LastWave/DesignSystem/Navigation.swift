@@ -14,6 +14,8 @@ enum Route: Hashable {
     case settings, addons, equalizer, headphones, scrobbling, accounts, importing
     /// Playlists of a connected account, to import from.
     case accountPlaylists(MusicService)
+    case podcasts, recognition, jam
+    case podcast(PodcastShow)
 }
 
 /// Where the user is. Views get it with `@Environment(Navigator.self)`.
@@ -31,6 +33,8 @@ final class Navigator {
     var searchQuery = ""
     /// Opens the page that shares lyrics, for screenshots.
     var sharesLyrics = false
+    /// The room of an invitation that was opened.
+    var jamCode = ""
     /// Sheet Now Playing opens with, set by screenshots.
     var nowPlayingPanel: NowPlayingPanel?
 
@@ -83,6 +87,10 @@ extension View {
             case .accounts: AccountsView()
             case .importing: ImportView()
             case .accountPlaylists(let service): AccountPlaylistsView(service: service)
+            case .podcasts: PodcastsView()
+            case .podcast(let show): PodcastView(show: show)
+            case .recognition: RecognitionView()
+            case .jam: JamView()
             }
         }
     }

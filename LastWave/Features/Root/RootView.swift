@@ -102,6 +102,10 @@ extension Navigator {
         case .scrobbling: paths[.home] = [.settings, .scrobbling]
         case .accounts: paths[.home] = [.settings, .accounts]
         case .importing: paths[.home] = [.settings, .importing]
+        case .podcasts: openLibrary(.podcasts)
+        case .podcast: paths[.library] = DemoContent.podcasts.prefix(1).map(Route.podcast); tab = .library
+        case .recognition: (tab, paths[.search]) = (.search, [.recognition])
+        case .jam: paths[.home] = [.jam]
         case .nowPlaying: isNowPlayingOpen = true
         case .lyrics, .lyricShare:
             sharesLyrics = screen == .lyricShare
@@ -120,6 +124,10 @@ extension Navigator {
         case AppLink.home:
             isNowPlayingOpen = false
             tab = .home
+        case _ where url.host() == "jam":
+            // Joining stays a tap away, so that a link alone never tells anybody a name.
+            jamCode = JamLink.code(in: url.query() ?? "")
+            if paths[tab]?.last != .jam { open(.jam) }
         default: break
         }
     }

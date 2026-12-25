@@ -27,6 +27,7 @@ actor LyricsRepository: LyricsProviding {
     }
 
     func lyrics(for track: Track) async throws -> Lyrics? {
+        guard track.podcast == nil else { return nil }
         let saved = load(track)
         if let saved, saved.expiresAt > .now { return saved.lyrics }
         do {

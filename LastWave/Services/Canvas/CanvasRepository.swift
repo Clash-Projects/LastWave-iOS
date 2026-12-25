@@ -21,6 +21,7 @@ actor CanvasRepository: CanvasProviding {
     }
 
     func canvas(for track: Track) async -> CanvasLoop? {
+        guard track.podcast == nil else { return nil }
         // A miss can also mean that a service was down, so it doesn't count for long.
         if let answer = answers[track.id], answer.canvas != nil || answer.date.timeIntervalSinceNow > -600 { return answer.canvas }
         var canvas: CanvasLoop?

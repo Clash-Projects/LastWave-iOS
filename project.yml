@@ -36,6 +36,7 @@ targets:
         UIAppFonts: [GoogleSansFlex.ttf]
         CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
+        NSMicrophoneUsageDescription: LastWave listens for a few seconds to find out which song is playing.
         UIBackgroundModes: [audio]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

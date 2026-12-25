@@ -17,7 +17,7 @@ struct AddonStreamResolver: StreamResolving {
     func stream(for track: Track, quality: AudioQuality, fresh: Bool) async throws -> AudioStream {
         let song = SongIdentity(track)
         let sources = await store.sources()
-        if !sources.isEmpty, !song.title.isEmpty, !song.artist.isEmpty {
+        if track.podcast == nil, !sources.isEmpty, !song.title.isEmpty, !song.artist.isEmpty {
             let search = AddonSearch(song: song, quality: quality, forDownloads: forDownloads, fresh: fresh)
             let found = try? await ServiceHTTP.withDeadline(.seconds(30)) { [turn] () async throws -> AudioStream? in
                 for (index, source) in sources.enumerated() {

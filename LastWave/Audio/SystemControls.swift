@@ -91,8 +91,9 @@ final class SystemControls {
     /// Called right before sound starts, so opening the app never stops another app's music.
     /// False when the system refuses, during a phone call for example.
     func activateSession() -> Bool {
-        guard !isSessionActive else { return true }
         let session = AVAudioSession.sharedInstance()
+        // Listening to the microphone leaves another category behind.
+        guard !isSessionActive || session.category != .playback else { return true }
         do {
             try session.setCategory(.playback, mode: .default, policy: .longFormAudio)
             try session.setActive(true)

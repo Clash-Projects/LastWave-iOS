@@ -20,6 +20,10 @@ final class AppServices {
     let canvases: any CanvasProviding
     let videos: any VideoProviding
     let headphones: any HeadphoneProviding
+    let podcasts: any PodcastCatalog
+    let podcastStore: any PodcastStoring
+    let recognizer: any SongRecognizing
+    let jam: any JamProviding
     /// Kept alive here; it feeds the widgets and the Live Activity.
     @ObservationIgnored private var bridge: NowPlayingBridge?
     @ObservationIgnored private var reporter: PlayReporter?
@@ -39,7 +43,11 @@ final class AppServices {
         importer: any PlaylistImporting,
         canvases: any CanvasProviding,
         videos: any VideoProviding,
-        headphones: any HeadphoneProviding
+        headphones: any HeadphoneProviding,
+        podcasts: any PodcastCatalog,
+        podcastStore: any PodcastStoring,
+        recognizer: any SongRecognizing,
+        jam: any JamProviding
     ) {
         self.settings = settings
         self.catalog = catalog
@@ -56,6 +64,10 @@ final class AppServices {
         self.canvases = canvases
         self.videos = videos
         self.headphones = headphones
+        self.podcasts = podcasts
+        self.podcastStore = podcastStore
+        self.recognizer = recognizer
+        self.jam = jam
     }
 
     static func make(for options: LaunchOptions) -> AppServices { options.isDemo ? .demo() : .live() }
@@ -66,6 +78,7 @@ final class AppServices {
         let catalog = YouTubeCatalog(listener: accounts.session)
         let lyrics = LyricsRepository()
         let library = LibraryStore()
+        let podcastStore = PodcastStore()
         let addons = AddonStore()
         let youTube = YouTubeStreamResolver()
         let downloads = DownloadManager(
@@ -75,7 +88,8 @@ final class AppServices {
         )
         let player = PlayerEngine(
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]),
-            catalog: catalog, library: library, downloads: downloads, settings: settings, lyrics: lyrics
+            catalog: catalog, library: library, downloads: downloads, settings: settings, lyrics: lyrics,
+            podcasts: podcastStore
         )
         let scrobbler = Scrobbler()
         let listens = ListenStore(scrobbler: scrobbler)
@@ -84,7 +98,8 @@ final class AppServices {
             listens: listens, scrobbler: scrobbler, accounts: accounts, sync: LibrarySync(accounts: accounts, library: library),
             importer: PlaylistImporter(catalog: catalog, library: library, accounts: accounts),
             canvases: CanvasRepository(spotify: { await accounts.connectedSpotify }), videos: MusicVideoFinder(catalog: catalog, resolver: youTube),
-            headphones: HeadphoneCatalog()
+            headphones: HeadphoneCatalog(), podcasts: catalog, podcastStore: podcastStore, recognizer: SongRecognizer(),
+            jam: JamSession(player: player, catalog: catalog)
         )
         let reporter = PlayReporter(listens: listens, scrobbler: scrobbler)
         player.observer = reporter

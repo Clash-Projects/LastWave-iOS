@@ -180,6 +180,11 @@ private struct SearchLanding: View {
                         .safeAreaPadding(.horizontal, Metrics.margin)
                     }
                 }
+                HStack(spacing: 12) {
+                    shortcut("Name a Song", symbol: "waveform.badge.magnifyingglass", to: .recognition)
+                    shortcut("Podcasts", symbol: "mic.fill", to: .podcasts)
+                }
+                .padding(.horizontal, Metrics.margin)
                 VStack(alignment: .leading, spacing: 12) {
                     WaveSectionTitle("Moods")
                     // Two columns on a phone, more where they fit, one for very large text.
@@ -194,6 +199,19 @@ private struct SearchLanding: View {
             .padding(.top, Metrics.gridGap)
             .padding(.bottom, Metrics.sectionGap)
         }
+    }
+
+    private func shortcut(_ title: String, symbol: String, to route: Route) -> some View {
+        NavigationLink(value: route) {
+            Label(title, systemImage: symbol)
+                .waveFont(.button)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .waveCard(padding: 16)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private func tile(_ name: String, _ symbol: String, _ color: Color) -> some View {

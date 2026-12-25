@@ -51,6 +51,7 @@ struct LibraryView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
                 tile("Albums", symbol: "square.stack.fill", count: library.savedAlbums.count, to: .savedAlbums)
                 tile("Artists", symbol: "music.microphone", count: library.savedArtists.count, to: .savedArtists)
+                tile("Podcasts", symbol: "mic.fill", count: services.podcastStore.followed.count, to: .podcasts)
                 tile("Downloads", symbol: "arrow.down", count: downloaded, to: .downloads)
                 tile("History", symbol: "clock.fill", count: library.history.count, to: .history)
             }

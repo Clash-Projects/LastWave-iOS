@@ -10,6 +10,7 @@ final class PlayerEngine: PlayerControlling {
     private(set) var duration: TimeInterval = 0
     private(set) var rate: Float = 1
     private(set) var sleepTimer: SleepTimer?
+    var allowsAutoplay = true
     private var list = PlayQueue() { didSet { saveQueue() } }
     private var song: PreparedSong?
 
@@ -27,6 +28,7 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let store: PlaybackStore
     @ObservationIgnored private let listener: SongListener
+    @ObservationIgnored private let podcasts: (any PodcastStoring)?
 
     @ObservationIgnored private var player = AVQueuePlayer()
     @ObservationIgnored private var playerObservers: [NSKeyValueObservation] = []
@@ -74,7 +76,7 @@ final class PlayerEngine: PlayerControlling {
 
     init(
         resolver: any StreamResolving, catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings,
-        lyrics: (any LyricsProviding)? = nil, folder: URL = .applicationSupportDirectory.appending(path: "Player")
+        lyrics: (any LyricsProviding)? = nil, podcasts: (any PodcastStoring)? = nil, folder: URL = .applicationSupportDirectory.appending(path: "Player")
     ) {
         self.resolver = resolver
         self.catalog = catalog
@@ -83,6 +85,7 @@ final class PlayerEngine: PlayerControlling {
         self.settings = settings
         store = PlaybackStore(folder: folder)
         listener = SongListener(lyrics: lyrics)
+        self.podcasts = podcasts
         network.start(queue: DispatchQueue(label: "in.clashprojects.lastwave.network"))
         system = SystemControls { [weak self] in self?.perform($0) } onEvent: { [weak self] in self?.handle($0) }
 
@@ -278,10 +281,13 @@ final class PlayerEngine: PlayerControlling {
     /// Plays the queue's current entry from its beginning.
     private func startCurrent() {
         wantsPlay = true
-        position = 0
+        position = beginning
         resetListening()
         load(fresh: suspect == list.current?.id)
     }
+
+    /// Episodes go on where they were left.
+    private var beginning: TimeInterval { list.current.flatMap { podcasts?.resumePosition(in: $0.track) } ?? 0 }
 
     /// Resolves the current entry and plays it from `position`.
     private func load(fresh: Bool = false) {
@@ -357,7 +363,11 @@ final class PlayerEngine: PlayerControlling {
         forgetPlan()
         suspect = nil
         cancelSeek()
-        position = 0
+        position = beginning
+        if position > 0 {
+            pendingSeek = position
+            seeksWhenReady = true
+        }
         duration = list.current?.track.duration ?? 0
         resetListening()
         observe(prepared.item)
@@ -399,7 +409,8 @@ final class PlayerEngine: PlayerControlling {
     // MARK: Mixing
 
     private func mixes(into next: QueueEntry?) -> Bool {
-        guard let next, let current = list.current, settings.transition != .gapless, next.id != current.id else { return false }
+        guard let next, let current = list.current, settings.transition != .gapless, next.id != current.id,
+              current.track.podcast == nil, next.track.podcast == nil else { return false }
         // Albums played in order keep the joins their artists gave them.
         let album = current.track.album?.id
         return list.isShuffled || album == nil || album != next.track.album?.id
@@ -675,8 +686,8 @@ final class PlayerEngine: PlayerControlling {
     // MARK: Autoplay
 
     private func extendWithRadio() {
-        guard settings.autoplay, list.repeatMode == .off, radio == nil, let index = list.index, index >= list.entries.count - 2,
-              let seed = list.entries.last?.track, seed.id != exhaustedSeed
+        guard settings.autoplay, allowsAutoplay, list.repeatMode == .off, radio == nil, let index = list.index, index >= list.entries.count - 2,
+              let seed = list.entries.last?.track, seed.id != exhaustedSeed, seed.podcast == nil
         else { return }
         radio = Task {
             let found = try? await catalog.radio(for: seed)
@@ -691,7 +702,7 @@ final class PlayerEngine: PlayerControlling {
                     return true
                 }
                 if new.isEmpty { exhaustedSeed = seed.id }
-                if settings.autoplay, !new.isEmpty { list.append(new, fromAutoplay: true) }
+                if settings.autoplay, allowsAutoplay, !new.isEmpty { list.append(new, fromAutoplay: true) }
             }
             if continuesWithRadio {
                 if let next = list.following { move(to: next) } else { rest() }
@@ -788,5 +799,6 @@ final class PlayerEngine: PlayerControlling {
     private func savePosition() {
         lastSavedPosition = position
         store.save(position: position, of: list.current?.id)
+        if let track = list.current?.track, track.podcast != nil { podcasts?.record(position, of: duration, in: track) }
     }
 }

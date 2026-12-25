@@ -258,11 +258,11 @@ struct YouTubeCatalog: MusicCatalog {
 
     // MARK: Requests
 
-    private func post(_ endpoint: String, _ fields: InnerTube.Fields, attempts: Int = 2) async throws -> JSONNode {
+    func post(_ endpoint: String, _ fields: InnerTube.Fields, attempts: Int = 2) async throws -> JSONNode {
         JSONNode(try await tube.post(endpoint, fields, session: session, attempts: attempts))
     }
 
-    private func browse(_ id: String, params: String? = nil) async throws -> JSONNode {
+    func browse(_ id: String, params: String? = nil) async throws -> JSONNode {
         var fields: InnerTube.Fields = ["browseId": id]
         if let params { fields["params"] = params }
         let root = try await post("browse", fields)
@@ -341,17 +341,17 @@ struct YouTubeCatalog: MusicCatalog {
 
     // MARK: Page layout
 
-    private static func sections(_ root: JSONNode) -> JSONNode {
+    static func sections(_ root: JSONNode) -> JSONNode {
         let tab = root["contents", "singleColumnBrowseResultsRenderer", "tabs"].array.first
         return tab?["tabRenderer", "content", "sectionListRenderer"] ?? root["contents", "sectionListRenderer"]
     }
 
-    private static func header(_ root: JSONNode) -> JSONNode {
+    static func header(_ root: JSONNode) -> JSONNode {
         let page = root["contents", "twoColumnBrowseResultsRenderer", "tabs"].all("musicResponsiveHeaderRenderer").first
         return page ?? root["header", "musicDetailHeaderRenderer"]
     }
 
-    private static func description(_ header: JSONNode) -> String? {
+    static func description(_ header: JSONNode) -> String? {
         MusicParser.text(header["description", "musicDescriptionShelfRenderer", "description"])
     }
 

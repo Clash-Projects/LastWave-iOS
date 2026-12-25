@@ -135,11 +135,26 @@ struct TransportRow: View {
     var body: some View {
         let player = services.player
         HStack(spacing: 12) {
-            HapticButton(title: "Previous", symbol: "backward.end.fill") { player.previous() }
-                .buttonStyle(PlayerButtonStyle(width: 60, height: 60))
+            Group {
+                // Nobody wants to lose an hour-long episode to a tap; the queue still changes it.
+                if player.current?.podcast != nil {
+                    HapticButton(title: "Back 15 Seconds", symbol: "gobackward.15") { player.seek(to: max(0, player.livePosition(at: .now) - 15)) }
+                } else {
+                    HapticButton(title: "Previous", symbol: "backward.end.fill") { player.previous() }
+                }
+            }
+            .buttonStyle(PlayerButtonStyle(width: 60, height: 60))
             PlayPauseButton(style: PlayPillStyle(isPlaying: player.looksPlaying))
-            HapticButton(title: "Next", symbol: "forward.end.fill") { player.next() }
-                .buttonStyle(PlayerButtonStyle(width: 60, height: 60))
+            Group {
+                if player.current?.podcast != nil {
+                    HapticButton(title: "Forward 30 Seconds", symbol: "goforward.30") {
+                        player.seek(to: min(player.duration, player.livePosition(at: .now) + 30))
+                    }
+                } else {
+                    HapticButton(title: "Next", symbol: "forward.end.fill") { player.next() }
+                }
+            }
+            .buttonStyle(PlayerButtonStyle(width: 60, height: 60))
         }
     }
 }

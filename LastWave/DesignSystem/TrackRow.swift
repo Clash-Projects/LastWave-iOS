@@ -140,6 +140,11 @@ struct TrackMenu: View {
                     navigator.open(.album(AlbumSummary(id: id, title: album.title, artists: track.artists, artworkURL: track.artworkURL)))
                 }
             }
+            if let podcast = track.podcast, let id = podcast.id {
+                Button("Go to Podcast", systemImage: "mic") {
+                    navigator.open(.podcast(PodcastShow(id: id, title: podcast.title)))
+                }
+            }
             if let artist = track.artists.first, let id = artist.id {
                 Button("Go to Artist", systemImage: "music.microphone") {
                     navigator.open(.artist(ArtistSummary(id: id, name: artist.name)))

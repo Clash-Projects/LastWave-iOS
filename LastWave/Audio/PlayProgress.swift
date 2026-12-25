@@ -16,6 +16,8 @@ struct PlayProgress {
         // Neither a jump nor time spent loading is listening: the clock and the song must both have moved.
         let advance = new - old
         if advance > 0, advance <= elapsed * 4 { heard += min(advance, elapsed) }
+        // Episodes keep their place in the podcast store; history, Stats and scrobbling are for music.
+        guard track.podcast == nil else { return }
 
         let startedAt = self.startedAt ?? now
         if self.startedAt == nil {
