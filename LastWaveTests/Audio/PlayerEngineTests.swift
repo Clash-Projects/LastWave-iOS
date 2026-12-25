@@ -46,9 +46,10 @@ struct PlayerEngineTests {
     private let library = DemoLibrary()
     private let folder = Fixture.temporaryFolder()
 
-    private func makeEngine(_ resolver: FakeResolver, radio: [Track] = []) throws -> PlayerEngine {
+    private func makeEngine(_ resolver: FakeResolver, radio: [Track] = [], transition: SongTransition = .gapless) throws -> PlayerEngine {
         let settings = AppSettings(store: try #require(UserDefaults(suiteName: UUID().uuidString)))
         settings.autoplay = !radio.isEmpty
+        settings.transition = transition
         return PlayerEngine(resolver: resolver, catalog: FakeCatalog(radio: radio), library: library, downloads: DemoDownloads(), settings: settings, folder: folder)
     }
 
@@ -142,6 +143,43 @@ struct PlayerEngineTests {
         engine.removeFromQueue(engine.queue[2].id)
         #expect(engine.current?.id == "x")
         #expect(engine.state == .paused)
+    }
+
+    @Test(arguments: [SongTransition.crossfade, .automix])
+    func mixesSongsAndCarriesOn(transition: SongTransition) async throws {
+        let resolver = FakeResolver()
+        let engine = try makeEngine(resolver, transition: transition)
+        engine.play(tracks("a", "b", "c"), startingAt: 0)
+        var last = 0.0
+        // A third of three seconds, so the second song is there before the first has ended.
+        #expect(await eventually {
+            if engine.currentIndex == 0 { last = engine.position }
+            return engine.currentIndex == 1
+        })
+        #expect(last > 0.9 && last < 2.4)
+        #expect(await eventually { engine.position > 0.5 && engine.isPlaying })
+        #expect(engine.streamProvider == "b")
+        #expect(await eventually { engine.currentIndex == 2 && engine.position > 1 && engine.isPlaying })
+        #expect(await eventually { engine.state == .paused })
+        #expect(resolver.calls.map(\.id) == ["a", "b", "c"])
+    }
+
+    @Test func aMixCanBeInterrupted() async throws {
+        let engine = try makeEngine(FakeResolver(), transition: .crossfade)
+        engine.play(tracks("a", "b", "c"), startingAt: 0)
+        #expect(await eventually { engine.currentIndex == 1 })
+        engine.pause()
+        let place = engine.position
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(engine.state == .paused)
+        #expect(engine.position == place)
+        engine.resume()
+        #expect(await eventually { engine.isPlaying && engine.position > place + 0.2 })
+        engine.next()
+        #expect(engine.currentIndex == 2)
+        #expect(await eventually { engine.streamProvider == "c" && engine.isPlaying })
+        engine.previous()
+        #expect(await eventually { engine.streamProvider == "b" && engine.isPlaying })
     }
 
     @Test func repeatsOneSong() async throws {

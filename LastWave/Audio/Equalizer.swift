@@ -8,55 +8,99 @@ struct Biquad: Sendable {
 
     init() {}
 
-    /// Peaking filter one octave wide (Audio EQ Cookbook). Bands the sample rate cannot carry stay flat.
-    init(peakAt frequency: Double, gain: Double, sampleRate: Double) {
-        guard gain != 0, frequency < sampleRate * 0.45 else { return }
-        let amplitude = pow(10, gain / 40)
-        let angle = 2 * Double.pi * frequency / sampleRate
-        let alpha = sin(angle) / (2 * 2.0.squareRoot())
-        let a0 = 1 + alpha / amplitude
-        b0 = (1 + alpha * amplitude) / a0
-        b1 = -2 * cos(angle) / a0
-        b2 = (1 - alpha * amplitude) / a0
-        a1 = b1
-        a2 = (1 - alpha / amplitude) / a0
+    /// Audio EQ Cookbook. Filters the sample rate cannot carry stay flat.
+    init(_ filter: SoundFilter, sampleRate: Double) {
+        guard filter.gain != 0, filter.frequency > 0, filter.frequency < sampleRate * 0.45 else { return }
+        let amplitude = pow(10, filter.gain / 40)
+        let angle = 2 * Double.pi * filter.frequency / sampleRate
+        let alpha = sin(angle) / (2 * max(filter.quality, 0.05))
+        let a0: Double
+        switch filter.shape {
+        case .peak:
+            a0 = 1 + alpha / amplitude
+            b0 = 1 + alpha * amplitude
+            b1 = -2 * cos(angle)
+            b2 = 1 - alpha * amplitude
+            a1 = b1
+            a2 = 1 - alpha / amplitude
+        case .lowShelf, .highShelf:
+            // The high shelf is the low one mirrored at half the sample rate.
+            let side = filter.shape == .lowShelf ? 1.0 : -1
+            let slant = side * cos(angle), slope = 2 * amplitude.squareRoot() * alpha
+            let more = amplitude + 1, less = amplitude - 1
+            a0 = more + less * slant + slope
+            b0 = amplitude * (more - less * slant + slope)
+            b1 = side * 2 * amplitude * (less - more * slant)
+            b2 = amplitude * (more - less * slant - slope)
+            a1 = side * -2 * (less + more * slant)
+            a2 = more + less * slant - slope
+        }
+        (b0, b1, b2, a1, a2) = (b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
     }
 }
 
 /// Sound settings the main actor writes and the audio thread reads, without locks.
 final class EqualizerControl: Sendable {
-    fileprivate static let bands = EqualizerSettings.frequencies.count
+    private static let own = EqualizerSettings.frequencies.count
+    /// The listener's bands, then the headphones' filters, then the one that hands over the low end in a mix.
+    fileprivate static let bands = own + HeadphoneProfile.largest + 1
+    private static let count = bands * 4 + 1
 
-    /// Band gains, then the overall gain, in dB as `Float` bits.
+    /// Shape, frequency, gain and quality of every filter, then the overall gain, as `Float` bits.
     // Raw memory because Atomic cannot live in an array; every access is atomic.
-    private nonisolated(unsafe) let gains: UnsafeMutablePointer<Atomic<UInt32>>
+    private nonisolated(unsafe) let values: UnsafeMutablePointer<Atomic<UInt32>>
     fileprivate let version = Atomic<UInt32>(1)
 
     init() {
-        gains = .allocate(capacity: Self.bands + 1)
-        for index in 0...Self.bands { (gains + index).initialize(to: Atomic(0)) }
+        values = .allocate(capacity: Self.count)
+        for index in 0..<Self.count { (values + index).initialize(to: Atomic(0)) }
     }
 
     deinit {
-        gains.deinitialize(count: Self.bands + 1)
-        gains.deallocate()
+        values.deinitialize(count: Self.count)
+        values.deallocate()
     }
 
-    func set(_ settings: EqualizerSettings, trackGain: Double) {
-        for index in 0..<Self.bands {
-            write(settings.isEnabled && settings.gains.indices.contains(index) ? settings.gains[index] : 0, to: index)
+    func set(_ settings: EqualizerSettings, headphones: HeadphoneProfile? = nil, trackGain: Double) {
+        for (index, frequency) in EqualizerSettings.frequencies.enumerated() {
+            let gain = settings.isEnabled && settings.gains.indices.contains(index) ? settings.gains[index] : 0
+            // One octave wide.
+            write(SoundFilter(shape: .peak, frequency: frequency, gain: gain, quality: 2.0.squareRoot()), to: index)
         }
-        write((settings.isEnabled ? settings.preamp : 0) + trackGain, to: Self.bands)
+        for index in 0..<HeadphoneProfile.largest {
+            let filters = headphones?.filters ?? []
+            write(filters.indices.contains(index) ? filters[index] : .flat, to: Self.own + index)
+        }
+        write(Self.gain((settings.isEnabled ? settings.preamp : 0) + (headphones?.preamp ?? 0) + trackGain), to: Self.count - 1)
         version.wrappingAdd(1, ordering: .releasing)
     }
 
-    private func write(_ gain: Double, to index: Int) {
-        gains[index].store(Float(gain.isFinite ? min(max(gain, -24), 24) : 0).bitPattern, ordering: .relaxed)
+    /// Turns the low end down by some dB, so that another song can carry it.
+    func setBass(_ gain: Double) {
+        write(SoundFilter(shape: .lowShelf, frequency: 150, gain: gain, quality: 0.7), to: Self.bands - 1)
+        version.wrappingAdd(1, ordering: .releasing)
     }
 
-    fileprivate func gain(at index: Int) -> Double {
-        Double(Float(bitPattern: gains[index].load(ordering: .relaxed)))
+    private static func gain(_ gain: Double) -> Double { gain.isFinite ? min(max(gain, -24), 24) : 0 }
+
+    private func write(_ filter: SoundFilter, to index: Int) {
+        write(Double(filter.shape.rawValue), to: index * 4)
+        write(filter.frequency, to: index * 4 + 1)
+        write(Self.gain(filter.gain), to: index * 4 + 2)
+        write(filter.quality, to: index * 4 + 3)
     }
+
+    private func write(_ value: Double, to index: Int) { values[index].store(Float(value).bitPattern, ordering: .relaxed) }
+    private func value(at index: Int) -> Double { Double(Float(bitPattern: values[index].load(ordering: .relaxed))) }
+
+    fileprivate func filter(at index: Int) -> SoundFilter {
+        SoundFilter(
+            shape: .init(rawValue: Int(value(at: index * 4))) ?? .peak, frequency: value(at: index * 4 + 1),
+            gain: value(at: index * 4 + 2), quality: value(at: index * 4 + 3)
+        )
+    }
+
+    fileprivate var gain: Double { value(at: Self.count - 1) }
 }
 
 /// Filter state of one song. Raw memory only, so rendering neither allocates nor locks.
@@ -119,15 +163,16 @@ struct EqualizerProcessor {
     private mutating func refresh() {
         isActive = false
         for band in 0..<EqualizerControl.bands {
-            let gain = control.gain(at: band)
-            filters[band] = Biquad(peakAt: EqualizerSettings.frequencies[band], gain: gain, sampleRate: sampleRate)
+            let filter = control.filter(at: band)
+            let gain = filter.gain
+            filters[band] = Biquad(filter, sampleRate: sampleRate)
             if gain != 0, !isBandActive[band] {
                 for channel in 0..<channels { memory[channel * EqualizerControl.bands + band] = Memory() }
             }
             isBandActive[band] = gain != 0
             if gain != 0 { isActive = true }
         }
-        let gain = control.gain(at: EqualizerControl.bands)
+        let gain = control.gain
         targetLevel = gain == 0 ? 1 : Float(pow(10, gain / 20))
         if gain != 0 { isActive = true }
     }

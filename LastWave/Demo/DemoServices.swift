@@ -18,7 +18,8 @@ extension AppServices {
             sync: DemoSync(),
             importer: DemoImporter(),
             canvases: DemoVideos(),
-            videos: DemoVideos()
+            videos: DemoVideos(),
+            headphones: DemoHeadphones()
         )
     }
 }

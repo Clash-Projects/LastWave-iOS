@@ -14,6 +14,7 @@ final class SystemControls {
         case interrupted
         case interruptionEnded(shouldResume: Bool)
         case outputRemoved
+        case outputChanged
         case servicesReset
         case enteredBackground
     }
@@ -27,6 +28,12 @@ final class SystemControls {
         var defaultRate: Float
         var isLiked: Bool
         var hasNext: Bool
+    }
+
+    /// Name of the connected headphones; nil on speakers.
+    static var headphones: String? {
+        let ports: [AVAudioSession.Port] = [.headphones, .bluetoothA2DP, .bluetoothLE, .usbAudio]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.first { ports.contains($0.portType) }?.portName
     }
 
     private let commands: [MPRemoteCommand]
@@ -67,7 +74,7 @@ final class SystemControls {
         observe(AVAudioSession.interruptionNotification) { Self.interruption($0) }
         observe(AVAudioSession.routeChangeNotification) { note in
             let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
-            return reason == .oldDeviceUnavailable ? .outputRemoved : nil
+            return reason == .oldDeviceUnavailable ? .outputRemoved : .outputChanged
         }
         observe(AVAudioSession.mediaServicesWereResetNotification) { _ in .servicesReset }
         observe(UIApplication.didEnterBackgroundNotification) { _ in .enteredBackground }

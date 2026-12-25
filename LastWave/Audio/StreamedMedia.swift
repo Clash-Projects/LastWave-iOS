@@ -205,7 +205,7 @@ actor StreamedMedia {
     }
 
     @discardableResult
-    private func download(_ index: Int, of layout: MediaLayout) -> Task<Data, any Error> {
+    func download(_ index: Int, of layout: MediaLayout) -> Task<Data, any Error> {
         if let running = downloads[index] { return running }
         let task = Task { [http] in try await layout.load(layout.pieces[index], over: http) }
         downloads[index] = task

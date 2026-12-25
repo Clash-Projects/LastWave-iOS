@@ -46,3 +46,8 @@ struct DemoVideos: CanvasProviding, VideoProviding {
     func canvas(for track: Track) async -> CanvasLoop? { nil }
     func video(for track: Track) async throws -> MusicVideo { throw LastWaveError.notFound("There is no video for this song.") }
 }
+
+struct DemoHeadphones: HeadphoneProviding {
+    func models(matching query: String) async throws -> [HeadphoneModel] { [HeadphoneModel(name: query, source: "Demo", path: query)] }
+    func profile(of model: HeadphoneModel) async throws -> HeadphoneProfile { HeadphoneProfile(model: model, preamp: 0, filters: [.flat]) }
+}

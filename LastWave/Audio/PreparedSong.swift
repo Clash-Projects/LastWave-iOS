@@ -11,6 +11,7 @@ struct PreparedSong {
     let equalizer: EqualizerControl
     /// The asset only keeps a weak reference to its loader.
     private let loader: MediaLoader?
+    var media: StreamedMedia? { loader?.media }
 
     init(_ entry: QueueEntry, stream: AudioStream, isFresh: Bool) async {
         entryID = entry.id

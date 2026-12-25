@@ -26,6 +26,7 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private let downloads: any DownloadManaging
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let store: PlaybackStore
+    @ObservationIgnored private let listener: SongListener
 
     @ObservationIgnored private var player = AVQueuePlayer()
     @ObservationIgnored private var playerObservers: [NSKeyValueObservation] = []
@@ -37,8 +38,16 @@ final class PlayerEngine: PlayerControlling {
     /// What the user asked for, whatever the player is doing right now.
     @ObservationIgnored private var wantsPlay = false
     @ObservationIgnored private var resumesAfterInterruption = false
-    /// The song after the current one, already in the player's own queue.
+    /// The song after the current one, already in the player's own queue or on `deck`.
     @ObservationIgnored private var upcoming: PreparedSong?
+    /// Second player that holds `upcoming` when the two songs are to be mixed.
+    @ObservationIgnored private var deck: AVQueuePlayer?
+    @ObservationIgnored private var mix: RunningMix?
+    /// Automix's idea of how `upcoming` comes in, and the work on it.
+    @ObservationIgnored private var plan: MixPlan?
+    @ObservationIgnored private var planning: Task<Void, Never>?
+    /// Where `deck` waits.
+    @ObservationIgnored private var cue: TimeInterval = 0
     /// Entry whose preload failed: resolve it past the caches when its turn comes.
     @ObservationIgnored private var suspect: QueueEntry.ID?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -63,18 +72,17 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored weak var observer: (any PlayObserving)?
     @ObservationIgnored private var lastSavedPosition: TimeInterval = 0
 
-    convenience init(resolver: any StreamResolving, catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings) {
-        self.init(resolver: resolver, catalog: catalog, library: library, downloads: downloads, settings: settings,
-                  folder: .applicationSupportDirectory.appending(path: "Player"))
-    }
-
-    init(resolver: any StreamResolving, catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings, folder: URL) {
+    init(
+        resolver: any StreamResolving, catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings,
+        lyrics: (any LyricsProviding)? = nil, folder: URL = .applicationSupportDirectory.appending(path: "Player")
+    ) {
         self.resolver = resolver
         self.catalog = catalog
         self.library = library
         self.downloads = downloads
         self.settings = settings
         store = PlaybackStore(folder: folder)
+        listener = SongListener(lyrics: lyrics)
         network.start(queue: DispatchQueue(label: "in.clashprojects.lastwave.network"))
         system = SystemControls { [weak self] in self?.perform($0) } onEvent: { [weak self] in self?.handle($0) }
 
@@ -84,7 +92,7 @@ final class PlayerEngine: PlayerControlling {
             duration = list.current?.track.duration ?? 0
             state = list.current == nil ? .idle : .paused
         }
-        connectPlayer()
+        connect(AVQueuePlayer())
         watch()
         publish()
     }
@@ -125,6 +133,7 @@ final class PlayerEngine: PlayerControlling {
         continuesWithRadio = false
         guard list.current != nil else { return }
         if song == nil { loadTask?.cancel() }
+        finishMix()
         player.pause()
         if pendingSeek == nil, song != nil { position = currentTime ?? position }
         state = .paused
@@ -156,6 +165,7 @@ final class PlayerEngine: PlayerControlling {
 
     func seek(to target: TimeInterval) {
         guard list.current != nil, target.isFinite else { return }
+        finishMix()
         position = duration > 0 ? min(max(0, target), duration) : max(0, target)
         lastSavedPosition = position
         if song != nil {
@@ -214,6 +224,9 @@ final class PlayerEngine: PlayerControlling {
     func setRate(_ rate: Float) {
         guard rate.isFinite else { return }
         self.rate = min(max(0.5, rate), 2)
+        finishMix()
+        // Beats are only matched at normal speed.
+        forgetPlan()
         player.defaultRate = self.rate
         if player.rate != 0 { player.rate = self.rate }
         publish()
@@ -238,15 +251,27 @@ final class PlayerEngine: PlayerControlling {
 
     private func move(to index: Int) {
         list.select(index)
-        guard let upcoming, upcoming.entryID == list.current?.id, upcoming.item.status != .failed, player.items().contains(upcoming.item) else {
+        guard let upcoming, upcoming.entryID == list.current?.id, upcoming.item.status != .failed,
+              (deck ?? player).items().contains(upcoming.item) else {
             return startCurrent()
         }
         loadTask?.cancel()
+        finishMix()
         wantsPlay = true
+        let isAhead = deck != nil && cue > 0
+        if let deck {
+            let old = player
+            connect(deck)
+            old.pause()
+            old.removeAllItems()
+            deck.automaticallyWaitsToMinimizeStalling = true
+            self.deck = nil
+        }
         take(upcoming)
         state = .loading
         for item in player.items() where item !== upcoming.item { player.remove(item) }
-        startPlayer()
+        // A deck that waited for its cue has to go back; the seek starts it.
+        if isAhead { performSeek() } else { startPlayer() }
         sync()
     }
 
@@ -284,8 +309,10 @@ final class PlayerEngine: PlayerControlling {
         preload?.task.cancel()
         preload = nil
         continuesWithRadio = false
+        finishMix()
         song = nil
         upcoming = nil
+        clearDeck()
         itemObserver = nil
         cancelSeek()
         player.pause()
@@ -327,6 +354,7 @@ final class PlayerEngine: PlayerControlling {
     private func take(_ prepared: PreparedSong) {
         song = prepared
         upcoming = nil
+        forgetPlan()
         suspect = nil
         cancelSeek()
         position = 0
@@ -343,9 +371,10 @@ final class PlayerEngine: PlayerControlling {
         defer { publish() }
         guard song != nil else { return }
         let target = sleepTimer == .endOfTrack ? nil : list.nextIndex.map { list.entries[$0] }
-        if let upcoming, upcoming.entryID != target?.id || upcoming.item.status == .failed {
+        if let upcoming, upcoming.entryID != target?.id || upcoming.item.status == .failed || mixes(into: target) != (deck != nil) {
             if upcoming.item.status == .failed { suspect = upcoming.entryID }
-            player.remove(upcoming.item)
+            if deck == nil { player.remove(upcoming.item) }
+            clearDeck()
             self.upcoming = nil
         }
         if let preload, preload.id != target?.id {
@@ -363,8 +392,108 @@ final class PlayerEngine: PlayerControlling {
             }
             upcoming = prepared
             applySound()
-            player.insert(prepared.item, after: nil)
+            if mixes(into: target) { load(deckWith: prepared) } else { player.insert(prepared.item, after: nil) }
         })
+    }
+
+    // MARK: Mixing
+
+    private func mixes(into next: QueueEntry?) -> Bool {
+        guard let next, let current = list.current, settings.transition != .gapless, next.id != current.id else { return false }
+        // Albums played in order keep the joins their artists gave them.
+        let album = current.track.album?.id
+        return list.isShuffled || album == nil || album != next.track.album?.id
+    }
+
+    private func load(deckWith song: PreparedSong) {
+        let deck = AVQueuePlayer(playerItem: song.item)
+        // Both players start by the clock, which rules out waiting.
+        deck.automaticallyWaitsToMinimizeStalling = false
+        deck.defaultRate = rate
+        self.deck = deck
+        forgetPlan()
+        cue = 0
+    }
+
+    private func clearDeck() {
+        deck?.removeAllItems()
+        deck = nil
+        forgetPlan()
+        cue = 0
+    }
+
+    private func forgetPlan() {
+        planning?.cancel()
+        planning = nil
+        plan = nil
+    }
+
+    private func finishMix() {
+        let mix = mix
+        self.mix = nil
+        mix?.finish()
+    }
+
+    /// Automix listens to both songs shortly before it needs to know.
+    private func planMix(into upcoming: PreparedSong) {
+        guard planning == nil, let song, let old = list.current?.track, let new = nextTrack else { return }
+        let matchesBeats = rate == 1
+        let from = SongListener.Song(track: old, source: song.stream.source, media: song.media, duration: duration)
+        let into = SongListener.Song(
+            track: new, source: upcoming.stream.source, media: upcoming.media,
+            duration: Self.duration(of: upcoming.stream, track: new, item: upcoming.item.duration.seconds)
+        )
+        planning = Task(priority: .utility) { [listener] in
+            let plan = await listener.plan(from: from, to: into, matchesBeats: matchesBeats)
+            guard !Task.isCancelled else { return }
+            self.plan = plan
+        }
+    }
+
+    private var nextTrack: Track? { list.nextIndex.map { list.entries[$0].track } }
+
+    private func mixIfDue() {
+        guard let deck, let upcoming, mix == nil, pendingSeek == nil, duration > 0, let now = currentTime else { return }
+        if upcoming.item.status == .failed { return prepareNext() }
+        let isAutomatic = settings.transition == .automix
+        if isAutomatic, duration - now < 90 { planMix(into: upcoming) }
+        var plan = self.plan ?? .fade(isAutomatic ? 8 : settings.crossfade, from: duration, to: nextTrack?.duration)
+        guard upcoming.item.status == .readyToPlay, deck.status == .readyToPlay else { return }
+        if now > plan.cueOut {
+            // After a jump, or because the next song was slow: whatever still fits.
+            let left = duration - now - 0.1
+            guard left > 0.3 else { return }
+            plan = MixPlan(cueOut: now, length: min(left, plan.length))
+        }
+        if cue != plan.cueIn {
+            cue = plan.cueIn
+            deck.seek(to: CMTime(seconds: cue, preferredTimescale: 44_100), toleranceBefore: .zero, toleranceAfter: .zero)
+            return
+        }
+        // Ticks come twice a second.
+        guard plan.cueOut - now < 0.75 * Double(rate), upcoming.item.isPlaybackLikelyToKeepUp || upcoming.item.isPlaybackBufferFull else { return }
+        start(plan, on: deck, with: upcoming)
+    }
+
+    private func start(_ plan: MixPlan, on deck: AVQueuePlayer, with upcoming: PreparedSong) {
+        guard let song, let index = list.nextIndex, list.entries[index].id == upcoming.entryID else { return }
+        let delay = max(0.05, (plan.cueOut - player.currentTime().seconds) / Double(rate))
+        let clock = CMClockGetTime(CMClockGetHostTimeClock())
+        deck.volume = 0
+        deck.setRate(
+            rate * Float(plan.tempo), time: CMTime(seconds: plan.cueIn, preferredTimescale: 44_100),
+            atHostTime: clock + CMTime(seconds: delay, preferredTimescale: 1_000_000)
+        )
+        let old = player
+        connect(deck)
+        self.deck = nil
+        cue = 0
+        list.select(index)
+        state = .loading
+        take(upcoming)
+        position = plan.cueIn
+        mix = RunningMix(plan, from: (old, song), to: (deck, upcoming), rate: rate, delay: delay) { [weak self] in self?.finishMix() }
+        sync()
     }
 
     private func failed(_ entry: QueueEntry, wasFresh: Bool, _ error: any Error) {
@@ -388,9 +517,9 @@ final class PlayerEngine: PlayerControlling {
 
     // MARK: Following the player
 
-    private func connectPlayer() {
+    private func connect(_ new: AVQueuePlayer) {
         if let ticker { player.removeTimeObserver(ticker) }
-        player = AVQueuePlayer()
+        player = new
         player.defaultRate = rate
         playerObservers = [
             player.observe(\.timeControlStatus) { [weak self] _, _ in Task { @MainActor [weak self] in self?.sync() } },
@@ -467,7 +596,8 @@ final class PlayerEngine: PlayerControlling {
         if finishedForGood { sleepTimer = nil }
         if let index = list.nextIndex {
             list.select(index)
-            return finishedForGood ? rest() : startCurrent()
+            // Moves on without a gap when the next song is waiting on the deck.
+            return finishedForGood ? rest() : deck == nil ? startCurrent() : move(to: index)
         }
         rest()
         extendWithRadio()
@@ -527,6 +657,7 @@ final class PlayerEngine: PlayerControlling {
         guard state == .playing, song != nil, let track = list.current?.track else { return }
         let before = position
         if pendingSeek == nil, let time = currentTime { position = time }
+        defer { mixIfDue() }
         failures = 0
         progress.advance(
             track, from: before, to: position, elapsed: (now - lastTick) / .seconds(1), duration: duration,
@@ -578,14 +709,15 @@ final class PlayerEngine: PlayerControlling {
     // MARK: Settings and system
 
     private func applySound() {
+        let headphones = SystemControls.headphones.flatMap { settings.headphones[$0] }
         for song in [song, upcoming].compactMap(\.self) {
-            song.equalizer.set(settings.equalizer, trackGain: settings.normalizeLoudness ? song.stream.gain ?? 0 : 0)
+            song.equalizer.set(settings.equalizer, headphones: headphones, trackGain: settings.normalizeLoudness ? song.stream.gain ?? 0 : 0)
         }
     }
 
     private func watch() {
         withObservationTracking {
-            _ = (settings.equalizer, settings.normalizeLoudness, settings.autoplay)
+            _ = (settings.equalizer, settings.headphones, settings.normalizeLoudness, settings.autoplay, settings.transition)
             _ = list.current.map { library.isLiked($0.track.id) }
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
@@ -633,11 +765,14 @@ final class PlayerEngine: PlayerControlling {
             resumesAfterInterruption = false
         case .outputRemoved:
             pause()
+            applySound()
+        case .outputChanged:
+            applySound()
         case .servicesReset:
             // Every audio object of the old server is dead.
             let wasPlaying = wantsPlay
             unload()
-            connectPlayer()
+            connect(AVQueuePlayer())
             system?.sessionWasLost()
             if list.current != nil { state = .paused }
             if wasPlaying { resume() }

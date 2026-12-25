@@ -1,0 +1,153 @@
+import Foundation
+import Testing
+@testable import LastWave
+
+/// Kicks on every beat, louder on the first of a bar, and a hi-hat in between.
+private func drums(bpm: Double, seconds: Double, offset: Double = 0, level: (Double) -> Double = { _ in 1 }) -> [Float] {
+    let rate = SongAnalyzer.sampleRate
+    var samples = [Float](repeating: 0, count: Int(seconds * rate))
+    var noise = SystemRandomNumberGenerator()
+    func hit(at time: Double, length: Double, _ sound: (Double) -> Double) {
+        let start = Int(time * rate)
+        for index in 0..<Int(length * rate) where samples.indices.contains(start + index) {
+            let passed = Double(index) / rate
+            samples[start + index] += Float(sound(passed) * exp(-passed * 30) * level(time))
+        }
+    }
+    var beat = 0
+    while offset + Double(beat) * 60 / bpm < seconds {
+        let time = offset + Double(beat) * 60 / bpm
+        hit(at: time, length: 0.15) { sin(2 * .pi * 60 * $0) * (beat % 4 == 0 ? 0.8 : 0.4) }
+        hit(at: time, length: 0.03) { _ in Double.random(in: -0.1...0.1, using: &noise) }
+        hit(at: time + 30 / bpm, length: 0.03) { _ in Double.random(in: -0.05...0.05, using: &noise) }
+        beat += 1
+    }
+    return samples
+}
+
+struct SongAnalyzerTests {
+    @Test(arguments: [92.0, 120, 128, 150])
+    func findsTempoAndBars(bpm: Double) throws {
+        let analysis = try #require(SongAnalyzer.analyze(drums(bpm: bpm, seconds: 30, offset: 0.3), from: 100))
+        let grid = try #require(analysis.grid)
+        #expect(abs(grid.bpm - bpm) < 0.4)
+        #expect(grid.confidence > 0.6)
+        #expect(abs((grid.downbeat - 100.3).remainder(dividingBy: grid.bar)) < 0.05)
+    }
+
+    @Test func noiseHasNoCertainBeat() throws {
+        var generator = SystemRandomNumberGenerator()
+        let noise = (0..<Int(20 * SongAnalyzer.sampleRate)).map { _ in Float.random(in: -0.3...0.3, using: &generator) }
+        #expect(SongAnalyzer.analyze(noise, from: 0)?.grid?.confidence ?? 0 < 0.6)
+        #expect(SongAnalyzer.analyze([], from: 0) == nil)
+    }
+
+    @Test func tellsEndingsApart() throws {
+        let cold = try #require(SongAnalyzer.analyze(drums(bpm: 120, seconds: 30) { $0 < 25 ? 1 : 0 }, from: 0))
+        #expect(cold.ending == .cold)
+        #expect(cold.startsCold)
+        #expect(abs((cold.audible?.upperBound ?? 0) - 25) < 0.7)
+        let faded = try #require(SongAnalyzer.analyze(drums(bpm: 120, seconds: 30) { $0 < 15 ? 1 : pow(10, -(min($0, 27) - 15) * 0.12) }, from: 0))
+        guard case .fadeOut(let start) = faded.ending else { Issue.record("No fade in \(faded.ending)"); return }
+        #expect((14...19).contains(start))
+    }
+
+    @Test func findsTheKey() throws {
+        // C, F, G, C: the chords of C major.
+        let chords: [[Double]] = [[261.6, 329.6, 392], [349.2, 440, 523.3], [392, 493.9, 587.3], [261.6, 329.6, 392]]
+        let rate = SongAnalyzer.sampleRate
+        let samples = (0..<Int(16 * rate)).map { index -> Float in
+            let time = Double(index) / rate
+            return Float(chords[Int(time) % 4].reduce(0) { $0 + sin(2 * .pi * $1 * time) } * 0.1)
+        }
+        #expect(SongAnalyzer.analyze(samples, from: 0)?.key?.number == 8)
+        #expect(SongKey(tonic: 9, isMinor: true) == SongKey(tonic: 9, isMinor: true))
+        #expect(SongKey(tonic: 9, isMinor: true).number == 8)
+        #expect(SongKey(tonic: 7, isMinor: false).number == 9)
+        #expect(!SongKey(tonic: 0, isMinor: false).clashes(with: SongKey(tonic: 0, isMinor: true)))
+        #expect(SongKey(tonic: 0, isMinor: false).clashes(with: SongKey(tonic: 6, isMinor: false)))
+    }
+}
+
+struct MixPlannerTests {
+    private func ending(bpm: Double, confidence: Double = 1) -> SongAnalysis {
+        SongAnalysis(range: 160...200, grid: BeatGrid(bpm: bpm, downbeat: 160, confidence: confidence), audible: 160...199)
+    }
+
+    private func opening(bpm: Double) -> SongAnalysis {
+        SongAnalysis(range: 0...40, grid: BeatGrid(bpm: bpm, downbeat: 0.5, confidence: 1), audible: 0.4...40)
+    }
+
+    @Test func matchesBeatsWhenTheTemposAreClose() throws {
+        let old = MixPlanner.Song(duration: 200, analysis: ending(bpm: 120)), new = MixPlanner.Song(duration: 180, analysis: opening(bpm: 124))
+        let plan = try #require(MixPlanner.plan(from: old, to: new, matchesBeats: true))
+        #expect(abs(plan.tempo - 120.0 / 124) < 0.0001)
+        #expect(plan.length == 16)
+        // Bar starts in both songs.
+        #expect((plan.cueOut - 160).truncatingRemainder(dividingBy: 2) == 0)
+        #expect(abs(plan.cueIn - 0.5) < 0.0001)
+        #expect(plan.cueOut + plan.length <= 199)
+        #expect(MixPlanner.plan(from: old, to: new, matchesBeats: false)?.tempo == 1)
+    }
+
+    @Test func fadesWhenUnsure() throws {
+        let new = MixPlanner.Song(duration: 180, analysis: opening(bpm: 124))
+        for bpm in [120.0, 100] {
+            let old = MixPlanner.Song(duration: 200, analysis: ending(bpm: bpm, confidence: bpm == 120 ? 0.3 : 1))
+            let plan = try #require(MixPlanner.plan(from: old, to: new, matchesBeats: true))
+            #expect(plan.tempo == 1)
+            #expect(plan.cueOut + plan.length == 199)
+        }
+        let unknown = try #require(MixPlanner.plan(from: .init(duration: 200), to: .init(duration: 200), matchesBeats: true))
+        #expect(unknown.cueOut == 192)
+        #expect(MixPlanner.plan(from: .init(duration: 20), to: .init(duration: 200), matchesBeats: true) == nil)
+    }
+
+    @Test func lastHitsAndSingersAreHeardOut() throws {
+        var analysis = ending(bpm: 120, confidence: 0)
+        analysis.ending = .cold
+        let cold = try #require(MixPlanner.plan(from: .init(duration: 200, analysis: analysis), to: .init(duration: 200), matchesBeats: true))
+        #expect(cold.shape == .holdOutgoing)
+        #expect(cold.length == 2)
+        analysis.ending = .natural
+        let sung = MixPlanner.Song(duration: 200, analysis: analysis, singing: [190...195])
+        let plan = try #require(MixPlanner.plan(from: sung, to: .init(duration: 200), matchesBeats: true))
+        #expect(plan.cueOut == 195)
+    }
+
+    @Test func volumesNeverAddUpToClipping() {
+        for shape in [MixPlan.Shape.equalPower, .holdOutgoing, .bassSwap] {
+            let plan = MixPlan(cueOut: 0, length: 10, shape: shape, bassSwap: (0.5, 1))
+            for step in 0...100 {
+                let volume = plan.volumes(at: Double(step) / 100)
+                #expect(volume.outgoing + volume.incoming <= 1.4001)
+                #expect(volume.outgoing + volume.incoming >= 0.99)
+            }
+            #expect(plan.volumes(at: 0).outgoing == 1 && plan.volumes(at: 0).incoming == 0)
+            #expect(plan.volumes(at: 1).outgoing < 0.0001 && plan.volumes(at: 1).incoming > 0.999)
+            #expect(plan.bass(at: 0) == (0, -24) && plan.bass(at: 1) == (-24, 0))
+        }
+        #expect(MixPlan.fade(12, from: 30, to: 15).length == 5)
+    }
+}
+
+struct SongListenerTests {
+    private func song(_ source: StreamSource, media: StreamedMedia? = nil, duration: Double) -> SongListener.Song {
+        SongListener.Song(track: stubTrack("Song", by: "Artist"), source: source, media: media, duration: duration)
+    }
+
+    @Test func aStreamedSongIsReadOnlyWhereNeeded() async throws {
+        let long = try LongSong("aac-clear", hasIndex: true)
+        let site = try StubServer.host(StubServer.Site(data: Data(long.bytes)))
+        let media = StreamedMedia(site, headers: [:], session: StubServer.session)
+        let samples = try await SongListener.samples(of: song(.remote(site, headers: [:]), media: media, duration: long.duration), in: 140...180)
+        #expect(abs(Double(samples.count) / SongAnalyzer.sampleRate - min(40, long.duration - 140)) < 0.5)
+        #expect(samples.contains { abs($0) > 0.01 })
+        #expect(try #require(StubServer.site(site)).served < long.bytes.count * 2 / 3)
+    }
+
+    @Test func filesAreReadDirectly() async throws {
+        let samples = try await SongListener.samples(of: song(.file(try Fixture.url("flac-clear")), duration: 3), in: 1...3)
+        #expect(abs(Double(samples.count) / SongAnalyzer.sampleRate - 2) < 0.2)
+    }
+}

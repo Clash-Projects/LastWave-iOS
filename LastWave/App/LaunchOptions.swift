@@ -6,7 +6,7 @@ struct LaunchOptions: Sendable {
         case home, search, searchResults, stats, playlist, album, artist
         case library, likedSongs, history, savedAlbums, savedArtists, userPlaylist, playlistPicker
         case nowPlaying, lyrics, lyricShare, queue
-        case downloads, addons, equalizer, settings, scrobbling, accounts, importing
+        case downloads, addons, equalizer, headphones, settings, scrobbling, accounts, importing
         /// Host screens for the widget and Live Activity views, which cannot be opened directly.
         case widgets, liveActivity
     }

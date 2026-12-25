@@ -6,10 +6,12 @@ struct EqualizerTests {
     /// Plays a sine through the processor and returns the second channel, skipping the filters' settling time.
     private func run(
         _ settings: EqualizerSettings, trackGain: Double = 0, frequency: Double,
-        amplitude: Float = 0.05, sampleRate: Double = 48_000, interleaved: Bool = false
+        amplitude: Float = 0.05, sampleRate: Double = 48_000, interleaved: Bool = false,
+        headphones: HeadphoneProfile? = nil, bass: Double = 0
     ) throws -> (input: [Float], output: [Float]) {
         let control = EqualizerControl()
-        control.set(settings, trackGain: trackGain)
+        control.set(settings, headphones: headphones, trackGain: trackGain)
+        control.setBass(bass)
         var processor = EqualizerProcessor(control: control, sampleRate: sampleRate, channels: 2)
         defer { processor.deallocate() }
         let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 2, interleaved: interleaved))
@@ -74,6 +76,19 @@ struct EqualizerTests {
         settings.isEnabled = false
         let trackOnly = try gain(run(settings, trackGain: -3, frequency: 1_000))
         #expect(abs(trackOnly + 3) < 0.05)
+    }
+
+    @Test func headphonesAndBassWorkWithoutTheEqualizer() throws {
+        let model = HeadphoneModel(name: "Test", source: "", path: "")
+        let shelves = HeadphoneProfile(model: model, preamp: -3, filters: [
+            SoundFilter(shape: .lowShelf, frequency: 105, gain: 6, quality: 0.7), SoundFilter(shape: .highShelf, frequency: 8_000, gain: -5, quality: 0.7),
+        ])
+        for (frequency, wanted) in [(20.0, 3.0), (1_000, -3), (20_000, -8)] {
+            let change = try gain(run(EqualizerSettings(), frequency: frequency, headphones: shelves))
+            #expect(abs(change - wanted) < 0.3)
+        }
+        #expect(try gain(run(EqualizerSettings(), frequency: 30, bass: -24)) < -20)
+        #expect(try abs(gain(run(EqualizerSettings(), frequency: 2_000, bass: -24))) < 0.3)
     }
 
     @Test func neverClips() throws {

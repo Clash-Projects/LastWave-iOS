@@ -3,7 +3,7 @@ import Synchronization
 
 /// Answers AVFoundation's byte requests for media that only exists in pieces on a server.
 final class MediaLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
-    private let media: StreamedMedia
+    let media: StreamedMedia
     private let running = Mutex<[ObjectIdentifier: Task<Void, Never>]>([:])
 
     init(_ media: StreamedMedia) { self.media = media }

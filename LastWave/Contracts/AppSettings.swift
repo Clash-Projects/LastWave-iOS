@@ -25,6 +25,11 @@ struct EqualizerSettings: Codable, Hashable, Sendable {
     var gains = Array(repeating: 0.0, count: EqualizerSettings.frequencies.count)
 }
 
+/// How one song follows another.
+enum SongTransition: String, CaseIterable, Sendable {
+    case gapless, crossfade, automix
+}
+
 @MainActor
 @Observable
 final class AppSettings {
@@ -35,6 +40,9 @@ final class AppSettings {
     var downloadsOnCellular: Bool { didSet { store.set(downloadsOnCellular, forKey: "downloadsOnCellular") } }
     /// Keeps playing similar songs when the queue ends.
     var autoplay: Bool { didSet { store.set(autoplay, forKey: "autoplay") } }
+    var transition: SongTransition { didSet { store.set(transition.rawValue, forKey: "transition") } }
+    /// In seconds.
+    var crossfade: Double { didSet { store.set(crossfade, forKey: "crossfade") } }
     var normalizeLoudness: Bool { didSet { store.set(normalizeLoudness, forKey: "normalizeLoudness") } }
     var showRomanizedLyrics: Bool { didSet { store.set(showRomanizedLyrics, forKey: "showRomanizedLyrics") } }
     var translatesLyrics: Bool { didSet { store.set(translatesLyrics, forKey: "translatesLyrics") } }
@@ -43,6 +51,11 @@ final class AppSettings {
     var liveActivities: Bool { didSet { store.set(liveActivities, forKey: "liveActivities") } }
     var equalizer: EqualizerSettings {
         didSet { store.set(try? JSONEncoder().encode(equalizer), forKey: "equalizer") }
+    }
+
+    /// Corrections by the name iOS gives the headphones.
+    var headphones: [String: HeadphoneProfile] {
+        didSet { store.set(try? JSONEncoder().encode(headphones), forKey: "headphones") }
     }
 
     @ObservationIgnored private let store: UserDefaults
@@ -60,6 +73,8 @@ final class AppSettings {
         downloadQuality = value("downloadQuality", .lossless)
         downloadsOnCellular = flag("downloadsOnCellular", false)
         autoplay = flag("autoplay", true)
+        transition = value("transition", .gapless)
+        crossfade = min(max((store.object(forKey: "crossfade") as? Double) ?? 6, 1), 12)
         normalizeLoudness = flag("normalizeLoudness", true)
         showRomanizedLyrics = flag("showRomanizedLyrics", true)
         translatesLyrics = flag("translatesLyrics", false)
@@ -67,5 +82,6 @@ final class AppSettings {
         liveActivities = flag("liveActivities", true)
         let saved = store.data(forKey: "equalizer").flatMap { try? JSONDecoder().decode(EqualizerSettings.self, from: $0) }
         equalizer = saved.flatMap { $0.gains.count == EqualizerSettings.frequencies.count ? $0 : nil } ?? EqualizerSettings()
+        headphones = store.data(forKey: "headphones").flatMap { try? JSONDecoder().decode([String: HeadphoneProfile].self, from: $0) } ?? [:]
     }
 }

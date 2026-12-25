@@ -19,6 +19,7 @@ final class AppServices {
     let importer: any PlaylistImporting
     let canvases: any CanvasProviding
     let videos: any VideoProviding
+    let headphones: any HeadphoneProviding
     /// Kept alive here; it feeds the widgets and the Live Activity.
     @ObservationIgnored private var bridge: NowPlayingBridge?
     @ObservationIgnored private var reporter: PlayReporter?
@@ -37,7 +38,8 @@ final class AppServices {
         sync: any LibrarySyncing,
         importer: any PlaylistImporting,
         canvases: any CanvasProviding,
-        videos: any VideoProviding
+        videos: any VideoProviding,
+        headphones: any HeadphoneProviding
     ) {
         self.settings = settings
         self.catalog = catalog
@@ -53,6 +55,7 @@ final class AppServices {
         self.importer = importer
         self.canvases = canvases
         self.videos = videos
+        self.headphones = headphones
     }
 
     static func make(for options: LaunchOptions) -> AppServices { options.isDemo ? .demo() : .live() }
@@ -72,7 +75,7 @@ final class AppServices {
         )
         let player = PlayerEngine(
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]),
-            catalog: catalog, library: library, downloads: downloads, settings: settings
+            catalog: catalog, library: library, downloads: downloads, settings: settings, lyrics: lyrics
         )
         let scrobbler = Scrobbler()
         let listens = ListenStore(scrobbler: scrobbler)
@@ -80,7 +83,8 @@ final class AppServices {
             settings: settings, catalog: catalog, lyrics: lyrics, player: player, library: library, downloads: downloads, addons: addons,
             listens: listens, scrobbler: scrobbler, accounts: accounts, sync: LibrarySync(accounts: accounts, library: library),
             importer: PlaylistImporter(catalog: catalog, library: library, accounts: accounts),
-            canvases: CanvasRepository(spotify: { await accounts.connectedSpotify }), videos: MusicVideoFinder(catalog: catalog, resolver: youTube)
+            canvases: CanvasRepository(spotify: { await accounts.connectedSpotify }), videos: MusicVideoFinder(catalog: catalog, resolver: youTube),
+            headphones: HeadphoneCatalog()
         )
         let reporter = PlayReporter(listens: listens, scrobbler: scrobbler)
         player.observer = reporter
