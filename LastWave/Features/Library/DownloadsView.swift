@@ -146,7 +146,7 @@ private struct DownloadRow<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Artwork(url: track.artworkURL, side: Metrics.rowArtwork)
+            Artwork(track: track, side: Metrics.rowArtwork)
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title).lineLimit(1)
                 HStack(spacing: 4) {

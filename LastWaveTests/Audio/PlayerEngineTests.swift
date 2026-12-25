@@ -55,7 +55,7 @@ struct PlayerEngineTests {
     private let library = DemoLibrary()
     private let folder = Fixture.temporaryFolder()
 
-    private func makeEngine(_ resolver: FakeResolver, backup: FakeResolver? = nil, radio: [Track] = [], transition: SongTransition = .gapless, covers: CoverFinder? = nil) throws -> PlayerEngine {
+    private func makeEngine(_ resolver: FakeResolver, backup: FakeResolver? = nil, radio: [Track] = [], transition: SongTransition = .gapless, covers: CoverStore? = nil) throws -> PlayerEngine {
         let settings = AppSettings(store: try #require(UserDefaults(suiteName: UUID().uuidString)))
         settings.autoplay = !radio.isEmpty
         settings.transition = transition
@@ -73,13 +73,19 @@ struct PlayerEngineTests {
         let small = cover.absoluteString.replacingOccurrences(of: "1200x1200bb", with: "100x100bb")
         let hits = ["First", "Second", "Third"].map { #"{"trackName":"\#($0)","artistName":"Tester","trackTimeMillis":3000,"artworkUrl100":"\#(small)"}"# }
         let apple = ServiceStub { _ in .init(body: #"{"results":[\#(hits.joined(separator: ","))]}"#) }
-        let engine = try makeEngine(FakeResolver(), covers: CoverFinder(catalog: FakeCatalog(), fetch: apple.fetch))
+        let covers = CoverStore(finder: CoverFinder(catalog: FakeCatalog(), fetch: apple.fetch), file: folder.appending(path: "covers.json"))
+        let engine = try makeEngine(FakeResolver(), covers: covers)
 
         engine.play(tracks("First", "Second", "Third"), startingAt: 0)
         engine.pause()
         #expect(await becomesTrue { engine.queue.prefix(2).allSatisfy { $0.track.artworkURL == cover } })
         #expect(engine.queue.last?.track.artworkURL == nil)
         #expect(apple.requests(to: "search").count == 2)
+
+        // Known by now, so the picture is right from the start.
+        engine.play(tracks("First"), startingAt: 0)
+        #expect(engine.current?.artworkURL == cover)
+        engine.pause()
     }
 
     @Test func episodesGoOnWhereTheyStoppedAndEndWithoutRadio() async throws {

@@ -82,7 +82,7 @@ struct LibraryView: View {
                 if !typeSize.isAccessibilitySize {
                     HStack(spacing: -32) {
                         ForEach(Array(covers.prefix(3).enumerated()), id: \.element.id) { index, track in
-                            Artwork(url: track.artworkURL, side: 72)
+                            Artwork(track: track, side: 72)
                                 .shadow(color: .black.opacity(0.2), radius: 6)
                                 .zIndex(Double(-index))
                         }

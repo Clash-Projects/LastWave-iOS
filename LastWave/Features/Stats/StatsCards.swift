@@ -532,7 +532,7 @@ private struct Podium: View {
 
     private func column(_ item: ListeningStats.TopItem, index: Int, cover: CGFloat, step: CGFloat) -> some View {
         VStack(spacing: 8) {
-            Artwork(url: item.artworkURL, side: cover, isCircle: isArtists)
+            Artwork(url: item.artworkURL, side: cover, isCircle: isArtists, track: item.track)
                 .shadow(color: .black.opacity(index == 0 ? 0.25 : 0), radius: 12, y: 6)
             VStack(spacing: 1) {
                 Text(item.title).font(.subheadline.weight(.semibold))
@@ -572,7 +572,7 @@ private struct TopRow: View {
                 .waveFont(.label)
                 .fixedSize()
                 .frame(minWidth: 20)
-            Artwork(url: item.artworkURL, side: Metrics.rowArtwork, isCircle: isArtist)
+            Artwork(url: item.artworkURL, side: Metrics.rowArtwork, isCircle: isArtist, track: item.track)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.body).lineLimit(size.isAccessibilitySize ? 3 : 1)
                 let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))

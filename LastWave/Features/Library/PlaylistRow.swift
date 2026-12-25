@@ -7,7 +7,7 @@ struct PlaylistRow: View {
     var body: some View {
         HStack(spacing: 12) {
             // The first song's cover stands for the playlist, which has none of its own.
-            Artwork(url: playlist.tracks.first?.artworkURL, side: Metrics.rowArtwork)
+            Artwork(track: playlist.tracks.first, side: Metrics.rowArtwork)
             VStack(alignment: .leading, spacing: 2) {
                 Text(playlist.name).lineLimit(2)
                 Text(songCount(playlist.tracks.count))

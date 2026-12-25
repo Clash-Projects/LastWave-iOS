@@ -44,7 +44,7 @@ private struct Waves: View {
 
 /// Up to three covers held like cards, the first one in front. They open when they appear.
 struct CoverFan: View {
-    let urls: [URL?]
+    let tracks: [Track]
     var side: CGFloat = 136
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -52,10 +52,10 @@ struct CoverFan: View {
 
     var body: some View {
         ZStack {
-            ForEach(Array(urls.prefix(3).enumerated().reversed()), id: \.offset) { index, url in
+            ForEach(Array(tracks.prefix(3).enumerated().reversed()), id: \.offset) { index, track in
                 // 0 for the middle, then right, then left.
                 let place: CGFloat = index == 0 ? 0 : index == 1 ? 1 : -1
-                Artwork(url: url, side: side)
+                Artwork(track: track, side: side)
                     .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
                     .scaleEffect(index == 0 ? 1 : 0.8)
                     .rotationEffect(.degrees(isOpen ? place * 9 : 0))

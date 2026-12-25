@@ -38,10 +38,12 @@ struct CoverColors<Content: View>: View {
     let url: URL?
     @ViewBuilder let content: (CoverTint) -> Content
 
+    @Environment(AppServices.self) private var services: AppServices?
     @Environment(\.colorScheme) private var scheme
     @State private var palette: ArtworkPalette?
 
     var body: some View {
+        let url = services?.covers.square(for: url) ?? url
         content(CoverTint(palette: palette ?? ArtworkPalette.cached(url), scheme: scheme))
             .animation(.smooth, value: palette)
             .task(id: url) {

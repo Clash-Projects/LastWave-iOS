@@ -157,7 +157,7 @@ private struct QueueRow: View {
         let track = entry.track
         Button { services.player.jump(to: entry.id) } label: {
             HStack(spacing: 12) {
-                Artwork(url: track.artworkURL, side: Metrics.rowArtwork)
+                Artwork(track: track, side: Metrics.rowArtwork)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(track.title).font(.body)

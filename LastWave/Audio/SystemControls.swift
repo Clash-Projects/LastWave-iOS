@@ -191,7 +191,9 @@ final class SystemControls {
                 guard !Task.isCancelled else { return }
                 guard let image = await ArtworkLoader.shared.image(for: url, side: 420) else { continue }
                 guard !Task.isCancelled else { return }
-                artwork = (url, track.id, Self.artwork(image))
+                // A wide picture would stand between black bars.
+                let square = image.size.width == image.size.height ? image : UIImage(data: SharedArtwork(image, for: track.id).jpeg) ?? image
+                artwork = (url, track.id, Self.artwork(square))
                 return publish()
             }
         }

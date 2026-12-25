@@ -24,6 +24,7 @@ final class AppServices {
     let podcastStore: any PodcastStoring
     let recognizer: any SongRecognizing
     let jam: any JamProviding
+    let covers: CoverStore
     /// Kept alive here; it feeds the widgets and the Live Activity.
     @ObservationIgnored private var bridge: NowPlayingBridge?
     @ObservationIgnored private var reporter: PlayReporter?
@@ -47,7 +48,8 @@ final class AppServices {
         podcasts: any PodcastCatalog,
         podcastStore: any PodcastStoring,
         recognizer: any SongRecognizing,
-        jam: any JamProviding
+        jam: any JamProviding,
+        covers: CoverStore
     ) {
         self.settings = settings
         self.catalog = catalog
@@ -68,6 +70,7 @@ final class AppServices {
         self.podcastStore = podcastStore
         self.recognizer = recognizer
         self.jam = jam
+        self.covers = covers
     }
 
     static func make(for options: LaunchOptions) -> AppServices { options.isDemo ? .demo() : .live() }
@@ -86,10 +89,11 @@ final class AppServices {
             writer: HybridFileWriter(),
             settings: settings
         )
+        let covers = CoverStore(finder: CoverFinder(catalog: catalog))
         let player = PlayerEngine(
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]), backup: youTube,
             catalog: catalog, library: library, downloads: downloads, settings: settings, lyrics: lyrics,
-            podcasts: podcastStore, covers: CoverFinder(catalog: catalog)
+            podcasts: podcastStore, covers: covers
         )
         let scrobbler = Scrobbler()
         let listens = ListenStore(scrobbler: scrobbler)
@@ -99,7 +103,7 @@ final class AppServices {
             importer: PlaylistImporter(catalog: catalog, library: library, accounts: accounts),
             canvases: CanvasRepository(spotify: { await accounts.connectedSpotify }), videos: MusicVideoFinder(catalog: catalog, resolver: youTube),
             headphones: HeadphoneCatalog(), podcasts: catalog, podcastStore: podcastStore, recognizer: SongRecognizer(),
-            jam: JamSession(player: player, catalog: catalog)
+            jam: JamSession(player: player, catalog: catalog), covers: covers
         )
         let reporter = PlayReporter(listens: listens, scrobbler: scrobbler)
         player.observer = reporter

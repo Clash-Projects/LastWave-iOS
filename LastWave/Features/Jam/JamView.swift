@@ -94,7 +94,7 @@ private struct JamRoomView: View {
         if let track = services.player.current {
             ConnectedGroup(title: "Playing", footer: room.canControl ? nil : "The host chooses the music.") {
                 HStack(spacing: 12) {
-                    Artwork(url: track.artworkURL, side: Metrics.rowArtwork)
+                    Artwork(track: track, side: Metrics.rowArtwork)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title).font(.body.weight(.medium)).lineLimit(1)
                         Text(track.artistLine).font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)

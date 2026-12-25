@@ -129,7 +129,7 @@ struct ItemCard: View {
             if let route = item.route { navigator.open(route) } else { play() }
         } label: {
             VStack(spacing: 8) {
-                Artwork(url: item.artworkURL, side: side, isCircle: item.isArtist)
+                Artwork(url: item.artworkURL, side: side, isCircle: item.isArtist, track: item.track)
                 CardText(item: item, pageArtist: pageArtist)
             }
             .frame(width: side)

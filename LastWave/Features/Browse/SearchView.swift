@@ -277,7 +277,7 @@ private struct SearchResultsView: View {
         Button { open(item) } label: {
             CoverColors(url: item.artworkURL) { tint in
                 HStack(spacing: Metrics.gridGap) {
-                    Artwork(url: item.artworkURL, side: 96, isCircle: item.isArtist)
+                    Artwork(url: item.artworkURL, side: 96, isCircle: item.isArtist, track: item.track)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Top Result").waveFont(.label).foregroundStyle(Color.waveSecondary)
                         HStack(alignment: .firstTextBaseline, spacing: 6) {

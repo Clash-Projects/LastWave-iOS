@@ -70,7 +70,7 @@ struct TrackRow: View {
     private var leadingView: some View {
         switch leading {
         case .artwork:
-            Artwork(url: track.artworkURL, side: Metrics.rowArtwork)
+            Artwork(track: track, side: Metrics.rowArtwork)
                 .overlay {
                     if isCurrent {
                         RoundedRectangle(cornerRadius: Metrics.artworkRadius(for: Metrics.rowArtwork), style: .continuous)

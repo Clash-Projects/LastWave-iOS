@@ -26,7 +26,8 @@ extension AppServices {
             podcasts: DemoPodcasts(),
             podcastStore: DemoPodcastStore(),
             recognizer: DemoRecognizer(),
-            jam: DemoJam()
+            jam: DemoJam(),
+            covers: CoverStore(finder: CoverFinder(catalog: DemoCatalog()))
         )
     }
 }

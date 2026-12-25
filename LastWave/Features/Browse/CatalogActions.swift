@@ -34,6 +34,7 @@ extension CatalogItem {
     }
 
     var isArtist: Bool { if case .artist = self { true } else { false } }
+    var track: Track? { if case .track(let track) = self { track } else { nil } }
 
     /// Nil for songs, which play instead of opening a page.
     var route: Route? {

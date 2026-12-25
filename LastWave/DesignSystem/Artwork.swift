@@ -10,12 +10,16 @@ struct Artwork: View {
     var isCircle = false
     /// False for a cover that runs to the edges of the screen.
     var hasCorners = true
+    /// The song it belongs to, if any: then a video's frame gives way to the square cover.
+    var track: Track?
 
+    @Environment(AppServices.self) private var services: AppServices?
     @State private var loaded: UIImage?
 
     private var pixelSide: CGFloat { side ?? 420 }
+    private var shownURL: URL? { services?.covers.square(for: url, of: track?.id) ?? url }
     /// The previous cover stays up until the next one is ready.
-    private var image: UIImage? { url.flatMap { ArtworkLoader.shared.cached($0, side: pixelSide) } ?? loaded }
+    private var image: UIImage? { shownURL.flatMap { ArtworkLoader.shared.cached($0, side: pixelSide) } ?? loaded }
 
     var body: some View {
         content
@@ -24,8 +28,9 @@ struct Artwork: View {
             .clipShape(shape)
             .overlay { if hasCorners { shape.stroke(.primary.opacity(0.08), lineWidth: 0.5) } }
             .accessibilityHidden(true)
-            .task(id: url) {
-                guard let url, url.scheme != "demo" else { return loaded = nil }
+            .task(id: track?.id) { if let track { await services?.covers.lookUp(track) } }
+            .task(id: shownURL) {
+                guard let url = shownURL, url.scheme != "demo" else { return loaded = nil }
                 let image = await ArtworkLoader.shared.image(for: url, side: pixelSide)
                 if !Task.isCancelled { loaded = image }
             }
@@ -50,6 +55,10 @@ struct Artwork: View {
             }
         }
     }
+}
+
+extension Artwork {
+    init(track: Track?, side: CGFloat? = nil) { self.init(url: track?.artworkURL, side: side, track: track) }
 }
 
 /// Decodes covers off the main thread at the size they are shown.

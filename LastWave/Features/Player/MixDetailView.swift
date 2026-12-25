@@ -143,7 +143,7 @@ private struct SongRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Artwork(url: track.artworkURL, side: 44)
+            Artwork(track: track, side: 44)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Circle().fill(color).frame(width: 8, height: 8)

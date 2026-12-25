@@ -164,7 +164,7 @@ struct InfiniteRadio: View {
 
     private var startsWith: String { "Starts with \(seeds.first?.title ?? "")" }
 
-    private var fan: some View { CoverFan(urls: seeds.map(\.artworkURL)) }
+    private var fan: some View { CoverFan(tracks: seeds) }
 
     private var words: some View {
         HStack(spacing: Metrics.gridGap) {

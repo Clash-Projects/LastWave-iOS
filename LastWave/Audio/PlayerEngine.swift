@@ -34,7 +34,7 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private let store: PlaybackStore
     @ObservationIgnored private let listener: SongListener
     @ObservationIgnored private let podcasts: (any PodcastStoring)?
-    @ObservationIgnored private let covers: CoverFinder?
+    @ObservationIgnored private let covers: CoverStore?
     /// Entries whose cover was looked for.
     @ObservationIgnored private var coverSearches: Set<QueueEntry.ID> = []
 
@@ -87,7 +87,7 @@ final class PlayerEngine: PlayerControlling {
     init(
         resolver: any StreamResolving, backup: (any StreamResolving)? = nil,
         catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings,
-        lyrics: (any LyricsProviding)? = nil, podcasts: (any PodcastStoring)? = nil, covers: CoverFinder? = nil,
+        lyrics: (any LyricsProviding)? = nil, podcasts: (any PodcastStoring)? = nil, covers: CoverStore? = nil,
         folder: URL = .applicationSupportDirectory.appending(path: "Player")
     ) {
         self.resolver = resolver
@@ -781,6 +781,10 @@ final class PlayerEngine: PlayerControlling {
         guard let covers else { return }
         for index in [list.index, list.following].compactMap(\.self) where coverSearches.insert(list.entries[index].id).inserted {
             let track = list.entries[index].track
+            if let known = covers.found[track.id] {
+                list.setCover(known, of: track.id)
+                continue
+            }
             Task {
                 guard let url = await covers.cover(for: track), await ArtworkLoader.shared.image(for: url, side: 420) != nil else { return }
                 list.setCover(url, of: track.id)

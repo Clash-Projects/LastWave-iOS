@@ -83,7 +83,7 @@ struct UserPlaylistView: View {
         let isWide = sizeClass == .regular
         let layout = isWide ? AnyLayout(HStackLayout(spacing: Metrics.sectionGap)) : AnyLayout(VStackLayout(spacing: Metrics.gridGap))
         return layout {
-            Artwork(url: playlist.tracks.first?.artworkURL, side: Metrics.detailArtwork)
+            Artwork(track: playlist.tracks.first, side: Metrics.detailArtwork)
             VStack(alignment: isWide ? .leading : .center, spacing: 4) {
                 Text(playlist.name)
                     .waveFont(.display)
