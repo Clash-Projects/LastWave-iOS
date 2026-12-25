@@ -16,7 +16,8 @@ struct LiveAddonTests {
             )
             try await store.install(from: address)
             let resolver = AddonStreamResolver(store: store)
-            for (index, words) in ["the weeknd blinding lights", "arijit singh kesariya", "ed sheeran shape of you"].enumerated() {
+            // All three are known to exist in every quality.
+            for words in ["the weeknd blinding lights", "arijit singh kesariya", "ed sheeran shape of you"] {
                 guard let track = try await YouTubeCatalog().search(words, scope: .songs).tracks.first else { continue }
                 let begin = ContinuousClock.now
                 let stream: AudioStream
@@ -24,8 +25,7 @@ struct LiveAddonTests {
                     stream = try await resolver.stream(for: track, quality: quality, fresh: true)
                 } catch {
                     print("LIVE addon \(quality), \(track.title): \(hidingAddresses(in: "\(error)"))")
-                    // The first song is known to exist in every quality.
-                    if index == 0 { Issue.record("not found in \(quality)") }
+                    Issue.record("\(track.title) was not found in \(quality)")
                     continue
                 }
                 let found = begin.duration(to: .now), claim = stream.quality
@@ -35,16 +35,14 @@ struct LiveAddonTests {
                 let code = format.map { value in String(decoding: (0..<4).map { UInt8(truncatingIfNeeded: value.mFormatID >> (24 - 8 * $0)) }, as: UTF8.self) }
                 print("LIVE addon \(quality), \(track.title): \(claim.badge), \(claim.detail), \((claim.bitrate ?? 0) / 1_000) kbps, found in \(found)")
                 print("LIVE addon   the file: \(code ?? "unreadable"), \(format?.mSampleRate ?? 0) Hz, flags \(format?.mFormatFlags ?? 0)")
-                if index == 0 {
-                    let isRight = switch quality {
-                    case .atmos: claim.isAtmos
-                    case .hiRes: claim.isLossless && claim.bitDepth == 24
-                    case .lossless: claim.isLossless && claim.bitDepth == 16
-                    case .high: !claim.isLossless && (claim.bitrate ?? 0) > 160_000
-                    case .low: !claim.isLossless && (1...160_000).contains(claim.bitrate ?? 0)
-                    }
-                    #expect(isRight, "asked for \(quality)")
+                let isRight = switch quality {
+                case .atmos: claim.isAtmos
+                case .hiRes: claim.isLossless && claim.bitDepth == 24
+                case .lossless: claim.isLossless && claim.bitDepth == 16
+                case .high: !claim.isLossless && (claim.bitrate ?? 0) > 160_000
+                case .low: !claim.isLossless && (1...160_000).contains(claim.bitrate ?? 0)
                 }
+                #expect(isRight, "\(track.title), asked for \(quality)")
                 try await listen(to: stream.source, canTap: !claim.isAtmos)
             }
         } catch {

@@ -165,7 +165,10 @@ enum SongMatcher {
         score += isExact ? 400 : isPhonetic ? 200 : 0
         score += isArtistMatch ? 300 : -300
         if !wanted.context.isDisjoint(with: got.context) { score += 200 }
-        score += albumScore(song.album, found.album)
+        // A single is named after its song. The same recording on an album is as good, and often the better master.
+        let isSingle = normalize(cleanForSearch(song.album)) == normalize(cleanForSearch(song.title))
+        let albumPoints = albumScore(song.album, found.album)
+        score += isSingle ? min(max(albumPoints, 0), 100) : albumPoints
         if let offBy { score += (tolerance - offBy) * 5 }
         if !extra.isEmpty { score -= 400 }
         return score

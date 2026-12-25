@@ -33,6 +33,17 @@ struct SongMatcherTests {
         #expect(try matches(hits, for: "Blinding Lights", by: "The Weeknd", album: "After Hours", duration: 200) == ["13"])
     }
 
+    /// As a real addon answers. Only the album has it in hi-res.
+    @Test func aSingleAlsoMatchesItsAlbum() throws {
+        let hits = """
+        {"id":"album","title":"Shape of You","artist":"Ed Sheeran","album":"÷ (Deluxe)","duration":234},
+        {"id":"lullaby","title":"Shape of You","artist":"Ed Sheeran","album":"Lullaby Renditions of Ed Sheeran","duration":220},
+        {"id":"live","title":"Shape of You (Live)","artist":"Ed Sheeran","album":"Tour Collection: Live","duration":286},
+        {"id":"single","title":"Shape Of You [Explicit]","artist":"Ed Sheeran","album":"Shape Of You [Explicit]","duration":233}
+        """
+        #expect(try matches(hits, for: "Shape of You", by: "Ed Sheeran", album: "Shape of You", duration: 234) == ["single", "album"])
+    }
+
     @Test func aRemixNeedsTheSameRemixer() throws {
         let hits = """
         {"id":"1","title":"Meditation (Crazy We R Remix)","artist":"Le Son Vert","duration":300},

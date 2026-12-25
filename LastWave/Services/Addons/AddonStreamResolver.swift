@@ -101,7 +101,8 @@ private struct AddonSearch: Sendable {
     private func pool(for tier: AudioQuality, from candidates: [AddonTrack]) -> ArraySlice<AddonTrack> {
         let fitting = candidates.filter { $0.isAtmos == (tier == .atmos) }
         var pool = fitting.isEmpty ? candidates : fitting
-        if tier == .hiRes { pool = pool.filter(\.isHiRes) + pool.filter { !$0.isHiRes } }
+        // Few searches say which songs have Atmos, but those that do are usually hi-res as well.
+        if tier == .hiRes || tier == .atmos { pool = pool.filter(\.isHiRes) + pool.filter { !$0.isHiRes } }
         return switch tier {
         case .atmos: pool.prefix(3)
         case .hiRes where quality != .lossless: pool.prefix(4)
