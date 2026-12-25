@@ -35,7 +35,9 @@ struct HistoryView: View {
                 .toolbar {
                     Button("Clear") { isClearing = true }
                         .confirmationDialog("Clear your listening history?", isPresented: $isClearing, titleVisibility: .visible) {
-                            Button("Clear History", role: .destructive) { services.library.clearHistory() }
+                            Button("Clear History", role: .destructive) { services.historySync.clear() }
+                        } message: {
+                            if services.accounts.account(for: .youTube) != nil { Text("Your history on YouTube Music stays.") }
                         }
                 }
             }

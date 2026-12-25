@@ -64,7 +64,8 @@ It is a **pre-release**, so expect some bugs. The earlier Flutter version is on 
     <td width="50%" valign="top">
 
 #### Library & Account
-- YouTube Music and Spotify sign-in with library sync
+- YouTube Music sync both ways: likes, playlists and history, with your own Home feed
+- Spotify sign-in to import playlists and liked songs
 - Import playlists from Spotify, Apple Music and YouTube links
 - CSV and M3U import, backup and restore
 - Your own playlists, liked songs, albums and artists

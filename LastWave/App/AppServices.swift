@@ -16,6 +16,7 @@ final class AppServices {
     let scrobbler: any Scrobbling
     let accounts: any AccountManaging
     let sync: any LibrarySyncing
+    let historySync: any HistorySyncing
     let importer: any PlaylistImporting
     let canvases: any CanvasProviding
     let videos: any VideoProviding
@@ -41,6 +42,7 @@ final class AppServices {
         scrobbler: any Scrobbling,
         accounts: any AccountManaging,
         sync: any LibrarySyncing,
+        historySync: any HistorySyncing,
         importer: any PlaylistImporting,
         canvases: any CanvasProviding,
         videos: any VideoProviding,
@@ -62,6 +64,7 @@ final class AppServices {
         self.scrobbler = scrobbler
         self.accounts = accounts
         self.sync = sync
+        self.historySync = historySync
         self.importer = importer
         self.canvases = canvases
         self.videos = videos
@@ -97,15 +100,17 @@ final class AppServices {
         )
         let scrobbler = Scrobbler()
         let listens = ListenStore(scrobbler: scrobbler)
+        let historySync = HistorySync(accounts: accounts, library: library)
         let services = AppServices(
             settings: settings, catalog: catalog, lyrics: lyrics, player: player, library: library, downloads: downloads, addons: addons,
             listens: listens, scrobbler: scrobbler, accounts: accounts, sync: LibrarySync(accounts: accounts, library: library),
+            historySync: historySync,
             importer: PlaylistImporter(catalog: catalog, library: library, accounts: accounts),
             canvases: CanvasRepository(spotify: { await accounts.connectedSpotify }), videos: MusicVideoFinder(catalog: catalog, resolver: youTube),
             headphones: HeadphoneCatalog(), podcasts: catalog, podcastStore: podcastStore, recognizer: SongRecognizer(),
             jam: JamSession(player: player, catalog: catalog), covers: covers
         )
-        let reporter = PlayReporter(listens: listens, scrobbler: scrobbler)
+        let reporter = PlayReporter(listens: listens, scrobbler: scrobbler, history: historySync)
         player.observer = reporter
         services.reporter = reporter
         let bridge = NowPlayingBridge(player: player, library: library, lyrics: lyrics, settings: settings)

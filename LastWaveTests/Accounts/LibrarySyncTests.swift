@@ -46,9 +46,11 @@ struct LibrarySyncTests {
     private let server: FakeAccount
     private let library: LibraryStore
     private let accounts: AccountStore
+    private let preferences: UserDefaults
 
     init() async throws {
         server = FakeAccount()
+        preferences = try #require(UserDefaults(suiteName: UUID().uuidString))
         library = LibraryStore(folder: folder)
         accounts = AccountStore(storage: memoryStorage(), tube: server.tube)
         try await accounts.connect(.youTube, cookies: "SAPISID=a; SID=b")
@@ -59,7 +61,7 @@ struct LibrarySyncTests {
 
     /// Changes are only picked up by `sync`, never on their own.
     private func makeSync() -> LibrarySync {
-        LibrarySync(accounts: accounts, library: library, file: folder.appending(path: "sync.json"), settleTime: .seconds(1_000))
+        LibrarySync(accounts: accounts, library: library, file: folder.appending(path: "sync.json"), preferences: preferences, settleTime: .seconds(1_000))
     }
 
     private func turnOn() async {
@@ -166,6 +168,17 @@ struct LibrarySyncTests {
         #expect(sync.problem != nil)
         #expect(accounts.account(for: .youTube)?.isExpired == true)
         #expect(library.liked.map(\.id) == ["a"])
+    }
+
+    @Test func aConnectedAccountSyncsUnlessTheUserTurnedItOff() async {
+        let sync = makeSync()
+        sync.refresh()
+        await sync.finish()
+        #expect(sync.isOn && sync.lastSync != nil)
+        sync.setOn(false)
+        let next = makeSync()
+        next.refresh()
+        #expect(!next.isOn)
     }
 
     @Test func anotherAccountTurnsTheSyncOff() async {

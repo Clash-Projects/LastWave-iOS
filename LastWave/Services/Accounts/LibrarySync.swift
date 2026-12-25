@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// Two-way sync with the signed-in YouTube Music account. Runs only while the app is open.
+/// Two-way sync with the signed-in YouTube Music account. Runs only while the app is open, and by itself once an
+/// account is connected.
 ///
 /// Songs added or removed on one side follow on the other. A playlist deleted on one side stays on the other,
 /// because a wrong guess there would cost the user the whole list. The order of songs is not synced.
@@ -25,6 +26,11 @@ final class LibrarySync: LibrarySyncing {
         var lastSync: Date?
     }
 
+    /// Seconds between two full syncs.
+    static let pause: TimeInterval = 5 * 60
+    private static let offKey = "youTubeSync.isOff"
+    private static let accountKey = "youTubeSync.account"
+
     /// Nil while the sync is off.
     private var memory: Memory?
     private(set) var isRunning = false
@@ -33,6 +39,7 @@ final class LibrarySync: LibrarySyncing {
     @ObservationIgnored private let accounts: AccountStore
     @ObservationIgnored private let library: any LibraryStoring
     @ObservationIgnored private let file: URL
+    @ObservationIgnored private let preferences: UserDefaults
     @ObservationIgnored private let settleTime: Duration
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?
@@ -41,15 +48,20 @@ final class LibrarySync: LibrarySyncing {
 
     init(
         accounts: AccountStore, library: any LibraryStoring,
-        file: URL = .applicationSupportDirectory.appending(path: "Sync/YouTube.json"), settleTime: Duration = .seconds(5)
+        file: URL = .applicationSupportDirectory.appending(path: "Sync/YouTube.json"), preferences: UserDefaults = .standard,
+        settleTime: Duration = .seconds(5)
     ) {
         self.accounts = accounts
         self.library = library
         self.file = file
+        self.preferences = preferences
         self.settleTime = settleTime
         memory = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Memory.self, from: $0) }
         // What was in step with one account says nothing about another.
-        accounts.youTubeChanged = { [weak self] in self?.setOn(false) }
+        accounts.youTubeChanged = { [weak self] in
+            self?.stop()
+            self?.beginByDefault()
+        }
         watchLibrary()
     }
 
@@ -58,22 +70,37 @@ final class LibrarySync: LibrarySyncing {
 
     func setOn(_ on: Bool) {
         guard on != isOn else { return }
-        running?.cancel()
-        waiting?.cancel()
-        problem = nil
-        if on {
-            memory = Memory()
-            save()
-            start(isFull: true)
-        } else {
-            memory = nil
-            try? FileManager.default.removeItem(at: file)
-        }
+        preferences.set(!on, forKey: Self.offKey)
+        if on { begin() } else { stop() }
     }
 
     func refresh() {
-        guard let memory, memory.lastSync.map({ $0.timeIntervalSinceNow < -15 * 60 }) ?? true else { return }
-        start(isFull: true)
+        guard let memory else { return beginByDefault() }
+        if memory.lastSync.map({ $0.timeIntervalSinceNow < -Self.pause }) ?? true { syncNow() }
+    }
+
+    func syncNow() { start(isFull: true) }
+
+    private func begin() {
+        preferences.set(accounts.account(for: .youTube)?.name, forKey: Self.accountKey)
+        memory = Memory()
+        save()
+        syncNow()
+    }
+
+    private func stop() {
+        running?.cancel()
+        waiting?.cancel()
+        problem = nil
+        memory = nil
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    /// Not when the user turned it off, nor when the library here was in step with another account: the two would mix.
+    private func beginByDefault() {
+        guard !isOn, !preferences.bool(forKey: Self.offKey), let account = accounts.account(for: .youTube), !account.isExpired else { return }
+        let last = preferences.string(forKey: Self.accountKey)
+        if last == nil || last == account.name { begin() }
     }
 
     /// For tests: returns when nothing runs any more.

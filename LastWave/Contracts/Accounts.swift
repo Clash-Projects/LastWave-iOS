@@ -58,8 +58,17 @@ protocol LibrarySyncing: AnyObject, Observable {
     /// Why the last try failed.
     var problem: String? { get }
     func setOn(_ on: Bool)
-    /// Call when the app comes to the front; does nothing when the last sync is recent.
+    /// Call now and then while the app is open; does nothing when the last sync is recent.
     func refresh()
+    func syncNow()
+}
+
+/// Keeps the history the same here and on YouTube Music. Implemented by `HistorySync`.
+@MainActor
+protocol HistorySyncing: LibrarySyncing {
+    func report(_ listen: Listen)
+    /// Clears the history here, and keeps the sync from bringing it back.
+    func clear()
 }
 
 extension AccountManaging {

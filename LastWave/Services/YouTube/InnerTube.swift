@@ -87,9 +87,10 @@ actor InnerTube {
     init(transport: HTTPTransport = .live) { self.transport = transport }
 
     /// Posts as `client`, or as YouTube Music on the web when nil. A `visitor` of the caller's own is kept whatever happens.
+    /// `namesDays` is for pages with titles like "Today": they come in English and by this device's clock.
     func post(
         _ endpoint: String, _ fields: Fields, as client: Client? = nil, session: YouTubeSession? = nil, visitor: String? = nil,
-        attempts: Int = 2, timeout: TimeInterval = 15
+        namesDays: Bool = false, attempts: Int = 2, timeout: TimeInterval = 15
     ) async throws -> Data {
         var config = await currentConfig()
         if let visitor { config.visitorData = visitor }
@@ -98,7 +99,9 @@ actor InnerTube {
         var failures = 0
         while true {
             do {
-                let request = try makeRequest(endpoint, fields, client, session: session, visitorData: clean ? visitor : config.visitorData, clean: clean, timeout: timeout)
+                let request = try makeRequest(
+                    endpoint, fields, client, session: session, visitorData: clean ? visitor : config.visitorData, clean: clean, namesDays: namesDays, timeout: timeout
+                )
                 let (data, response) = try await transport.data(request)
                 switch response.statusCode {
                 case 200..<300:
@@ -155,13 +158,18 @@ actor InnerTube {
 
     private func makeRequest(
         _ endpoint: String, _ fields: Fields, _ client: Client, session: YouTubeSession? = nil,
-        visitorData: String?, clean: Bool, timeout: TimeInterval
+        visitorData: String?, clean: Bool, namesDays: Bool = false, timeout: TimeInterval
     ) throws -> URLRequest {
         guard let url = URL(string: "\(client.origin)/youtubei/v1/\(endpoint)?key=\(client.key)&prettyPrint=false") else {
             throw URLError(.badURL)
         }
-        let (language, region) = clean ? ("en", "US") : Self.languageAndRegion(for: .current)
+        let (deviceLanguage, region) = clean ? ("en", "US") : Self.languageAndRegion(for: .current)
         var context: [String: String] = client.device
+        let language = namesDays ? "en" : deviceLanguage
+        if namesDays, !clean {
+            context["timeZone"] = TimeZone.current.identifier
+            context["utcOffsetMinutes"] = String(TimeZone.current.secondsFromGMT() / 60)
+        }
         context["clientName"] = client.name
         context["clientVersion"] = client.version
         context["hl"] = language
@@ -195,14 +203,20 @@ actor InnerTube {
     /// A page of the site itself, as the signed-in browser would load it.
     func page(_ path: String, session: YouTubeSession) async throws -> Data {
         guard let url = URL(string: "https://music.youtube.com/\(path)") else { throw URLError(.badURL) }
+        let (data, status) = try await visit(url, session: session)
+        guard status == 200 else { throw LastWaveError.http(status: status) }
+        return data
+    }
+
+    /// Sends the login along: only for YouTube's own addresses.
+    func visit(_ url: URL, session: YouTubeSession) async throws -> (data: Data, status: Int) {
         var request = URLRequest(url: url, timeoutInterval: 15)
         for (name, value) in session.headers(origin: "https://music.youtube.com") { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue(Self.webUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
         request.setValue("https://music.youtube.com/", forHTTPHeaderField: "Referer")
         let (data, response) = try await transport.data(request)
-        guard response.statusCode == 200 else { throw LastWaveError.http(status: response.statusCode) }
-        return data
+        return (data, response.statusCode)
     }
 
     /// InnerTube refuses language and region codes it does not know.

@@ -258,18 +258,18 @@ struct YouTubeCatalog: MusicCatalog {
 
     // MARK: Requests
 
-    func post(_ endpoint: String, _ fields: InnerTube.Fields, attempts: Int = 2) async throws -> JSONNode {
-        JSONNode(try await tube.post(endpoint, fields, session: session, attempts: attempts))
+    func post(_ endpoint: String, _ fields: InnerTube.Fields, namesDays: Bool = false, attempts: Int = 2) async throws -> JSONNode {
+        JSONNode(try await tube.post(endpoint, fields, session: session, namesDays: namesDays, attempts: attempts))
     }
 
-    func browse(_ id: String, params: String? = nil) async throws -> JSONNode {
+    func browse(_ id: String, params: String? = nil, namesDays: Bool = false) async throws -> JSONNode {
         var fields: InnerTube.Fields = ["browseId": id]
         if let params { fields["params"] = params }
-        let root = try await post("browse", fields)
+        let root = try await post("browse", fields, namesDays: namesDays)
         if root["contents"].exists { return root }
         // An empty page means a worn-out visitor session as often as a dead ID.
         await tube.forgetVisitor()
-        return try await post("browse", fields)
+        return try await post("browse", fields, namesDays: namesDays)
     }
 
     /// Follows a list to its end. A page that keeps failing leaves the songs loaded so far.
@@ -331,8 +331,16 @@ struct YouTubeCatalog: MusicCatalog {
         )
     }
 
-    private func signedInPage(_ id: String) async throws -> JSONNode {
-        let root = try await browse(id)
+    /// What the account played last, newest first.
+    func history() async throws -> [HistoryGroup] {
+        Self.sections(try await signedInPage("FEmusic_history", namesDays: true))["contents"].array.compactMap { section in
+            let shelf = section["musicShelfRenderer"]
+            return MusicParser.text(shelf["title"]).map { HistoryGroup(title: $0, tracks: MusicParser.tracks(shelf["contents"].array)) }
+        }
+    }
+
+    private func signedInPage(_ id: String, namesDays: Bool = false) async throws -> JSONNode {
+        let root = try await browse(id, namesDays: namesDays)
         // YouTube answers a worn-out login with the page everyone sees.
         let marks = root["responseContext", "serviceTrackingParams"].all("params").flatMap(\.array)
         if marks.contains(where: { $0["key"].string == "logged_in" && $0["value"].string == "0" }) { throw LastWaveError.http(status: 401) }
@@ -361,6 +369,12 @@ struct YouTubeCatalog: MusicCatalog {
         let rows = (columns.exists ? columns : sections(root))["contents"].array
         return rows.lazy.flatMap { [$0["musicPlaylistShelfRenderer"], $0["musicShelfRenderer"]] }.first(where: \.exists) ?? root["none"]
     }
+}
+
+/// The songs of one day or longer period. The title is YouTube's: "Yesterday", "Last week", "November 2026".
+struct HistoryGroup: Sendable {
+    var title: String
+    var tracks: [Track]
 }
 
 struct EditablePlaylist: Sendable {

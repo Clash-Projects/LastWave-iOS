@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.scenePhase) private var scenePhase
     /// Nil until the first page is there.
     @State private var model: HomeModel?
 
@@ -20,6 +21,8 @@ struct HomeView: View {
             .readableWidth()
         }
         .refreshable { await model?.refresh() }
+        // YouTube Music's page follows what was played, also elsewhere.
+        .onChange(of: scenePhase) { if scenePhase == .active, model?.isOld == true { Task { await model?.refresh() } } }
         // Another account has another Home page.
         .onChange(of: services.accounts.account(for: .youTube)) { Task { await model?.refresh() } }
         .tabScreen()
@@ -270,6 +273,9 @@ final class HomeModel {
     private(set) var continuation: String?
     private(set) var hasFailed = false
 
+    var isOld: Bool { loadedAt.timeIntervalSinceNow < -30 * 60 }
+
+    @ObservationIgnored private var loadedAt = Date.now
     @ObservationIgnored private let catalog: any MusicCatalog
     @ObservationIgnored private var usedTokens: Set<String> = []
 
@@ -293,6 +299,7 @@ final class HomeModel {
     /// Keeps what is on screen when it fails.
     func refresh() async {
         guard let page = try? await catalog.home(continuation: nil) else { return }
+        loadedAt = .now
         shelves = []
         usedTokens = []
         hasFailed = false

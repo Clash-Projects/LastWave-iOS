@@ -17,7 +17,14 @@ struct RootView: View {
             }
         }
         .environment(navigator)
-        .onChange(of: scenePhase, initial: true) { if scenePhase == .active { services.sync.refresh() } }
+        .task(id: scenePhase) {
+            // Only while the app is on screen; each of them leaves a pause of its own.
+            while scenePhase == .active, !Task.isCancelled {
+                services.sync.refresh()
+                services.historySync.refresh()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
         .onOpenURL { navigator.open($0, hasSong: services.player.current != nil) }
     }
 

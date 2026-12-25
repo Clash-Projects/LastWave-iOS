@@ -65,7 +65,7 @@ private struct AccountCard: View {
                 if account.isExpired {
                     ProblemLabel("This login has expired. Sign in again to keep using it.")
                 } else if service == .youTube {
-                    syncToggle
+                    syncOptions
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
@@ -98,24 +98,36 @@ private struct AccountCard: View {
     }
 
     @ViewBuilder
-    private var syncToggle: some View {
-        let sync = services.sync
+    private var syncOptions: some View {
+        let (sync, history) = (services.sync, services.historySync)
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Sync Likes and Playlists", isOn: Binding { sync.isOn } set: { sync.setOn($0) }).waveToggle()
-            if let problem = sync.problem {
-                ProblemLabel(problem)
-            } else {
-                Group {
-                    if sync.isRunning {
-                        Text("Syncing")
-                    } else if sync.isOn, let last = sync.lastSync {
-                        Text("Synced \(last, format: .relative(presentation: .named))")
-                    } else {
-                        Text("Changes go both ways. Playlists you delete in one place stay in the other.")
-                    }
-                }
+            Toggle("Sync History", isOn: Binding { history.isOn } set: { history.setOn($0) }).waveToggle()
+            Text("Changes go both ways. Playlists you delete in one place stay in the other.")
                 .font(.footnote)
                 .foregroundStyle(Color.waveSecondary)
+            if let problem = sync.problem ?? history.problem { ProblemLabel(problem) }
+            if sync.isOn || history.isOn {
+                let isRunning = sync.isRunning || history.isRunning
+                HStack {
+                    Group {
+                        if isRunning {
+                            Text("Syncing")
+                        } else if let last = sync.isOn ? sync.lastSync : history.lastSync {
+                            Text("Synced \(last, format: .relative(presentation: .named))")
+                        }
+                    }
+                    .foregroundStyle(Color.waveSecondary)
+                    Spacer()
+                    Button("Sync Now") {
+                        if sync.isOn { sync.syncNow() }
+                        if history.isOn { history.syncNow() }
+                    }
+                    .fontWeight(.semibold)
+                    .frame(minHeight: Metrics.minTapTarget)
+                    .disabled(isRunning)
+                }
+                .font(.footnote)
             }
         }
     }
@@ -146,7 +158,7 @@ private struct AccountCard: View {
 private extension MusicService {
     var pitch: String {
         switch self {
-        case .youTube: "Your own Home page, and likes and playlists that stay in sync."
+        case .youTube: "Your own Home page, with likes, playlists and history that stay in sync."
         case .spotify: "Import your playlists and liked songs."
         }
     }
@@ -250,7 +262,7 @@ private struct ChannelPicker: View {
                 try await accounts.channels()
             } content: { channels in
                 WaveScrollPage {
-                    ConnectedGroup(footer: services.sync.isOn ? "Switching turns off the sync, so that two libraries don't mix." : nil) {
+                    ConnectedGroup(footer: services.sync.isOn ? "Switching stops the sync of likes and playlists, so that two libraries don't mix." : nil) {
                         ForEach(channels) { channel in
                             Button {
                                 services.accounts.select(channel)

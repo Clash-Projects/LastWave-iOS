@@ -44,6 +44,32 @@ struct YouTubeLibrary: Sendable {
         return MusicParser.unique(channels)
     }
 
+    // MARK: Plays
+
+    /// Opening this address puts a play into the account's history. Only a signed-in player answer has one that works.
+    func playAddress(of id: Track.ID) async throws -> URL {
+        let yesterday = Int(Date.now.timeIntervalSince1970 / 86_400) - 1
+        let answer = try await post("player", [
+            "videoId": id, "contentCheckOk": true, "racyCheckOk": true,
+            "playbackContext": ["contentPlaybackContext": ["signatureTimestamp": yesterday]],
+        ])
+        guard let address = answer["playbackTracking", "videostatsPlaybackUrl", "baseUrl"].string.flatMap(Self.playURL) else {
+            throw LastWaveError.badResponse("YouTube Music doesn't take plays of this song.")
+        }
+        return address
+    }
+
+    static func playURL(_ base: String) -> URL? {
+        // The login goes with it, so it must lead to YouTube.
+        guard var parts = URLComponents(string: base), parts.scheme == "https", let host = parts.host,
+              host == "youtube.com" || host.hasSuffix(".youtube.com") else { return nil }
+        let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+        let own = ["ver": "2", "c": "WEB_REMIX", "cpn": String((0..<16).compactMap { _ in letters.randomElement() })]
+        parts.percentEncodedQueryItems = (parts.percentEncodedQueryItems ?? []).filter { own[$0.name] == nil }
+            + own.map { URLQueryItem(name: $0.key, value: $0.value) }
+        return parts.url
+    }
+
     // MARK: Changes
 
     func setLiked(_ id: Track.ID, _ liked: Bool) async throws {

@@ -23,13 +23,16 @@ final class DemoAccounts: AccountManaging {
 
 @MainActor
 @Observable
-final class DemoSync: LibrarySyncing {
+final class DemoSync: HistorySyncing {
     private(set) var isOn = true
     let isRunning = false
     let lastSync: Date? = Date(timeIntervalSinceNow: -300)
     let problem: String? = nil
     func setOn(_ on: Bool) { isOn = on }
     func refresh() {}
+    func syncNow() {}
+    func report(_ listen: Listen) {}
+    func clear() {}
 }
 
 @MainActor
