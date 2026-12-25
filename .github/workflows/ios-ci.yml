@@ -73,6 +73,24 @@ jobs:
         if: failure() && steps.test.outcome == 'failure'
         run: python3 scripts/ci_summary.py build/tests.xcresult build-tests.log
 
+      # Against the real YouTube, lyrics, recognition and so on. Red here can also mean that one of them is down.
+      - name: Live test
+        id: live
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          TEST_RUNNER_LIVE: "1"
+        run: |
+          set +e
+          xcodebuild test-without-building -project LastWave.xcodeproj -scheme LastWave \
+            -destination "id=$SIM_UDID" -derivedDataPath build/sim \
+            -only-testing:LastWaveTests/LiveYouTubeTests -only-testing:LastWaveTests/LiveServiceTests \
+            -resultBundlePath build/live.xcresult 2>&1 | tee build-live.log | grep --line-buffered -E "error:|✘|✔|LIVE |Test run|TEST (EXECUTE )?(SUCC|FAIL)"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Explain the live test failure
+        if: failure() && steps.live.outcome == 'failure'
+        run: python3 scripts/ci_summary.py build/live.xcresult build-live.log
+
       - name: Screenshots
         id: screenshots
         # Only when the workflow is started by hand.
