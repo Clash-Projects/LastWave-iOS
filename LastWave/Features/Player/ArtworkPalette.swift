@@ -9,8 +9,8 @@ struct ArtworkPalette: Hashable, Sendable {
 
     init(dominant: [Color.Resolved]) {
         let base = dominant.first ?? Color.Resolved(red: 0.3, green: 0.3, blue: 0.32)
-        // A cover with one colour still gets some depth.
-        colors = Array((dominant + [base.scaled(by: 0.4), base.scaled(by: 0.2)]).prefix(3))
+        // Always three: a cover with one colour still gets some depth.
+        colors = Array(([base] + dominant.dropFirst() + [base.scaled(by: 0.4), base.scaled(by: 0.2)]).prefix(3))
     }
 
     /// Behind the player, top to bottom. The luminance limits keep `PlayerInk` readable on every cover.

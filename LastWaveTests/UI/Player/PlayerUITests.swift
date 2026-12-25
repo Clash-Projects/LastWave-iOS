@@ -156,6 +156,14 @@ struct ArtworkPaletteTests {
         }
     }
 
+    /// Views pick single colours out of these.
+    @Test func thereAreAlwaysThreeColours() {
+        let grey = Color.Resolved(red: 0.5, green: 0.5, blue: 0.5)
+        for palette in [.neutral, ArtworkPalette(dominant: [grey]), ArtworkPalette(dominant: [grey, grey, grey, grey])] {
+            #expect(palette.background(for: .dark).count == 3 && palette.background(for: .light).count == 3 && palette.poster.count == 3)
+        }
+    }
+
     @Test func drawnDemoCoversHaveColours() async throws {
         let url = try #require(DemoContent.tracks.first?.artworkURL)
         let palette = try #require(await ArtworkPalette.load(url))

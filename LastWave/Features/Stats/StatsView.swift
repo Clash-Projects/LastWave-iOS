@@ -54,8 +54,7 @@ struct StatsView: View {
             .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(navigator.showsStatsEnd ? .bottom : nil)
-        .background(Color.waveBackground)
-        .toolbar(.hidden, for: .navigationBar)
+        .tabScreen()
         .refreshable { await model.load(key, from: services.listens, refresh: true) }
         .task(id: Trigger(key: key, revision: services.listens.localRevision, accounts: accounts, day: day, attempt: attempt)) {
             await model.load(key, from: services.listens)
