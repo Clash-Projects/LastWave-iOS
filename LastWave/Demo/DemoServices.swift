@@ -111,7 +111,7 @@ final class DemoPlayer: PlayerControlling {
     private(set) var sleepTimer: SleepTimer?
     let streamQuality: StreamQuality? = StreamQuality(codec: .flac, bitDepth: 24, sampleRate: 96_000)
     let streamProvider: String? = "LastWave"
-    let lastMix: MixStatus? = DemoContent.mix(isRunning: LaunchOptions().screen == .nowMixing)
+    let lastMix: MixStatus? = DemoContent.mix(isRunning: [.nowMixing, .mixDetail].contains(LaunchOptions().screen))
     var allowsAutoplay = true
     var staysAwake = false
 

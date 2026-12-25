@@ -313,7 +313,7 @@ struct SeekBar: View {
 private struct QualityLabel: View {
     @Environment(AppServices.self) private var services
     @State private var showsDetail = false
-    @State private var showsMix = false
+    @State private var showsMix = LaunchOptions().screen == .mixDetail
 
     var body: some View {
         let mix = services.player.runningMix
