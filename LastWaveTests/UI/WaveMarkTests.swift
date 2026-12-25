@@ -15,7 +15,7 @@ struct WaveMarkTests {
     @Test func everyIconIsInTheApp() throws {
         let icons = try #require(Bundle.main.infoDictionary?["CFBundleIcons"] as? [String: Any])
         let alternates = try #require(icons["CFBundleAlternateIcons"] as? [String: Any])
-        #expect(Set(alternates.keys) == Set(AppIcon.allCases.compactMap(\.alternateName)))
+        #expect(Set(alternates.keys) == Set(AppIcon.allCases.map(\.alternateName)))
         #expect(icons["CFBundlePrimaryIcon"] != nil)
     }
 }

@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The icons in `Resources/Icons`. Black is the app's own; the others are its alternates.
+/// The icons in `Resources/Icons`. Black looks like the app's own icon but is an alternate too: since iOS 26.1,
+/// going back to an app's own icon does nothing on some devices.
 enum AppIcon: String, CaseIterable, Identifiable {
     case black, white, green
     var id: Self { self }
 
-    /// What iOS calls it; nil for the app's own icon.
-    var alternateName: String? { self == .black ? nil : "AppIcon\(rawValue.capitalized)" }
+    var alternateName: String { "AppIcon\(rawValue.capitalized)" }
 
     var colors: (background: Color, lines: Color) {
         switch self {
@@ -20,6 +20,7 @@ enum AppIcon: String, CaseIterable, Identifiable {
 struct AppIconPicker: View {
     private static let side: CGFloat = 64
 
+    /// Nil until the user has chosen one.
     @State private var current: String?
     @State private var problem: String?
 
@@ -28,7 +29,7 @@ struct AppIconPicker: View {
             WaveSectionTitle("App Icon")
             HStack(spacing: 0) {
                 ForEach(AppIcon.allCases) { icon in
-                    let isOn = icon.alternateName == current
+                    let isOn = icon.alternateName == current ?? AppIcon.black.alternateName
                     Button { choose(icon) } label: { label(icon, isOn: isOn) }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(isOn ? .isSelected : [])
