@@ -16,22 +16,42 @@ struct MixPlanner {
 
     static let shortest: TimeInterval = 30
     private static let certain = 0.6
-    private static let largestStretch = 0.06
+    static let largestStretch = 0.08
 
     private let old: Song
     private let new: Song
     /// Where the old song really ends and the new one really starts, without silence.
     private let end: TimeInterval
     private let start: TimeInterval
+    /// Beats that are certain.
+    private let oldGrid: BeatGrid?
+    private let newGrid: BeatGrid?
 
     /// Nil for jingles and other short pieces.
     static func plan(from old: Song, to new: Song, style: MixStyle) -> MixPlan? {
         guard old.duration >= shortest, new.duration >= shortest else { return nil }
         let planner = MixPlanner(old: old, new: new)
+        let (chosen, outcome) = planner.choose(style)
+        var plan = chosen
+        plan.notes = MixNotes(
+            oldBPM: planner.oldGrid?.bpm, newBPM: planner.newGrid?.bpm, oldKey: old.analysis?.key, newKey: new.analysis?.key, outcome: outcome
+        )
+        return plan
+    }
+
+    private func choose(_ style: MixStyle) -> (MixPlan, MixNotes.Outcome) {
         switch style {
-        case .fade(let length): return planner.fade(over: length, shape: .equalPower)
-        case .automatic(let length, let matchesBeats): return (matchesBeats ? planner.beatMatch(length) : nil) ?? planner.fade(length)
+        case .fade(let length): return (fade(over: length, shape: .equalPower), .crossfade)
+        case .automatic(let length, let matchesBeats):
+            guard matchesBeats else { return (fade(length), .beatsOff) }
+            let match = beatMatch(length)
+            return (match.plan ?? onTheOne(fade(length), keepsLength: length != nil), match.outcome)
         }
+    }
+
+    /// Speed at which the new song keeps time with the old one. Half and double time count as the same tempo.
+    static func tempo(from old: Double, to new: Double) -> Double {
+        [0.5, 1, 2].map { old / (new * $0) }.min { abs($0 - 1) < abs($1 - 1) } ?? 1
     }
 
     private init(old: Song, new: Song) {
@@ -39,18 +59,18 @@ struct MixPlanner {
         self.new = new
         end = min(max(old.analysis?.audible?.upperBound ?? old.duration, old.duration - 20), old.duration)
         start = min(max(new.analysis?.audible?.lowerBound ?? 0, 0), 10)
+        oldGrid = old.analysis?.grid.flatMap { $0.confidence >= Self.certain ? $0 : nil }
+        newGrid = new.analysis?.grid.flatMap { $0.confidence >= Self.certain ? $0 : nil }
     }
 
     // MARK: Beat to beat
 
     /// `wanted` seconds become the nearest number of bars that musicians count in.
-    private func beatMatch(_ wanted: TimeInterval?) -> MixPlan? {
-        guard let ending = old.analysis, let opening = new.analysis, let oldGrid = ending.grid, let newGrid = opening.grid,
-              oldGrid.confidence >= Self.certain, newGrid.confidence >= Self.certain else { return nil }
-        // Half and double time count as the same tempo.
-        let tempos: [Double] = [0.5, 1, 2].map { (factor: Double) -> Double in oldGrid.bpm / (newGrid.bpm * factor) }
-        let tempo: Double = tempos.min { abs($0 - 1) < abs($1 - 1) } ?? 0
-        guard abs(tempo - 1) <= Self.largestStretch else { return nil }
+    private func beatMatch(_ wanted: TimeInterval?) -> (plan: MixPlan?, outcome: MixNotes.Outcome) {
+        guard let ending = old.analysis, let opening = new.analysis else { return (nil, .unheard) }
+        guard let oldGrid, let newGrid else { return (nil, .noBeat) }
+        let tempo = Self.tempo(from: oldGrid.bpm, to: newGrid.bpm)
+        guard abs(tempo - 1) <= Self.largestStretch else { return (nil, .temposApart) }
 
         let bar = oldGrid.bar
         let clash = if let first = ending.key, let second = opening.key { first.clashes(with: second) } else { false }
@@ -61,11 +81,12 @@ struct MixPlanner {
         } else {
             [8, 4].filter { $0 <= longest }
         }
-        var best: (plan: MixPlan, score: Double)?
+        var best: (plan: MixPlan, bars: Int, score: Double)?
         for bars in choices {
             let length = Double(bars) * bar
             let latest = oldGrid.downbeat(atOrBefore: end - length)
-            for back in 0...4 {
+            // Leaving a little before the end is worth it when a quieter part begins there.
+            for back in 0...8 {
                 let cueOut = latest - Double(back) * bar
                 guard cueOut >= ending.range.lowerBound, cueOut >= old.duration / 2 else { break }
                 for cueIn in entries(newGrid, opening, span: length * tempo) {
@@ -77,14 +98,15 @@ struct MixPlanner {
                     let leaves = rise(in: ending, at: cueOut, within: bar / 4, onlyUp: false)
                     let arrives = rise(in: opening, at: cueIn + length * tempo, within: bar / 4, onlyUp: true)
                     let skipped: Double = max(0, cueIn - opening.range.lowerBound) / bar * 0.75
-                    let early: Double = Double(back) * 1.5
+                    let early: Double = Double(back) * 1.25
                     let short: Double = wanted == nil ? Double(longest / bars - 1) * 2 : 0
                     let score: Double = leaves + arrives - early - short - voices.cost - skipped
-                    if score > (best?.score ?? -Double.infinity) { best = (plan, score) }
+                    if score > (best?.score ?? -Double.infinity) { best = (plan, bars, score) }
                 }
             }
         }
-        return best?.plan
+        guard let best else { return (nil, .noFit) }
+        return (best.plan, .matched(bars: best.bars))
     }
 
     /// The first bar, or a later one from which a drop or chorus lands right as the mix ends.
@@ -138,6 +160,20 @@ struct MixPlanner {
         if length > 4, old.isSung(in: (end - length)...end), new.isSung(in: start...(start + length)) { length = 4 }
 
         return fade(over: length, shape: shape == .equalPower && length >= 6 ? .bassSwap : shape)
+    }
+
+    /// Even at another tempo, the first bar of the new song should land on one of the old song.
+    private func onTheOne(_ plan: MixPlan, keepsLength: Bool) -> MixPlan {
+        guard let oldGrid, let newGrid, plan.shape != .holdOutgoing else { return plan }
+        let entry = newGrid.downbeat(atOrAfter: plan.cueIn) - plan.cueIn
+        var moved = plan
+        if keepsLength {
+            moved.cueOut = oldGrid.downbeat(atOrBefore: plan.cueOut + entry) - entry
+        } else {
+            moved.cueOut = oldGrid.downbeat(atOrAfter: plan.cueOut + entry) - entry
+            moved.length = plan.cueOut + plan.length - moved.cueOut
+        }
+        return moved.length >= 3 && moved.cueOut > 0 ? moved : plan
     }
 
     /// What a mix does to the singing in both songs.

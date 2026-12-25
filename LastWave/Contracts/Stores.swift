@@ -39,6 +39,8 @@ protocol PlayerControlling: AnyObject, Observable {
     var sleepTimer: SleepTimer? { get }
     var streamQuality: StreamQuality? { get }
     var streamProvider: String? { get }
+    /// The mix that is running, or else the last one.
+    var lastMix: MixStatus? { get }
     /// False while others choose the music, whatever the setting says.
     var allowsAutoplay: Bool { get set }
     /// True in a room: iOS must not freeze the app in the background between two songs.

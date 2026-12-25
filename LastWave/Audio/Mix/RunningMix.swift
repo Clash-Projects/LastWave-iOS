@@ -5,9 +5,6 @@ import AVFoundation
 final class RunningMix {
     typealias Side = (player: AVQueuePlayer, song: PreparedSong)
 
-    /// Over how many seconds the new song returns to its own tempo.
-    private static let glide = 6.0
-
     private let plan: MixPlan
     private let old: Side
     private let new: Side
@@ -43,17 +40,16 @@ final class RunningMix {
             old.player.volume = Float(volume.outgoing)
             new.player.volume = Float(volume.incoming)
             if plan.bassSwap != nil {
-                old.song.equalizer.setBass(bass.outgoing)
-                new.song.equalizer.setBass(bass.incoming)
+                let cutoff = plan.cutoff(at: progress)
+                old.song.equalizer.setBass(bass.outgoing, below: cutoff.outgoing)
+                new.song.equalizer.setBass(bass.incoming, below: cutoff.incoming)
             }
             guard progress >= 1 else { return false }
             silenceOld()
         }
         let after = time - plan.length / Double(rate)
-        guard plan.tempo != 1, after < Self.glide else { return true }
-        // Half a second per step: small enough not to be heard as steps.
-        let part = (after * 2).rounded(.down) / (Self.glide * 2)
-        let tempo = rate * Float(plan.tempo + (1 - plan.tempo) * part)
+        guard plan.tempo != 1, after < MixPlan.glide else { return true }
+        let tempo = rate * Float(plan.tempo(after: after))
         if new.player.rate != 0, abs(new.player.rate - tempo) > 0.0005 { new.player.rate = tempo }
         return false
     }

@@ -30,6 +30,12 @@ struct MixingView: View {
                     Toggle("Match the Beat", isOn: $settings.matchesBeats).waveToggle()
                 }
             }
+            if let mix = services.player.lastMix {
+                VStack(alignment: .leading, spacing: 12) {
+                    WaveSectionTitle(mix.isRunning ? "Right Now" : "Last Mix")
+                    MixDetail(mix: mix)
+                }
+            }
         }
         .navigationTitle("Between Songs")
         .navigationBarTitleDisplayMode(.inline)

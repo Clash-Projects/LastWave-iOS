@@ -276,6 +276,7 @@ struct SeekBar: View {
                 .fill(.primary.opacity(0.22))
                 .overlay(alignment: .leading) {
                     Rectangle().fill(.primary.opacity(drag == nil ? 0.85 : 1)).frame(width: width * fraction)
+                        .modifier(SlowPulse(isOn: player.runningMix != nil && player.isPlaying && drag == nil))
                 }
                 .clipShape(.capsule)
                 .frame(height: drag == nil ? 7 : 12)
@@ -312,19 +313,44 @@ struct SeekBar: View {
 private struct QualityLabel: View {
     @Environment(AppServices.self) private var services
     @State private var showsDetail = false
+    @State private var showsMix = false
 
     var body: some View {
+        let mix = services.player.runningMix
+        Group {
+            if let mix {
+                Button { showsMix = true } label: { chip { Text(mix.name).fixedSize() }.modifier(SlowPulse(isOn: services.player.isPlaying)) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows how the songs are mixed")
+                    .transition(.opacity)
+            } else {
+                quality.transition(.opacity)
+            }
+        }
+        .animation(.smooth, value: mix == nil)
+        // Outside, so that it stays open when the mix is over.
+        .sheet(isPresented: $showsMix) { MixSheet() }
+    }
+
+    private func chip(@ViewBuilder _ text: () -> some View) -> some View {
+        text()
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.primary.opacity(0.14), in: .rect(cornerRadius: 5, style: .continuous))
+            .contentShape(Rectangle().inset(by: -13))
+    }
+
+    @ViewBuilder
+    private var quality: some View {
         if let quality = services.player.streamQuality {
             Button { showsDetail = true } label: {
-                ViewThatFits(in: .horizontal) {
-                    Text(quality.badge).fixedSize()
-                    Text(quality.shortLabel).fixedSize()
+                chip {
+                    ViewThatFits(in: .horizontal) {
+                        Text(quality.badge).fixedSize()
+                        Text(quality.shortLabel).fixedSize()
+                    }
                 }
-                .font(.caption2.weight(.semibold))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(.primary.opacity(0.14), in: .rect(cornerRadius: 5, style: .continuous))
-                .contentShape(Rectangle().inset(by: -13))
             }
             .buttonStyle(.plain)
             .accessibilityHint("Shows audio details")

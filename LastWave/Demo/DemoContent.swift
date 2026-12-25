@@ -78,6 +78,14 @@ enum DemoContent {
         Shelf(id: "artists", title: "Artists You Love", subtitle: nil, style: .cards, items: artists.map(CatalogItem.artist)),
     ], continuation: nil)
 
+    static func mix(isRunning: Bool) -> MixStatus {
+        let notes = MixNotes(
+            oldBPM: 120, newBPM: 124, oldKey: SongKey(tonic: 9, isMinor: true), newKey: SongKey(tonic: 4, isMinor: true), outcome: .matched(bars: 8)
+        )
+        let plan = MixPlan(cueOut: 190, cueIn: 0.5, length: 16, shape: .bassSwap, tempo: 120.0 / 124, bassSwap: (0.5, 0.5), notes: notes)
+        return MixStatus(plan: plan, isAutomatic: true, old: tracks[1], new: tracks[0], start: .now, isRunning: isRunning)
+    }
+
     static let lyrics: Lyrics = {
         let text = [
             "Paper lanterns over the water",

@@ -10,6 +10,7 @@ final class PlayerEngine: PlayerControlling {
     private(set) var duration: TimeInterval = 0
     private(set) var rate: Float = 1
     private(set) var sleepTimer: SleepTimer?
+    private(set) var lastMix: MixStatus?
     var allowsAutoplay = true
     var staysAwake = false { didSet { keepAwake() } }
     private var list = PlayQueue() { didSet { saveQueue() } }
@@ -446,6 +447,7 @@ final class PlayerEngine: PlayerControlling {
         let mix = mix
         self.mix = nil
         mix?.finish()
+        if lastMix?.isRunning == true { lastMix?.isRunning = false }
     }
 
     private var mixStyle: MixStyle {
@@ -484,7 +486,10 @@ final class PlayerEngine: PlayerControlling {
             // After a jump, or because the next song was slow: whatever still fits.
             let left = duration - now - 0.1
             guard left > 0.3 else { return }
-            plan = MixPlan(cueOut: now, length: min(left, plan.length))
+            var late = MixPlan(cueOut: now, length: min(left, plan.length))
+            late.notes = plan.notes
+            late.notes.outcome = .unheard
+            plan = late
         }
         if cue != plan.cueIn {
             cue = plan.cueIn
@@ -509,10 +514,18 @@ final class PlayerEngine: PlayerControlling {
         connect(deck)
         self.deck = nil
         cue = 0
+        let before = list.current?.track
         list.select(index)
         state = .loading
         take(upcoming)
         position = plan.cueIn
+        if let before, let now = list.current?.track {
+            var shown = plan
+            if settings.transition == .crossfade { shown.notes.outcome = .crossfade }
+            lastMix = MixStatus(
+                plan: shown, isAutomatic: settings.transition == .automix, old: before, new: now, start: .now.addingTimeInterval(delay), rate: Double(rate)
+            )
+        }
         mix = RunningMix(plan, from: (old, song), to: (deck, upcoming), rate: rate, delay: delay) { [weak self] in self?.finishMix() }
         sync()
     }

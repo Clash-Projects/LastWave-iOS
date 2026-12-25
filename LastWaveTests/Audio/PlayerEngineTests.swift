@@ -185,6 +185,7 @@ struct PlayerEngineTests {
             return engine.currentIndex == 1
         })
         #expect(last > 0.9 && last < 2.4)
+        #expect(engine.lastMix?.isAutomatic == (transition == .automix) && engine.lastMix?.old.id == "a" && engine.lastMix?.new.id == "b")
         #expect(await eventually { engine.position > 0.5 && engine.isPlaying })
         #expect(engine.streamProvider == "b")
         #expect(await eventually { engine.currentIndex == 2 && engine.position > 1 && engine.isPlaying })

@@ -87,6 +87,7 @@ struct MixPlannerTests {
         #expect((plan.cueOut - 160).truncatingRemainder(dividingBy: 2) == 0)
         #expect(abs(plan.cueIn - 0.5) < 0.0001)
         #expect(plan.cueOut + plan.length <= 199)
+        #expect(plan.notes.outcome == .matched(bars: 8) && plan.notes.oldBPM == 120 && plan.notes.newBPM == 124)
         #expect(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: false))?.tempo == 1)
     }
 
@@ -96,7 +97,10 @@ struct MixPlannerTests {
             let old = MixPlanner.Song(duration: 200, analysis: ending(bpm: bpm, confidence: bpm == 120 ? 0.3 : 1))
             let plan = try #require(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: true)))
             #expect(plan.tempo == 1)
-            #expect(plan.cueOut + plan.length == 199)
+            #expect(abs(plan.cueOut + plan.length - 199) < 0.0001)
+            #expect(plan.notes.outcome == (bpm == 120 ? .noBeat : .temposApart))
+            // The new song's first bar begins at 0.5 and lands on a bar of the old one.
+            if bpm == 100 { #expect(abs((plan.cueOut + 0.5 - plan.cueIn - 160).remainder(dividingBy: 2.4)) < 0.0001) }
         }
         let unknown = try #require(MixPlanner.plan(from: .init(duration: 200), to: .init(duration: 200), style: .automatic(length: nil, matchesBeats: true)))
         #expect(unknown.cueOut == 192)
@@ -140,9 +144,26 @@ struct MixPlannerTests {
             }
             #expect(plan.volumes(at: 0).outgoing == 1 && plan.volumes(at: 0).incoming == 0)
             #expect(plan.volumes(at: 1).outgoing < 0.0001 && plan.volumes(at: 1).incoming > 0.999)
+            let cutoff = (plan.cutoff(at: 0), plan.cutoff(at: 1))
+            #expect(shape == .bassSwap ? cutoff.0 == (150, 600) && cutoff.1 == (1_200, 150) : cutoff.0 == (150, 150))
             #expect(plan.bass(at: 0) == (0, -24) && plan.bass(at: 1) == (-24, 0))
         }
         #expect(MixPlan.fade(12, from: 30, to: 15).length == 5)
+    }
+
+    @Test func aMixCanBeWatched() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let plan = MixPlan(cueOut: 0, length: 16, shape: .bassSwap, tempo: 0.96, bassSwap: (0.5, 1))
+        var mix = MixStatus(plan: plan, isAutomatic: true, old: stubTrack("A", by: "B"), new: stubTrack("C", by: "D"), start: start)
+        #expect(mix.progress(at: start - 1) == 0 && mix.progress(at: start + 4) == 0.25)
+        #expect(mix.tempo(at: start + 4) == 0.96)
+        // Six seconds to return to its own tempo.
+        #expect(abs(mix.tempo(at: start + 19) - 0.98) < 0.0001 && mix.tempo(at: start + 30) == 1)
+        mix.isRunning = false
+        #expect(mix.progress(at: start) == 1 && mix.tempo(at: start) == 1)
+        #expect(SongKey(tonic: 9, isMinor: true).name == "A minor" && SongKey(tonic: 0, isMinor: false).name == "C major")
+        #expect(SongKey(tonic: 4, isMinor: true).name == "E minor" && SongKey(tonic: 7, isMinor: false).name == "G major")
+        #expect(abs(MixPlanner.tempo(from: 86, to: 172) - 1) < 0.0001)
     }
 }
 

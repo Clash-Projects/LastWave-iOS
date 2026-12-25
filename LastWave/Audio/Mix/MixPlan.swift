@@ -16,6 +16,43 @@ enum MixStyle: Equatable, Sendable {
     }
 }
 
+/// What was heard in the two songs and what came of it, for the listener to look at.
+struct MixNotes: Equatable, Sendable {
+    enum Outcome: Equatable, Sendable {
+        case matched(bars: Int)
+        case crossfade
+        /// The listener switched it off.
+        case beatsOff
+        case noBeat, temposApart, noFit
+        /// The songs were too short, or there was no time to listen.
+        case unheard
+    }
+
+    /// Nil without a steady beat.
+    var oldBPM: Double?
+    var newBPM: Double?
+    var oldKey: SongKey?
+    var newKey: SongKey?
+    var outcome = Outcome.unheard
+}
+
+/// A mix as the player shows it.
+struct MixStatus: Equatable, Sendable {
+    var plan: MixPlan
+    var isAutomatic: Bool
+    var old: Track
+    var new: Track
+    var start: Date
+    /// The speed the listener chose.
+    var rate = 1.0
+    var isRunning = true
+
+    private func passed(at date: Date) -> TimeInterval { isRunning ? max(0, date.timeIntervalSince(start)) : .infinity }
+    func progress(at date: Date) -> Double { min(1, passed(at: date) * rate / plan.length) }
+    /// How fast the new song plays compared to its own tempo.
+    func tempo(at date: Date) -> Double { plan.tempo(after: passed(at: date) - plan.length / rate) }
+}
+
 /// How one song gives way to the next. Times are in seconds, on the timeline of the song they belong to.
 struct MixPlan: Equatable, Sendable {
     enum Shape: Sendable {
@@ -36,6 +73,10 @@ struct MixPlan: Equatable, Sendable {
     var tempo = 1.0
     /// How far into the mix, 0 to 1, the low end changes over, and how long that takes.
     var bassSwap: (at: Double, seconds: TimeInterval)?
+    var notes = MixNotes()
+
+    /// Over how many seconds the new song returns to its own tempo.
+    static let glide = 6.0
 
     static func == (left: MixPlan, right: MixPlan) -> Bool {
         left.cueOut == right.cueOut && left.cueIn == right.cueIn && left.length == right.length && left.shape == right.shape
@@ -67,5 +108,19 @@ struct MixPlan: Equatable, Sendable {
         let width = max(bassSwap.seconds / length, 0.001)
         let moved = min(max((progress - bassSwap.at) / width + 0.5, 0), 1)
         return (-24 * moved, -24 * (1 - moved))
+    }
+
+    /// Below which frequency `bass` turns the songs down. The new one opens up until it has the low end, and then the old one
+    /// grows thinner until nothing is left of it, as when a DJ turns the filter.
+    func cutoff(at progress: Double) -> (outgoing: Double, incoming: Double) {
+        guard let bassSwap, shape == .bassSwap else { return (150, 150) }
+        let before = min(max(progress / bassSwap.at, 0), 1), after = min(max((progress - bassSwap.at) / (1 - bassSwap.at), 0), 1)
+        return (150 * pow(8, after), 150 * pow(4, 1 - before))
+    }
+
+    /// Speed of the new song that many seconds after the mix. Changes twice a second: too little at a time to be heard as steps.
+    func tempo(after seconds: TimeInterval) -> Double {
+        let part = min(max((seconds * 2).rounded(.down) / (Self.glide * 2), 0), 1)
+        return tempo + (1 - tempo) * part
     }
 }

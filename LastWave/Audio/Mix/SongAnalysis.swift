@@ -29,6 +29,13 @@ struct SongKey: Equatable, Sendable {
         self.isMinor = isMinor
     }
 
+    /// For example "A minor".
+    var name: String {
+        let tonics = isMinor
+            ? ["A♭", "E♭", "B♭", "F", "C", "G", "D", "A", "E", "B", "F♯", "C♯"] : ["B", "F♯", "D♭", "A♭", "E♭", "B♭", "F", "C", "G", "D", "A", "E"]
+        return "\(tonics[number - 1]) \(isMinor ? "minor" : "major")"
+    }
+
     func clashes(with other: SongKey) -> Bool {
         let steps = abs(number - other.number)
         // A key and its parallel, C major and C minor for example, are three steps apart and still get along.

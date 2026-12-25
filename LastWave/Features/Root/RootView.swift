@@ -114,7 +114,7 @@ extension Navigator {
         case .podcast: paths[.library] = DemoContent.podcasts.prefix(1).map(Route.podcast); tab = .library
         case .recognition: (tab, paths[.search]) = (.search, [.recognition])
         case .jam: paths[.home] = [.jam]
-        case .nowPlaying: isNowPlayingOpen = true
+        case .nowPlaying, .nowMixing: isNowPlayingOpen = true
         case .lyrics, .lyricShare, .lyricOptions:
             sharesLyrics = screen == .lyricShare
             showsLyricsOptions = screen == .lyricOptions

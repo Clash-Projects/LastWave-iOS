@@ -77,8 +77,8 @@ final class EqualizerControl: Sendable {
     }
 
     /// Turns the low end down by some dB, so that another song can carry it.
-    func setBass(_ gain: Double) {
-        let filter = SoundFilter(shape: .lowShelf, frequency: 150, gain: Self.gain(gain), quality: 0.7)
+    func setBass(_ gain: Double, below frequency: Double = 150) {
+        let filter = SoundFilter(shape: .lowShelf, frequency: frequency, gain: Self.gain(gain), quality: 0.7)
         state.withLock { state in
             state.filters[Self.bands - 1] = filter
             state.version &+= 1
