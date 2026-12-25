@@ -37,6 +37,9 @@ jobs:
           python3 -m pip install --quiet --break-system-packages pillow==13.0.0
           python3 scripts/test_scripts.py
 
+      - name: Check the symbols
+        run: python3 scripts/check_symbols.py
+
       - name: Generate project
         run: xcodegen generate
 
@@ -112,12 +115,12 @@ jobs:
           path: build-*.log
           retention-days: 5
 
-  ios18:
-    name: iOS 18 screenshots
+  older:
+    name: iOS 17 and 18 screenshots
     if: github.event_name == 'workflow_dispatch'
     # The newer image has no iOS 18 simulators.
     runs-on: blacksmith-12vcpu-macos-15
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
@@ -149,13 +152,16 @@ jobs:
         if: failure() && steps.build.outcome == 'failure'
         run: python3 scripts/ci_summary.py build/build.xcresult build-ios18.log
 
+      - name: Install iOS 17
+        run: xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tail -n 3
+
       - name: Screenshots
-        run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots ios18
+        run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots older
 
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
-          name: screenshots-ios18
+          name: screenshots-older
           path: shots
           compression-level: 0
           retention-days: 14
@@ -163,7 +169,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
-          name: ios18-logs
+          name: older-logs
           path: build-*.log
           retention-days: 5
 

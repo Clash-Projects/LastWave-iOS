@@ -15,13 +15,13 @@ struct CoverTint {
         guard let palette else { return }
         let colors = palette.background(for: scheme).map { Color($0) }
         if scheme == .dark {
-            page = .waveBackground.mix(with: colors[0], by: 0.5)
-            card = page.mix(with: .white, by: 0.08)
-            field = colors.map { $0.mix(with: .black, by: 0.12) }
+            page = .waveBackground.blended(with: colors[0], by: 0.5)
+            card = page.blended(with: .white, by: 0.08)
+            field = colors.map { $0.blended(with: .black, by: 0.12) }
         } else {
             // The strongest colour, as pale as the player's surface.
             page = Color(palette.surface(for: .light))
-            card = page.mix(with: .white, by: 0.6)
+            card = page.blended(with: .white, by: 0.6)
             field = colors
         }
     }
@@ -127,7 +127,7 @@ struct CoverPage<Content: View>: View {
                     .environment(\.rowFill, tint.card)
                     .scrollContentBackground(.hidden)
                     .contentMargins(.horizontal, max(0, (width - 920) / 2), for: .scrollContent)
-                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, distance in
+                    .onScrollDistance { distance in
                         scroll.value = distance
                         isTitleInBar = distance > gap + 32
                     }
@@ -201,7 +201,7 @@ private extension View {
         if #available(iOS 26, *) {
             scrollEdgeEffectHidden(!isPast, for: .top)
         } else {
-            toolbarBackgroundVisibility(isPast ? .visible : .hidden, for: .navigationBar)
+            toolbarBackground(isPast ? .visible : .hidden, for: .navigationBar)
         }
     }
 }

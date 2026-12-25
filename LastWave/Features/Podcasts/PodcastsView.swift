@@ -126,7 +126,9 @@ private struct PodcastContent: View {
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget)
-                .onScrollVisibilityChange { isLoadingVisible = $0 }
+                .onGeometryChange(for: Bool.self) { proxy in
+                    proxy.bounds(of: .scrollView)?.intersects(CGRect(origin: .zero, size: proxy.size)) ?? true
+                } action: { isLoadingVisible = $0 }
             }
         }
     }

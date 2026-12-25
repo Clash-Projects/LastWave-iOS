@@ -23,10 +23,10 @@ struct RootView: View {
 
     private var shell: some View {
         TabView(selection: $navigator.tab) {
-            Tab(value: AppTab.home) { stack(.home) { HomeView() } }
-            Tab(value: AppTab.search) { stack(.search) { SearchView() } }
-            Tab(value: AppTab.stats) { stack(.stats) { StatsView() } }
-            Tab(value: AppTab.library) { stack(.library) { LibraryView() } }
+            stack(.home) { HomeView() }.tag(AppTab.home)
+            stack(.search) { SearchView() }.tag(AppTab.search)
+            stack(.stats) { StatsView() }.tag(AppTab.stats)
+            stack(.library) { LibraryView() }.tag(AppTab.library)
         }
         .overlay {
             BottomBar(zoom: zoom)
@@ -36,7 +36,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $navigator.isNowPlayingOpen) {
             NowPlayingView()
                 .sharedSheets(navigator, isActive: navigator.isNowPlayingOpen)
-                .navigationTransition(.zoom(sourceID: MiniPlayer.zoomID, in: zoom))
+                .growsFromMiniPlayer(in: zoom)
         }
         .sharedSheets(navigator, isActive: !navigator.isNowPlayingOpen)
         .onAppear {
@@ -57,11 +57,16 @@ struct RootView: View {
             // Lists scroll clear of the bar, which lies over all tabs.
             Color.clear.frame(height: BottomBar.height(hasSong: services.player.current != nil))
         }
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbar(.hidden, for: .tabBar)
     }
 }
 
 private extension View {
+    @ViewBuilder
+    func growsFromMiniPlayer(in zoom: Namespace.ID) -> some View {
+        if #available(iOS 18, *) { navigationTransition(.zoom(sourceID: MiniPlayer.zoomID, in: zoom)) } else { self }
+    }
+
     /// Attached to the shell and to Now Playing: a sheet can only appear above the screen that presents it.
     func sharedSheets(_ navigator: Navigator, isActive: Bool) -> some View {
         sheet(item: Binding { isActive ? navigator.playlistPicker : nil } set: { navigator.playlistPicker = $0 }) { picker in

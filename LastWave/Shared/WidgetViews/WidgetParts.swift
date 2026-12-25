@@ -25,7 +25,8 @@ struct WidgetCover: View {
     @ViewBuilder
     private var picture: some View {
         if let image {
-            Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor)
+            let cover = Image(uiImage: image).resizable()
+            if #available(iOS 18, *) { cover.widgetAccentedRenderingMode(.fullColor) } else { cover }
         } else {
             Rectangle().fill(.quaternary).overlay {
                 Image(systemName: "music.note").resizable().scaledToFit().scaleEffect(0.4).foregroundStyle(.secondary)

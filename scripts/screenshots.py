@@ -30,7 +30,10 @@ PLANS = {
         ("iphone-se", SMALLEST, None, "large", ["home", "nowPlaying", "lyrics", "queue", "stats", "settings"]),
         ("ipad", IPAD, None, "large", ["home", "album", "stats", "nowPlaying", "lyrics", "queue"]),
     ],
-    "ios18": [("ios18", PRO, 18, "large", ["home", "stats", "library", "nowPlaying", "lyrics", "queue"])],
+    "older": [
+        ("ios18", PRO, 18, "large", ["home", "stats", "library", "nowPlaying", "lyrics", "queue"]),
+        ("ios17", PRO, 17, "large", None),
+    ],
 }
 
 START_LIMIT = 60  # seconds for the app to draw something

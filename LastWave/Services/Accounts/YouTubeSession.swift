@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import Synchronization
+import os
 
 /// A signed-in YouTube Music session. The cookies are as good as a password: Keychain only, and sent to YouTube only.
 struct YouTubeSession: Codable, Equatable, Sendable {
@@ -36,7 +36,7 @@ struct YouTubeSession: Codable, Equatable, Sendable {
 
 /// Lets the catalogue see the current session from any thread.
 final class SessionBox: Sendable {
-    private let session = Mutex<YouTubeSession?>(nil)
+    private let session = OSAllocatedUnfairLock<YouTubeSession?>(initialState: nil)
     var current: YouTubeSession? {
         get { session.withLock { $0 } }
         set { session.withLock { $0 = newValue } }

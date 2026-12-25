@@ -212,8 +212,8 @@ struct QuietField: View {
 
     var body: some View {
         let (near, far) = scheme == .dark
-            ? (color.mix(with: .black, by: 0.45), color.mix(with: .black, by: 0.65))
-            : (color.mix(with: .white, by: 0.75), color.mix(with: .white, by: 0.55))
+            ? (color.blended(with: .black, by: 0.45), color.blended(with: .black, by: 0.65))
+            : (color.blended(with: .white, by: 0.75), color.blended(with: .white, by: 0.55))
         LinearGradient(colors: [near, far], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }

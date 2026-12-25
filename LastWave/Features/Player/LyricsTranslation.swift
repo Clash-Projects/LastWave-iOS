@@ -7,15 +7,21 @@ struct LyricsTranslation: Equatable {
     var lines: [LyricLine.ID: String] = [:]
     /// Why there is none.
     var problem: String?
+
+    static var isSupported: Bool {
+        if #available(iOS 18, *) { true } else { false }
+    }
 }
 
 extension View {
     /// Fills `translation` while `isOn`. iOS asks before it downloads a language it doesn't have yet.
+    @ViewBuilder
     func translating(_ lines: [LyricLine], isOn: Bool, into translation: Binding<LyricsTranslation>) -> some View {
-        modifier(LyricsTranslator(lines: lines, isOn: isOn, translation: translation))
+        if #available(iOS 18, *) { modifier(LyricsTranslator(lines: lines, isOn: isOn, translation: translation)) } else { self }
     }
 }
 
+@available(iOS 18, *)
 private struct LyricsTranslator: ViewModifier {
     let lines: [LyricLine]
     let isOn: Bool

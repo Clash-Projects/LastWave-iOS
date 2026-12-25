@@ -49,7 +49,7 @@ struct MiniPlayer: View {
         .background(surface, in: .capsule)
         .overlay(alignment: .bottom) { ProgressLine().padding(.horizontal, 30).padding(.bottom, 3) }
         .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
-        .matchedTransitionSource(id: Self.zoomID, in: zoom) { $0.background(surface).clipShape(.rect(cornerRadius: Self.height / 2)) }
+        .zoomSource(in: zoom, surface: surface)
         .shadow(color: .black.opacity(0.14), radius: 16, y: 6)
         .contentShape(.capsule)
         // The bar has a fixed height; larger sizes use the large content viewer, as a system tab bar does.
@@ -94,5 +94,16 @@ private struct ProgressLine: View {
             .clipShape(.capsule)
             .frame(height: 2)
             .accessibilityHidden(true)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func zoomSource(in zoom: Namespace.ID, surface: Color) -> some View {
+        if #available(iOS 18, *) {
+            matchedTransitionSource(id: MiniPlayer.zoomID, in: zoom) { $0.background(surface).clipShape(.rect(cornerRadius: MiniPlayer.height / 2)) }
+        } else {
+            self
+        }
     }
 }

@@ -1,6 +1,6 @@
 import AVFoundation
 import MediaToolbox
-import Synchronization
+import os
 
 /// Second-order filter, normalised so that a0 is 1.
 struct Biquad: Sendable {
@@ -39,71 +39,56 @@ struct Biquad: Sendable {
     }
 }
 
-/// Sound settings the main actor writes and the audio thread reads, without locks.
+/// Sound settings the main actor writes and the audio thread reads.
 final class EqualizerControl: Sendable {
     private static let own = EqualizerSettings.frequencies.count
     /// The listener's bands, then the headphones' filters, then the one that hands over the low end in a mix.
     fileprivate static let bands = own + HeadphoneProfile.largest + 1
-    private static let count = bands * 4 + 1
 
-    /// Shape, frequency, gain and quality of every filter, then the overall gain, as `Float` bits.
-    // Raw memory because Atomic cannot live in an array; every access is atomic.
-    private nonisolated(unsafe) let values: UnsafeMutablePointer<Atomic<UInt32>>
-    fileprivate let version = Atomic<UInt32>(1)
-
-    init() {
-        values = .allocate(capacity: Self.count)
-        for index in 0..<Self.count { (values + index).initialize(to: Atomic(0)) }
+    fileprivate struct State {
+        var filters = [SoundFilter](repeating: .flat, count: EqualizerControl.bands)
+        var gain = 0.0
+        var version: UInt32 = 1
     }
 
-    deinit {
-        values.deinitialize(count: Self.count)
-        values.deallocate()
-    }
+    /// The audio thread only ever tries this lock, so it never waits for the main actor.
+    fileprivate let state = OSAllocatedUnfairLock(initialState: State())
 
     func set(_ settings: EqualizerSettings, headphones: HeadphoneProfile? = nil, trackGain: Double) {
-        for (index, frequency) in EqualizerSettings.frequencies.enumerated() {
-            let gain = settings.isEnabled && settings.gains.indices.contains(index) ? settings.gains[index] : 0
+        let bands = EqualizerSettings.frequencies.enumerated().map { index, frequency in
             // One octave wide.
-            write(SoundFilter(shape: .peak, frequency: frequency, gain: gain, quality: 2.0.squareRoot()), to: index)
+            SoundFilter(
+                shape: .peak, frequency: frequency,
+                gain: settings.isEnabled && settings.gains.indices.contains(index) ? Self.gain(settings.gains[index]) : 0, quality: 2.0.squareRoot()
+            )
         }
-        for index in 0..<HeadphoneProfile.largest {
-            let filters = headphones?.filters ?? []
-            write(filters.indices.contains(index) ? filters[index] : .flat, to: Self.own + index)
+        let corrections = (0..<HeadphoneProfile.largest).map { index in
+            guard let filters = headphones?.filters, filters.indices.contains(index) else { return SoundFilter.flat }
+            var filter = filters[index]
+            filter.gain = Self.gain(filter.gain)
+            return filter
         }
-        write(Self.gain((settings.isEnabled ? settings.preamp : 0) + (headphones?.preamp ?? 0) + trackGain), to: Self.count - 1)
-        version.wrappingAdd(1, ordering: .releasing)
+        let gain = Self.gain((settings.isEnabled ? settings.preamp : 0) + (headphones?.preamp ?? 0) + trackGain)
+        state.withLock { state in
+            state.filters.replaceSubrange(0..<Self.bands - 1, with: bands + corrections)
+            state.gain = gain
+            state.version &+= 1
+        }
     }
 
     /// Turns the low end down by some dB, so that another song can carry it.
     func setBass(_ gain: Double) {
-        write(SoundFilter(shape: .lowShelf, frequency: 150, gain: gain, quality: 0.7), to: Self.bands - 1)
-        version.wrappingAdd(1, ordering: .releasing)
+        let filter = SoundFilter(shape: .lowShelf, frequency: 150, gain: Self.gain(gain), quality: 0.7)
+        state.withLock { state in
+            state.filters[Self.bands - 1] = filter
+            state.version &+= 1
+        }
     }
 
     private static func gain(_ gain: Double) -> Double { gain.isFinite ? min(max(gain, -24), 24) : 0 }
-
-    private func write(_ filter: SoundFilter, to index: Int) {
-        write(Double(filter.shape.rawValue), to: index * 4)
-        write(filter.frequency, to: index * 4 + 1)
-        write(Self.gain(filter.gain), to: index * 4 + 2)
-        write(filter.quality, to: index * 4 + 3)
-    }
-
-    private func write(_ value: Double, to index: Int) { values[index].store(Float(value).bitPattern, ordering: .relaxed) }
-    private func value(at index: Int) -> Double { Double(Float(bitPattern: values[index].load(ordering: .relaxed))) }
-
-    fileprivate func filter(at index: Int) -> SoundFilter {
-        SoundFilter(
-            shape: .init(rawValue: Int(value(at: index * 4))) ?? .peak, frequency: value(at: index * 4 + 1),
-            gain: value(at: index * 4 + 2), quality: value(at: index * 4 + 3)
-        )
-    }
-
-    fileprivate var gain: Double { value(at: Self.count - 1) }
 }
 
-/// Filter state of one song. Raw memory only, so rendering neither allocates nor locks.
+/// Filter state of one song. Raw memory only, so rendering neither allocates nor waits.
 struct EqualizerProcessor {
     private struct Memory { var z1 = 0.0, z2 = 0.0 }
 
@@ -137,11 +122,13 @@ struct EqualizerProcessor {
     }
 
     mutating func process(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int) {
-        let latest = control.version.load(ordering: .acquiring)
-        if latest != version {
+        let control = control
+        // Settings that are being written right now are picked up with the next buffer.
+        _ = control.state.withLockIfAvailableUnchecked { settings in
+            guard settings.version != version else { return }
             let isFirst = version == 0
-            version = latest
-            refresh()
+            version = settings.version
+            refresh(from: settings)
             if isFirst { level = targetLevel }
         }
         // Flat settings leave the samples bit for bit as they were.
@@ -160,10 +147,10 @@ struct EqualizerProcessor {
         level = targetLevel
     }
 
-    private mutating func refresh() {
+    private mutating func refresh(from settings: EqualizerControl.State) {
         isActive = false
         for band in 0..<EqualizerControl.bands {
-            let filter = control.filter(at: band)
+            let filter = settings.filters[band]
             let gain = filter.gain
             filters[band] = Biquad(filter, sampleRate: sampleRate)
             if gain != 0, !isBandActive[band] {
@@ -172,7 +159,7 @@ struct EqualizerProcessor {
             isBandActive[band] = gain != 0
             if gain != 0 { isActive = true }
         }
-        let gain = control.gain
+        let gain = settings.gain
         targetLevel = gain == 0 ? 1 : Float(pow(10, gain / 20))
         if gain != 0 { isActive = true }
     }

@@ -33,9 +33,9 @@ struct SettingsView: View {
             ConnectedGroup(title: "Player", footer: "Short loops from Spotify when you're signed in there, otherwise from Apple Music.") {
                 Toggle("Moving Covers", isOn: $settings.showsCanvas).waveToggle()
             }
-            ConnectedGroup(title: "Lyrics", footer: "Romanized lyrics show how lines in other scripts sound. Translations are made on your device.") {
+            ConnectedGroup(title: "Lyrics", footer: "Romanized lyrics show how lines in other scripts sound." + (LyricsTranslation.isSupported ? " Translations are made on your device." : "")) {
                 Toggle("Romanized Lyrics", isOn: $settings.showRomanizedLyrics).waveToggle()
-                Toggle("Translated Lyrics", isOn: $settings.translatesLyrics).waveToggle()
+                if LyricsTranslation.isSupported { Toggle("Translated Lyrics", isOn: $settings.translatesLyrics).waveToggle() }
             }
             ConnectedGroup(title: "Accounts", footer: "Playlists and liked songs from YouTube Music and Spotify.") {
                 RouteRow(title: "Connected", value: connectedAccounts, route: .accounts)

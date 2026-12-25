@@ -99,18 +99,37 @@ struct ConnectedGroup<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             if let title { WaveSectionTitle(title) }
             VStack(spacing: Metrics.connectedGap) {
-                Group(subviews: content) { rows in
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        row
-                            .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget, alignment: .leading)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 6)
-                            .connectedRow(index: index, count: rows.count)
+                if #available(iOS 18, *) {
+                    Group(subviews: content) { rows in
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { GroupRow(row: $1, index: $0, count: rows.count) }
                     }
+                } else {
+                    _VariadicView.Tree(GroupRows()) { content }
                 }
             }
             if let footer { Text(footer).font(.footnote).foregroundStyle(Color.waveSecondary) }
         }
+    }
+}
+
+private struct GroupRow<Row: View>: View {
+    let row: Row
+    let index: Int
+    let count: Int
+
+    var body: some View {
+        row
+            .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .connectedRow(index: index, count: count)
+    }
+}
+
+/// `Group(subviews:)` for iOS 17.
+private struct GroupRows: _VariadicView_MultiViewRoot {
+    func body(children: _VariadicView.Children) -> some View {
+        ForEach(Array(children.enumerated()), id: \.element.id) { GroupRow(row: $1, index: $0, count: children.count) }
     }
 }
 

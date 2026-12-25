@@ -131,7 +131,7 @@ struct TimelineCard: View {
             BarMark(x: .value("Time", bar.start, unit: stats.range.barUnit), y: .value("Amount", value(bar)))
                 .cornerRadius(4)
                 // Mixed, not see-through: the grid runs behind the bars.
-                .foregroundStyle(bar.start == selected?.start ? Color.waveAccent : Color.waveAccent.mix(with: .waveCard, by: 0.55))
+                .foregroundStyle(bar.start == selected?.start ? Color.waveAccent : Color.waveAccent.blended(with: .waveCard, by: 0.55))
                 .accessibilityLabel(stats.range.barTitle(bar.start))
                 .accessibilityValue(text(bar, isSpoken: true))
         }

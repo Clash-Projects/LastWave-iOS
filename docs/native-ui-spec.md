@@ -13,7 +13,7 @@ The bar: it looks and feels like LastWave, on an iPhone. LastWave means big roun
 - **Glass:** almost none. The dock and mini player are solid cards, so they read on any content.
 - **Artwork:** always `Artwork`. Squeezed into the square, never cropped.
 - **Touch:** every target at least 44x44. Every icon-only button has an accessibility label.
-- **Symbols:** SF Symbols that exist on iOS 18, filled and bold for controls.
+- **Symbols:** SF Symbols that exist on iOS 17, filled and bold for controls.
 - **Motion:** springs (`.snappy`, `.smooth`, a little bounce on main controls). Honour Reduce Motion with a cross-fade. Symbols change with `.contentTransition(.symbolEffect(.replace))`.
 - **Haptics:** `.sensoryFeedback` only. `.impact(weight: .light)` on play/pause and skip, `.selection` on scrubber release, segments and reorder, `.success` on like, addon installed and account connected.
 - **Lists:** native swipe actions, `.onMove`, `.onDelete`, `EditButton`. Switches use `waveToggle()`.

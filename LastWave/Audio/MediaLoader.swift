@@ -1,10 +1,10 @@
 import AVFoundation
-import Synchronization
+import os
 
 /// Answers AVFoundation's byte requests for media that only exists in pieces on a server.
 final class MediaLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
     let media: StreamedMedia
-    private let running = Mutex<[ObjectIdentifier: Task<Void, Never>]>([:])
+    private let running = OSAllocatedUnfairLock<[ObjectIdentifier: Task<Void, Never>]>(initialState: [:])
 
     init(_ media: StreamedMedia) { self.media = media }
 
@@ -12,7 +12,7 @@ final class MediaLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
 
     func resourceLoader(_ loader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
         let id = ObjectIdentifier(loadingRequest)
-        running.withLock { running in
+        running.withLockUnchecked { running in
             running[id] = Task { [weak self, media] in
                 await Self.answer(loadingRequest, from: media)
                 guard let self else { return }

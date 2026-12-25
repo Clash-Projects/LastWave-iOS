@@ -37,10 +37,9 @@ struct UserPlaylistView: View {
                 .openRow()
             }
         }
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top > Metrics.detailArtwork
-        } action: { _, isPast in
-            withAnimation(.smooth) { isScrolled = isPast }
+        .onScrollDistance { distance in
+            let isPast = distance > Metrics.detailArtwork
+            if isPast != isScrolled { withAnimation(.smooth) { isScrolled = isPast } }
         }
         .wavePage()
         .navigationTitle(playlist.name)

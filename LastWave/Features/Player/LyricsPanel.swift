@@ -82,11 +82,11 @@ private struct LyricsList: View {
                 }
                 .onChange(of: current.focus) { old, _ in follow(with: scroller, animated: old != nil) }
                 .onChange(of: proxy.size.height) { follow(with: scroller, animated: false) }
-                .onScrollPhaseChange { _, phase in
-                    if phase == .interacting {
+                .onHandScroll { isMoving in
+                    if isMoving {
                         isFollowing = false
                         restedAt = nil
-                    } else if phase == .idle, !isFollowing {
+                    } else if !isFollowing {
                         restedAt = .now
                     }
                 }
@@ -108,9 +108,11 @@ private struct LyricsList: View {
     private var tools: some View {
         let isTranslating = services.settings.translatesLyrics
         return HStack(spacing: 8) {
-            Button("Translate", systemImage: "translate") { services.settings.translatesLyrics.toggle() }
-                .buttonStyle(WaveCircleStyle(isProminent: isTranslating))
-                .accessibilityAddTraits(isTranslating ? .isSelected : [])
+            if LyricsTranslation.isSupported {
+                Button("Translate", systemImage: "translate") { services.settings.translatesLyrics.toggle() }
+                    .buttonStyle(WaveCircleStyle(isProminent: isTranslating))
+                    .accessibilityAddTraits(isTranslating ? .isSelected : [])
+            }
             Button("Share Lyrics", systemImage: "square.and.arrow.up") { navigator.sharesLyrics = true }
                 .buttonStyle(WaveCircleStyle())
         }
@@ -217,17 +219,26 @@ private struct LyricText: View {
     var body: some View {
         let sweeps = isLit && !line.words.isEmpty
         TimelineView(.animation(paused: !(sweeps && services.player.isPlaying))) { context in
-            text
-                .textRenderer(LyricRenderer(fills: sweeps ? fills(at: context.date) : [], unsung: isLit ? PlayerInk.unsungWord : PlayerInk.otherLyric, sung: isLit ? 1 : 0))
+            let fills = sweeps ? fills(at: context.date) : []
+            if #available(iOS 18, *) {
+                text { $0.customAttribute(LyricWordIndex(value: $1)) }
+                    .textRenderer(LyricRenderer(fills: fills, unsung: isLit ? PlayerInk.unsungWord : PlayerInk.otherLyric, sung: isLit ? 1 : 0))
+            } else {
+                // Whole words light up instead of being swept.
+                text { word, index in
+                    let fill = fills.indices.contains(index) ? fills[index] : 1
+                    return word.foregroundStyle(Color.primary.opacity(isLit ? PlayerInk.unsungWord + (1 - PlayerInk.unsungWord) * fill : PlayerInk.otherLyric))
+                }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.text)
     }
 
-    private var text: Text {
-        guard !line.words.isEmpty else { return Text(line.text) }
+    private func text(_ style: (Text, Int) -> Text) -> Text {
+        guard !line.words.isEmpty else { return style(Text(line.text), 0) }
         return line.words.enumerated().reduce(Text(verbatim: "")) { text, item in
-            let word = Text(verbatim: item.element.text).customAttribute(LyricWordIndex(value: item.offset))
+            let word = style(Text(verbatim: item.element.text), item.offset)
             return text + Text(verbatim: item.offset == 0 || item.element.joinsPrevious ? "" : " ") + word
         }
     }
@@ -238,11 +249,13 @@ private struct LyricText: View {
     }
 }
 
+@available(iOS 18, *)
 private struct LyricWordIndex: TextAttribute {
     let value: Int
 }
 
 /// Draws each word dimmed, then its sung part on top at full strength with a soft edge.
+@available(iOS 18, *)
 private struct LyricRenderer: TextRenderer {
     /// Sung part of each word; words without an entry count as sung.
     let fills: [Double]
