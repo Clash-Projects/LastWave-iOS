@@ -122,9 +122,6 @@ struct ArtworkPaletteTests {
                 #expect(contrast(PlayerInk.secondary) >= 4.5, "secondary text on \(rgb)")
                 #expect(contrast(PlayerInk.otherLyric) >= 3, "quiet lyrics on \(rgb)")
             }
-            let accent = palette.accent(for: scheme).resolve(in: EnvironmentValues()).luminance + 0.05
-            let behind = backgrounds[0].luminance + 0.05
-            #expect(max(accent, behind) / min(accent, behind) >= 3, "seek bar on \(rgb)")
         }
     }
 
@@ -147,9 +144,7 @@ struct PlayerShellTests {
     }
 
     @Test func qualityNextToTheSeekBar() {
-        #expect(StreamQuality(codec: .flac, bitDepth: 24, sampleRate: 96_000).playerLabel == "Hi-Res Lossless · 24/96")
-        #expect(StreamQuality(codec: .flac, bitDepth: 16, sampleRate: 44_100).playerLabel == "Lossless · 16/44.1")
-        #expect(StreamQuality(codec: .aac, bitrate: 256_000).playerLabel == "AAC")
+        #expect(StreamQuality(codec: .aac, bitrate: 256_000).shortLabel == "AAC")
         #expect(StreamQuality(codec: .flac, bitDepth: 24, sampleRate: 96_000).shortLabel == "Hi-Res")
     }
 

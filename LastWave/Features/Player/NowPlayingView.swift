@@ -31,7 +31,7 @@ struct NowPlayingView: View {
                 if let track {
                     HStack(spacing: Metrics.margin) {
                         column(
-                            for: track, panel: panel, isWide: isWide, accent: palette.accent(for: scheme),
+                            for: track, panel: panel, isWide: isWide,
                             bleed: isBleeding ? CGSize(width: proxy.size.width, height: top + TopButtons.height) : nil,
                             hidesCover: fillsScreen && isCanvasReady
                         )
@@ -98,7 +98,7 @@ struct NowPlayingView: View {
 
     /// `bleed` is the width of a cover that fills the top of the screen and how far up it reaches; nil shows it as a card, which shrinks to make room.
     private func column(
-        for track: Track, panel: Navigator.NowPlayingPanel?, isWide: Bool, accent: Color, bleed: CGSize?, hidesCover: Bool
+        for track: Track, panel: Navigator.NowPlayingPanel?, isWide: Bool, bleed: CGSize?, hidesCover: Bool
     ) -> some View {
         let isCompact = panel != nil
         // One cover and one title in both layouts, so they glide between them.
@@ -123,7 +123,7 @@ struct NowPlayingView: View {
             }
             Group {
                 gap
-                SeekBar(color: accent)
+                SeekBar()
                 gap
                 TransportRow()
                 gap

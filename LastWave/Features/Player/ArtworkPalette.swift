@@ -19,11 +19,6 @@ struct ArtworkPalette: Hashable, Sendable {
         return zip(colors, limits).map { $0.limited(to: $1) }
     }
 
-    /// The played part of the seek bar: 3:1 on `background`.
-    func accent(for scheme: ColorScheme) -> Color {
-        Color((colors.first ?? .init(red: 0.5, green: 0.5, blue: 0.5)).limited(to: scheme == .dark ? 0.4...1 : 0...0.14))
-    }
-
     /// The mini player's quiet surface.
     func surface(for scheme: ColorScheme) -> Color.Resolved {
         background(for: scheme)[0].limited(to: scheme == .dark ? 0...0.03 : 0.8...1)

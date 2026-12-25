@@ -53,21 +53,18 @@ struct PlayerButtonStyle: ButtonStyle {
     }
 }
 
-/// The wide Play or Pause pill. It gets squarer while playing.
-private struct PlayPillStyle: ButtonStyle {
-    let isPlaying: Bool
+/// Bare symbols, as in Apple's player.
+struct TransportStyle: ButtonStyle {
+    let size: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .waveFont(.section)
-            .lineLimit(1)
-            .foregroundStyle(Color.waveOnAccent)
-            .frame(maxWidth: .infinity)
-            .frame(height: 64)
-            .background(Color.waveAccent, in: .rect(cornerRadius: isPlaying ? 22 : 32, style: .continuous))
+            .labelStyle(.iconOnly)
+            .font(.system(size: size))
+            .foregroundStyle(Color.primary)
+            .frame(minWidth: Metrics.minTapTarget, maxWidth: .infinity, minHeight: Metrics.minTapTarget)
             .contentShape(.rect)
             .modifier(PressEffect(isPressed: configuration.isPressed))
-            .animation(.snappy(extraBounce: 0.15), value: isPlaying)
     }
 }
 
@@ -84,7 +81,7 @@ private struct PressEffect: ViewModifier {
     }
 }
 
-/// Play, pause and skip: a symbol with its name and a light tap. The button style decides whether the name shows.
+/// Play, pause and skip: a symbol with a light tap.
 struct HapticButton: View {
     let title: String
     let symbol: String
@@ -105,7 +102,7 @@ struct HapticButton: View {
                     .contentTransition(.symbolEffect(.replace))
                     .animation(.snappy, value: symbol)
                     .opacity(isBusy ? 0 : 1)
-                    .overlay { if isBusy { ProgressView().tint(Color.waveOnAccent) } }
+                    .overlay { if isBusy { ProgressView() } }
             }
         }
         .accessibilityLabel(title)
@@ -113,8 +110,8 @@ struct HapticButton: View {
     }
 }
 
-struct PlayPauseButton<Style: ButtonStyle>: View {
-    let style: Style
+struct PlayPauseButton: View {
+    let size: CGFloat
 
     @Environment(AppServices.self) private var services
 
@@ -125,7 +122,7 @@ struct PlayPauseButton<Style: ButtonStyle>: View {
             symbol: player.looksPlaying ? "pause.fill" : "play.fill",
             isBusy: player.state == .loading
         ) { player.togglePlayPause() }
-            .buttonStyle(style)
+            .buttonStyle(TransportStyle(size: size))
     }
 }
 
@@ -134,28 +131,29 @@ struct TransportRow: View {
 
     var body: some View {
         let player = services.player
-        HStack(spacing: 12) {
+        HStack(spacing: 0) {
             Group {
                 // Nobody wants to lose an hour-long episode to a tap; the queue still changes it.
                 if player.current?.podcast != nil {
                     HapticButton(title: "Back 15 Seconds", symbol: "gobackward.15") { player.seek(to: max(0, player.livePosition(at: .now) - 15)) }
                 } else {
-                    HapticButton(title: "Previous", symbol: "backward.end.fill") { player.previous() }
+                    HapticButton(title: "Previous", symbol: "backward.fill") { player.previous() }
                 }
             }
-            .buttonStyle(PlayerButtonStyle(width: 60, height: 60))
-            PlayPauseButton(style: PlayPillStyle(isPlaying: player.looksPlaying))
+            .buttonStyle(TransportStyle(size: 32))
+            PlayPauseButton(size: 44)
             Group {
                 if player.current?.podcast != nil {
                     HapticButton(title: "Forward 30 Seconds", symbol: "goforward.30") {
                         player.seek(to: min(player.duration, player.livePosition(at: .now) + 30))
                     }
                 } else {
-                    HapticButton(title: "Next", symbol: "forward.end.fill") { player.next() }
+                    HapticButton(title: "Next", symbol: "forward.fill") { player.next() }
                 }
             }
-            .buttonStyle(PlayerButtonStyle(width: 60, height: 60))
+            .buttonStyle(TransportStyle(size: 32))
         }
+        .frame(height: 64)
     }
 }
 
@@ -235,19 +233,15 @@ struct SeekBar: View {
         var target: TimeInterval
     }
 
-    let color: Color
-
     @Environment(AppServices.self) private var services
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var drag: Drag?
     @State private var releases = 0
-    @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     var body: some View {
         let player = services.player
         let duration = player.duration
         let position = drag?.target ?? min(max(0, player.position), duration)
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
             bar(position: position, duration: duration)
             HStack(spacing: 8) {
                 Text(playbackTime(position))
@@ -269,40 +263,33 @@ struct SeekBar: View {
             releases += 1
         }
         .sensoryFeedback(.selection, trigger: releases)
-        .task {
-            for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange).map({ _ in () }) {
-                isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-            }
-        }
     }
 
     private func bar(position: TimeInterval, duration: TimeInterval) -> some View {
         let player = services.player
-        let ripples = player.isPlaying && drag == nil && !reduceMotion && !isLowPower
+        let fraction = duration > 0 ? position / duration : 0
         return GeometryReader { proxy in
             let width = proxy.size.width
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !ripples)) { context in
-                WaveTrack(
-                    progress: duration > 0 ? position / duration : 0,
-                    amplitude: ripples ? 1 : 0,
-                    knob: drag == nil ? 16 : 24,
-                    phase: context.date.timeIntervalSinceReferenceDate,
-                    color: color
-                )
-                .animation(.smooth, value: ripples)
-                .animation(.snappy, value: drag == nil)
-            }
-            .contentShape(Rectangle().inset(by: -6))
-            .gesture(
-                DragGesture(minimumDistance: 0).updating($drag) { value, state, _ in
-                    guard duration > 0, width > 0 else { return }
-                    let origin = state?.origin ?? position
-                    let target = origin + Double(value.translation.width / width) * duration
-                    state = Drag(origin: origin, target: min(max(0, target), duration))
+            Capsule()
+                .fill(.primary.opacity(0.22))
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(.primary.opacity(drag == nil ? 0.85 : 1)).frame(width: width * fraction)
                 }
-            )
+                .clipShape(.capsule)
+                .frame(height: drag == nil ? 7 : 12)
+                .frame(maxHeight: .infinity)
+                .animation(.snappy, value: drag == nil)
+                .contentShape(Rectangle().inset(by: -16))
+                .gesture(
+                    DragGesture(minimumDistance: 0).updating($drag) { value, state, _ in
+                        guard duration > 0, width > 0 else { return }
+                        let origin = state?.origin ?? position
+                        let target = origin + Double(value.translation.width / width) * duration
+                        state = Drag(origin: origin, target: min(max(0, target), duration))
+                    }
+                )
         }
-        .frame(height: 32)
+        .frame(height: 12)
         .accessibilityElement()
         .accessibilityLabel("Track Position")
         .accessibilityValue("\(spoken(position)) of \(spoken(duration))")
@@ -320,61 +307,6 @@ struct SeekBar: View {
     }
 }
 
-/// LastWave's wave up to the knob, a thin line after it.
-private struct WaveTrack: View, Animatable {
-    let progress: Double
-    /// 1 while it ripples, 0 when it lies flat.
-    var amplitude: Double
-    var knob: Double
-    let phase: TimeInterval
-    let color: Color
-
-    nonisolated var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(amplitude, knob) }
-        set { (amplitude, knob) = (newValue.first, newValue.second) }
-    }
-
-    var body: some View {
-        Canvas { context, size in
-            let middle = Double(size.height) / 2
-            // The knob stays inside the bar at both ends.
-            let x = 8 + (Double(size.width) - 16) * progress
-            var rest = Path()
-            rest.move(to: CGPoint(x: x, y: middle))
-            rest.addLine(to: CGPoint(x: size.width - 2, y: middle))
-            context.stroke(rest, with: .color(.primary.opacity(0.22)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-
-            if amplitude > 0 {
-                context.stroke(wave(to: x, middle: middle, height: 9, length: 74, speed: 2.6), with: .color(color.opacity(0.45)), lineWidth: 1.5)
-                context.stroke(wave(to: x, middle: middle, height: 6, length: 41, speed: 3.7), with: .color(color.opacity(0.45)), lineWidth: 1.5)
-            }
-            context.stroke(
-                wave(to: x, middle: middle, height: 7, length: 56, speed: 3.1), with: .color(color), style: StrokeStyle(lineWidth: 4, lineCap: .round)
-            )
-            context.fill(Path(ellipseIn: CGRect(x: x - knob / 2, y: middle - knob / 2, width: knob, height: knob)), with: .color(color))
-        }
-    }
-
-    private func wave(to end: Double, middle: Double, height: Double, length: Double, speed: Double) -> Path {
-        let start = 2.0
-        var path = Path()
-        path.move(to: CGPoint(x: start, y: middle))
-        guard amplitude > 0 else {
-            path.addLine(to: CGPoint(x: end, y: middle))
-            return path
-        }
-        for x in stride(from: start, to: end, by: 2) {
-            // Grows out of the line at both ends.
-            let edge = min(1, (x - start) / 28, (end - x) / 28)
-            let swell = edge * edge * (3 - 2 * edge)
-            let ripple = sin(x / length * 2 * .pi - phase * speed)
-            path.addLine(to: CGPoint(x: x, y: middle + ripple * height * amplitude * swell))
-        }
-        path.addLine(to: CGPoint(x: end, y: middle))
-        return path
-    }
-}
-
 private struct QualityLabel: View {
     @Environment(AppServices.self) private var services
     @State private var showsDetail = false
@@ -383,11 +315,14 @@ private struct QualityLabel: View {
         if let quality = services.player.streamQuality {
             Button { showsDetail = true } label: {
                 ViewThatFits(in: .horizontal) {
-                    Text(quality.playerLabel).fixedSize()
+                    Text(quality.badge).fixedSize()
                     Text(quality.shortLabel).fixedSize()
                 }
                 .font(.caption2.weight(.semibold))
-                .contentShape(Rectangle().inset(by: -14))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(.primary.opacity(0.14), in: .rect(cornerRadius: 5, style: .continuous))
+                .contentShape(Rectangle().inset(by: -13))
             }
             .buttonStyle(.plain)
             .accessibilityHint("Shows audio details")
@@ -408,12 +343,6 @@ private struct QualityLabel: View {
 }
 
 extension StreamQuality {
-    /// For example "Hi-Res Lossless · 24/96".
-    var playerLabel: String {
-        guard isLossless, let bitDepth, let sampleRate else { return badge }
-        return "\(badge) · \(bitDepth)/\((sampleRate / 1000).formatted(.number.precision(.fractionLength(0...1))))"
-    }
-
     /// For large text, for example "Hi-Res".
     var shortLabel: String { badge == "Hi-Res Lossless" ? "Hi-Res" : badge }
 }

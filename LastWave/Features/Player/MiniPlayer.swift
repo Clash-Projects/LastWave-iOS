@@ -39,9 +39,10 @@ struct MiniPlayer: View {
             .accessibilityHint("Opens the player")
             .accessibilityShowsLargeContentViewer { Label(track?.title ?? "", systemImage: "music.note") }
 
-            PlayPauseButton(style: WaveCircleStyle(isProminent: true))
-            HapticButton(title: "Next", symbol: "forward.end.fill") { player.next() }
-                .buttonStyle(PlayerButtonStyle(width: 44, height: 44, isClear: true))
+            PlayPauseButton(size: 22).frame(width: Metrics.minTapTarget)
+            HapticButton(title: "Next", symbol: "forward.fill") { player.next() }
+                .buttonStyle(TransportStyle(size: 20))
+                .frame(width: Metrics.minTapTarget)
         }
         .padding(.horizontal, 8)
         .frame(height: Self.height)
