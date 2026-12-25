@@ -1,6 +1,6 @@
 # Native iOS app: architecture and ownership
 
-SwiftUI, Swift 6 with complete concurrency checking, iOS 18+. No third-party packages. The Flutter app in `lib/` and `ios/` is separate and must not be touched.
+SwiftUI, Swift 6 with complete concurrency checking, iOS 18+. No third-party packages. The earlier Flutter app is on the `legacy` branch.
 
 ## Layers
 
