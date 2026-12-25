@@ -139,7 +139,7 @@ struct SongCollectionView: View {
 
     private func artistMenu(_ linked: [ArtistRef]) -> some View {
         ForEach(linked, id: \.self) { artist in
-            Button(artist.name, systemImage: "music.microphone") { open(artist) }
+            Button(artist.name, systemImage: "music.mic") { open(artist) }
         }
     }
 
