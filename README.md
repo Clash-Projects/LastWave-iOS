@@ -1,8 +1,10 @@
 <div align="center">
 
+<img src="docs/banner.png" alt="LastWave for iOS: Home, Now Playing, Lyrics and Search" width="100%" />
+
 <h1>LastWave for iOS</h1>
 
-**A YouTube Music client for iPhone and iPad, built with Flutter. Lossless addons, synced lyrics and more.**
+**A native YouTube Music client for iPhone and iPad, with Lossless addons, Automix, synced lyrics and Liquid Glass.**
 
 <br/>
 
@@ -18,9 +20,9 @@
 
 ## Overview
 
-LastWave for iOS is the iPhone and iPad port of [original LastWave codebase](https://github.com/Clash-Projects/LastWave-Desktop). It shares the Flutter codebase with the desktop app, and its mobile interface follows the design of the Android app, [LastWave-Native](https://github.com/Clash-Projects/LastWave-Native). See [UPSTREAM_NOTICES.md](UPSTREAM_NOTICES.md) for what was adapted from where.
+LastWave for iOS is written from scratch in Swift and SwiftUI, with no third-party packages. It brings the features of the Android app, [LastWave-Native](https://github.com/Clash-Projects/LastWave-Native), to iPhone and iPad.
 
-The port is a work in progress. The feature list below comes from the shared codebase, and not everything on it has been verified on iOS yet. In particular, background playback is declared but still needs on-device testing, and desktop-only items (Bit-Perfect output, system tray, global hotkeys, Discord Rich Presence, mini-player window) do not apply on iPhone or iPad.
+It is a **pre-release**, so expect some bugs. The earlier Flutter version is on the [`legacy`](https://github.com/Clash-Projects/LastWave-iOS/tree/legacy) branch.
 
 ---
 
@@ -31,21 +33,20 @@ The port is a work in progress. The feature list below comes from the shared cod
     <td width="50%" valign="top">
 
 #### Playback
-- Stream any track or video from YouTube Music
-- Background audio playback & system media controls
-- High-res audio downloads with embedded metadata & `.lrc` lyrics
-- Download & cache for offline listening
-- Skip silence & sleep timer
+- Songs, music videos and podcasts from YouTube Music
+- Background playback with Lock Screen and Dynamic Island controls
+- Automix and Crossfade, with a live view of both songs' BPM
+- Downloads for offline listening
+- Sleep timer
 
 </td>
     <td width="50%" valign="top">
 
 #### Audio
-- Bit-Perfect audio output (direct hardware bypass)
-- Lossless FLAC addon support (up to 24-bit Hi-Res)
-- 15-band Parametric Equalizer & AutoEQ presets
-- Audio normalization (ReplayGain / LUFS)
-- Real-time tempo & pitch control
+- Lossless and Hi-Res through addons
+- Falls back to the next best quality when one is missing
+- 10-band equalizer
+- AutoEQ headphone profiles
 
 </td>
   </tr>
@@ -53,44 +54,39 @@ The port is a work in progress. The feature list below comes from the shared cod
     <td width="50%" valign="top">
 
 #### Lyrics & Discovery
-- Live millisecond-synchronized lyrics (LRCLIB)
-- Lyrics romanization for non-Latin scripts (Japanese, Korean, etc.)
-- Multi-language lyrics translation
-- Spotify Canvas & animated video backgrounds
-- Personalized quick picks, mood radios & genre discovery
-- Search songs, albums, artists, videos, and playlists
+- Synced lyrics from 11 sources, and you choose which
+- Translation and romanization
+- Share lyrics as cards
+- Spotify Canvas and animated covers
+- Infinite Radio and song recognition
 
 </td>
     <td width="50%" valign="top">
 
 #### Library & Account
-- Full library management & offline cached library
-- Spotify Integration (Account login, Liked Songs sync & deep links)
-- Import public playlists from Spotify & Apple Music
-- YouTube Music account login & bidirectional sync
-- Local & cloud playlists with custom reordering
-- Custom audio tag editing & cover art selection
+- YouTube Music and Spotify sign-in with library sync
+- Import playlists from Spotify, Apple Music and YouTube links
+- CSV and M3U import, backup and restore
+- Your own playlists, liked songs, albums and artists
 
 </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
 
-#### Social
-- Listen together with friends in real-time
-- Built-in Last.fm scrobbler with background tracking
-- Safe Discord Rich Presence with live album art
-- Export and share lyrics as aesthetic quote cards
+#### Stats & Social
+- Listening stats kept on your device
+- Last.fm and ListenBrainz scrobbling
+- Jam: listen together with friends
 
 </td>
     <td width="50%" valign="top">
 
 #### Interface
-- Clean WinUI & Fluent design interface
-- Real-time acrylic blur and backdrop refraction
-- Dynamic color theming + preset palettes
-- Light, Dark, and Pure Black modes
-- Global media hotkeys & mini-player
+- Light and dark, with colours from the cover
+- Liquid Glass on iOS 26
+- Home Screen widgets and Live Activities
+- Black, white or green app icon
 
 </td>
   </tr>
@@ -102,55 +98,35 @@ The port is a work in progress. The feature list below comes from the shared cod
 
 ### Installation
 
-There is no App Store release. The GitHub Actions workflow **LastWave iOS** builds an unsigned `.ipa` on every push to `main`; download it from the workflow run's artifacts (kept for 14 days). An unsigned build has to be signed before it will install on a device, for example with Xcode or a sideloading tool. It requires iOS 15 or later.
-
 | Platform | Source |
 |:---|:---|
-| **iPhone / iPad** | This repository (unsigned `.ipa` from CI, or build from source below) |
-| **Windows, Linux, macOS** | [Original desktop releases](https://github.com/Clash-Projects/LastWave-Desktop/releases) |
+| **iPhone / iPad** | [Releases](https://github.com/Clash-Projects/LastWave-iOS/releases): unsigned `LastWave.ipa`, **iOS 17 or later** |
 | **Android** | [LastWave-Native](https://github.com/Clash-Projects/LastWave-Native) |
+| **Windows, Linux, macOS** | [LastWave-Desktop](https://github.com/Clash-Projects/LastWave-Desktop/releases) |
+
+There is no App Store release. Install the `.ipa` with **SideStore**, **AltStore** or another signing tool.
 
 ### Quick Setup
 
-1. Install the signed build on your device.
-2. *(Optional)* Open **Settings → Audio** to configure:
-   - **Equalizer Presets:** Apply parametric EQ curves or headphone correction.
-   - **Lossless Addons:** Enable the modular addon service for Hi-Res FLAC playback.
-3. Start streaming music, exploring smart radios, and enjoying synced lyrics.
+1. Open the app and start playing. No account is needed.
+2. *(Optional)* In **Settings**, add your addons for Lossless and Hi-Res, connect YouTube Music or Spotify, and pick your headphones.
 
 ---
 
 ## Building from Source
 
-### Prerequisites
-- **macOS** with **Xcode** and **CocoaPods** installed (iOS builds only run on a Mac)
-- **Flutter SDK 3.47.9**, the version CI uses (Dart `^3.13.3`, see `pubspec.yaml`)
-
-### Build Instructions
+You need a Mac with **Xcode 26** and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
-# Clone the repository
 git clone https://github.com/Clash-Projects/LastWave-iOS.git
 cd LastWave-iOS
-
-# Generate the build-time secrets file (lib/core/env/secrets.g.dart).
-# Works without a .env; see .env.example for the optional values.
-dart tool/obfuscate_secrets.dart
-
-# Generate and configure the iOS host project
-bash tool/prepare_ios.sh
-
-# Install dependencies
-flutter pub get
-
-# Build an unsigned release
-flutter build ios --release --no-codesign
+xcodegen generate
+open LastWave.xcodeproj
 ```
 
-`lib/core/env/secrets.g.dart` is gitignored, so the app will not compile until the `obfuscate_secrets.dart` step has run.
+Addons that need signed requests refuse a build without the signing secret. If you have it, set `ADDON_CLIENT_SECRET` and run `python3 scripts/embed_secrets.py` before `xcodegen generate`.
 
-> [!TIP]
-> For local development and hot reload, connect a device or start a simulator and run `flutter run`.
+How the code is organised: [docs/native-architecture.md](docs/native-architecture.md).
 
 ---
 
@@ -176,15 +152,15 @@ If LastWave has been useful to you, consider supporting its development.
 
 ---
 
-## Acknowledgements
+## Credits
 
-LastWave for iOS builds on [the original LastWave codebase](https://github.com/Clash-Projects/LastWave-Desktop) and adapts UI from [LastWave-Native](https://github.com/Clash-Projects/LastWave-Native), both by Clash-Projects. It is made possible thanks to these open-source projects:
+- **[LastWave-Native](https://github.com/Clash-Projects/LastWave-Native)**: the Android app this one is based on, and [everyone who helped it](https://github.com/Clash-Projects/LastWave-Native/blob/main/docs/credits.md)
+- **[Metrolist](https://github.com/MetrolistGroup/Metrolist)**, **[InnerTubeX](https://github.com/MetrolistGroup/innertubex)** and **[QuackJS](https://github.com/MetrolistGroup/quackjs)**: YouTube playback
+- **[AutoEQ](https://github.com/jaakkopasanen/AutoEq)**: headphone measurements
+- **[LRCLIB](https://lrclib.net/)**, **[Better Lyrics](https://github.com/better-lyrics/better-lyrics)** and **[LyricsPlus](https://github.com/ibratabian17/YouLyPlus)**: synced lyrics
+- **[Google Sans Flex](https://github.com/googlefonts/googlesans-flex)**: the app's font
 
-- **[media_kit](https://github.com/media-kit/media-kit)** — Audio playback engine powered by libmpv
-- **[Limusic](https://github.com/chenyandian/Limusic)** — InnerTube client registry & stream resolution fast path
-- **[LRCLIB](https://lrclib.net/)** — Real-time millisecond-synchronized lyrics database
-- **[NewPipe](https://github.com/TeamNewPipe/NewPipeExtractor)** — Signature decipher patterns & extraction logic
-- **[fluent_ui](https://github.com/bdlukaa/fluent_ui)** — WinUI & Fluent design system for desktop
+Licensed under [GPL-3.0](LICENSE). What was adapted from where is in [UPSTREAM_NOTICES.md](UPSTREAM_NOTICES.md).
 
 ---
 
