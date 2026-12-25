@@ -21,6 +21,7 @@ settings:
     Release:
       # Xcode strips symbols only from archives unless it is told to.
       DEPLOYMENT_POSTPROCESSING: "YES"
+      SWIFT_OPTIMIZATION_LEVEL: "-Osize"
 
 targets:
   LastWave:
