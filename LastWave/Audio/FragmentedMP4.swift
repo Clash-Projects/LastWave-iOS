@@ -165,7 +165,7 @@ struct PlainMP4Header {
         return bytes
     }
 
-    private static func tables(for runs: [SampleRun], base: Int) -> [UInt8] {
+    static func tables(for runs: [SampleRun], base: Int) -> [UInt8] {
         var times: [(count: Int, duration: Int)] = []
         var chunks: [(first: Int, samples: Int, description: Int)] = []
         var sizes: [UInt8] = []
@@ -189,11 +189,11 @@ struct PlainMP4Header {
         return tables
     }
 
-    private static func field(_ value: Int, _ count: Int = 4) -> [UInt8] {
+    static func field(_ value: Int, _ count: Int = 4) -> [UInt8] {
         (0..<count).map { UInt8(truncatingIfNeeded: value >> (8 * (count - 1 - $0))) }
     }
 
-    private static func box(_ type: String, _ parts: [UInt8]...) -> [UInt8] {
+    static func box(_ type: String, _ parts: [UInt8]...) -> [UInt8] {
         field(parts.reduce(8) { $0 + $1.count }) + Array(type.utf8) + parts.flatMap(\.self)
     }
 

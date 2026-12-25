@@ -80,6 +80,11 @@ struct StreamingTests {
         #expect(StubServer.site(url)?.headers["X-Test"] == "yes")
     }
 
+    @Test @MainActor func playerPlaysOpusFromAWebMFile() async throws {
+        let url = try StubServer.host(.init(data: Data(try Fixture.bytes("opus", "webm")), mimeType: "audio/webm"))
+        try await play(StreamedMedia(url, headers: [:], session: StubServer.session))
+    }
+
     @MainActor private func play(_ media: StreamedMedia) async throws {
         let (asset, loader) = PreparedSong.loaded(media)
         let item = AVPlayerItem(asset: asset)

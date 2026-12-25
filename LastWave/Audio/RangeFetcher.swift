@@ -25,6 +25,8 @@ struct RangeFetcher: Sendable {
     let url: URL
     var headers: [String: String] = [:]
     var session = RangeFetcher.session
+    /// Reads the ranges some other way than by asking `url`, which then only names the file.
+    var other: (@Sendable (HybridRange) async throws -> Answer)?
 
     /// The answer is shorter than asked only when the file ends inside the range.
     func fetch(_ range: HybridRange) async throws -> Answer {
@@ -49,6 +51,7 @@ struct RangeFetcher: Sendable {
     }
 
     private func request(_ range: HybridRange, timeout: TimeInterval) async throws -> Answer {
+        if let other { return try await other(range) }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("bytes=\(range.start)-\(range.end)", forHTTPHeaderField: "Range")

@@ -92,12 +92,42 @@ struct HybridPlan: Codable, Hashable, Sendable {
     var encrypted: Bool
 }
 
+/// What YouTube's media server needs to know to send one song's sound over SABR.
+struct SabrPlan: Hashable, Sendable {
+    struct Format: Hashable, Sendable {
+        var itag: Int
+        /// Part of the format's identity.
+        var modified: Int
+        var tags: String?
+    }
+
+    var videoID: String
+    var url: URL
+    /// Opaque settings from the player's answer.
+    var configuration: Data
+    var clientNumber: Int
+    var clientVersion: String
+    var userAgent: String
+    var origin: String?
+    var audio: Format
+    var audioTrack: String?
+    /// The smallest picture, named only to turn it down.
+    var video: Format
+    var videoHeight: Int
+    /// Size of the sound file in bytes.
+    var length: Int64
+    /// Proves that a real browser engine asked. Without one most clients get about twenty seconds.
+    var token: Data?
+}
+
 enum StreamSource: Hashable, Sendable {
     case file(URL)
     /// Progressive HTTP media.
     case remote(URL, headers: [String: String])
     case hls(URL, headers: [String: String])
     case hybrid(HybridPlan)
+    /// YouTube's own streaming protocol, for songs it gives no plain address for.
+    case sabr(SabrPlan)
 }
 
 struct AudioStream: Hashable, Sendable {

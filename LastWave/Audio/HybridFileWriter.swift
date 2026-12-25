@@ -5,7 +5,17 @@ struct HybridFileWriter: HybridFileWriting {
 
     func write(_ plan: HybridPlan, to destination: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         let http = RangeFetcher(url: plan.cdnUrl, session: session)
-        let layout = try await MediaLayout.hybrid(plan, over: http)
+        try await write(.hybrid(plan, over: http), over: http, to: destination, progress: progress)
+    }
+
+    func write(_ plan: SabrPlan, to destination: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let http = RangeFetcher(plan)
+        try await write(.progressive(over: http), over: http, to: destination, progress: progress)
+    }
+
+    private func write(
+        _ layout: MediaLayout, over http: RangeFetcher, to destination: URL, progress: @escaping @Sendable (Double) -> Void
+    ) async throws {
         let partial = destination.appendingPathExtension("part")
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         do {

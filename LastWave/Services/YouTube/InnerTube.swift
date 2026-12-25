@@ -55,6 +55,8 @@ actor InnerTube {
         var mediaHeaders: [String: String] = [:]
         /// Only offers audio inside a video file.
         var isProgressive = false
+        /// Runs YouTube's player script: its addresses are locked, and need a token on some songs.
+        var isWeb = false
 
         var origin: String { usesMusicHost ? "https://music.youtube.com" : "https://www.youtube.com" }
 
@@ -67,6 +69,8 @@ actor InnerTube {
         var key = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
         var version = "1.20260707.12.00"
         var visitorData: String?
+        /// Where YouTube's player script is.
+        var script: String?
     }
 
     nonisolated let transport: HTTPTransport
@@ -74,29 +78,30 @@ actor InnerTube {
     private var loading: Task<Config, Never>?
     private var lastLoad = Date.distantPast
 
-    private static let webUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
+    static let webUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
     /// Answers the EU consent page, which otherwise replaces every response.
     private static let consentCookie = "CONSENT=YES+cb.20210328-17-p0.en+FX+100; SOCS=CAISEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg"
 
     init(transport: HTTPTransport = .live) { self.transport = transport }
 
-    /// Posts as `client`, or as YouTube Music on the web when nil.
+    /// Posts as `client`, or as YouTube Music on the web when nil. A `visitor` of the caller's own is kept whatever happens.
     func post(
-        _ endpoint: String, _ fields: Fields, as client: Client? = nil, session: YouTubeSession? = nil,
+        _ endpoint: String, _ fields: Fields, as client: Client? = nil, session: YouTubeSession? = nil, visitor: String? = nil,
         attempts: Int = 2, timeout: TimeInterval = 15
     ) async throws -> Data {
-        let config = await currentConfig()
+        var config = await currentConfig()
+        if let visitor { config.visitorData = visitor }
         let client = client ?? .webMusic(version: config.version, key: config.key)
         var clean = false
         var failures = 0
         while true {
             do {
-                let request = try makeRequest(endpoint, fields, client, session: session, visitorData: config.visitorData, clean: clean, timeout: timeout)
+                let request = try makeRequest(endpoint, fields, client, session: session, visitorData: clean ? visitor : config.visitorData, clean: clean, timeout: timeout)
                 let (data, response) = try await transport.data(request)
                 switch response.statusCode {
                 case 200..<300:
                     // A visitor that belongs to an account must not leak into signed-out calls.
-                    if session == nil { remember(data, afterCleanRetry: clean, sent: config.visitorData) }
+                    if session == nil, visitor == nil { remember(data, afterCleanRetry: clean, sent: config.visitorData) }
                     return data
                 case 400 where !clean:
                     // Nearly always the device's language or a stale visitor: resend once without them.
@@ -116,6 +121,21 @@ actor InnerTube {
     func forgetVisitor() {
         config = nil
         lastLoad = .distantPast
+    }
+
+    /// The current visitor, and where the player script that goes with it is.
+    func player() async -> (visitor: String?, script: String?) {
+        let config = await currentConfig()
+        return (config.visitorData, config.script)
+    }
+
+    /// Someone YouTube has not seen before. Leaves the current visitor alone.
+    func newVisitor() async -> String? {
+        let config = config ?? Config()
+        let client = Client.webMusic(version: config.version, key: config.key)
+        guard let request = try? makeRequest("visitor_id", [:], client, visitorData: nil, clean: true, timeout: 6),
+              let (data, response) = try? await transport.data(request), response.statusCode == 200 else { return nil }
+        return Self.visitor(JSONNode(data)["responseContext", "visitorData"].string)
     }
 
     private func remember(_ data: Data, afterCleanRetry clean: Bool, sent: String?) {
@@ -139,7 +159,6 @@ actor InnerTube {
             throw URLError(.badURL)
         }
         let (language, region) = clean ? ("en", "US") : Self.languageAndRegion(for: .current)
-        let visitorData = clean ? nil : visitorData
         var context: [String: String] = client.device
         context["clientName"] = client.name
         context["clientVersion"] = client.version
@@ -223,15 +242,10 @@ actor InnerTube {
                 config.key = Self.setting("INNERTUBE_API_KEY", in: page) ?? config.key
                 config.version = Self.setting("INNERTUBE_CONTEXT_CLIENT_VERSION", in: page) ?? config.version
                 config.visitorData = Self.visitor(Self.setting("VISITOR_DATA", in: page) ?? Self.setting("EOM_VISITOR_DATA", in: page))
+                config.script = Self.setting("jsUrl", in: page) ?? Self.setting("PLAYER_JS_URL", in: page)
             }
         }
-        if config.visitorData == nil {
-            let client = Client.webMusic(version: config.version, key: config.key)
-            if let request = try? makeRequest("visitor_id", [:], client, visitorData: nil, clean: true, timeout: 6),
-               let (data, response) = try? await transport.data(request), response.statusCode == 200 {
-                config.visitorData = Self.visitor(JSONNode(data)["responseContext", "visitorData"].string)
-            }
-        }
+        if config.visitorData == nil { config.visitorData = await newVisitor() }
         return config
     }
 

@@ -213,12 +213,22 @@ final class DownloadManager: DownloadManaging {
             try FileManager.default.copyItem(at: url, to: partial)
         case .remote(let url, let headers):
             try await transfer.run(url, headers, partial, settings.downloadsOnCellular, report)
+            try await Self.repackage(partial)
         case .hybrid(let plan):
             try? FileManager.default.removeItem(at: partial)
             try await writer.write(plan, to: partial, progress: report)
+        case .sabr(let plan):
+            try? FileManager.default.removeItem(at: partial)
+            try await HybridFileWriter().write(plan, to: partial, progress: report)
         case .hls:
             throw LastWaveError.unplayable("This song is only offered as a live stream, which can't be downloaded.")
         }
+    }
+
+    /// Opus arrives in a file iOS can't read.
+    private nonisolated static func repackage(_ file: URL) async throws {
+        guard let head = try FileHandle(forReadingFrom: file).read(upToCount: 4), OpusInMP4.isWebM(head) else { return }
+        try Data(OpusInMP4.wrap([UInt8](Data(contentsOf: file)))).write(to: file, options: .atomic)
     }
 
     private func progressed(_ id: Track.ID, to fraction: Double) {

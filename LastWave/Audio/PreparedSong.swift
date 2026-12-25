@@ -39,6 +39,8 @@ struct PreparedSong {
             return loaded(StreamedMedia(url, headers: headers))
         case .hybrid(let plan):
             return loaded(StreamedMedia(plan))
+        case .sabr(let plan):
+            return loaded(StreamedMedia(plan))
         }
     }
 

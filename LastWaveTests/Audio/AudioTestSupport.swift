@@ -8,11 +8,11 @@ enum Fixture {
     private final class Mark {}
     static let key = "000102030405060708090a0b0c0d0e0f"
 
-    static func url(_ name: String) throws -> URL {
-        try #require(Bundle(for: Mark.self).url(forResource: name, withExtension: "mp4"))
+    static func url(_ name: String, _ kind: String = "mp4") throws -> URL {
+        try #require(Bundle(for: Mark.self).url(forResource: name, withExtension: kind))
     }
 
-    static func bytes(_ name: String) throws -> [UInt8] { [UInt8](try Data(contentsOf: url(name))) }
+    static func bytes(_ name: String, _ kind: String = "mp4") throws -> [UInt8] { [UInt8](try Data(contentsOf: url(name, kind))) }
 
     /// The plan an addon would send for a fixture: one range per fragment.
     static func plan(for bytes: [UInt8], at address: URL, encrypted: Bool) throws -> HybridPlan {

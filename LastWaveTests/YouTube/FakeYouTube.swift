@@ -8,14 +8,21 @@ actor FakeYouTube {
 
     private let answer: @Sendable (URLRequest) throws -> Answer
     private let probeStatus: @Sendable (URLRequest) -> Int
+    /// Anything that is downloaded and isn't the home page.
+    private let file: @Sendable (URLRequest) -> Answer
+    private let hasScript: Bool
     private(set) var calls: [URLRequest] = []
     private(set) var probes: [URLRequest] = []
+    var players: [String] { calls.filter { $0.url?.lastPathComponent == "player" }.map(\.clientVersion) }
 
     init(
         answer: @escaping @Sendable (URLRequest) throws -> Answer,
-        probe: @escaping @Sendable (URLRequest) -> Int = { _ in 206 }
+        probe: @escaping @Sendable (URLRequest) -> Int = { _ in 206 },
+        file: @escaping @Sendable (URLRequest) -> Answer = { _ in (404, Data()) }, hasScript: Bool = false
     ) {
+        self.hasScript = hasScript
         self.answer = answer
+        self.file = file
         probeStatus = probe
     }
 
@@ -25,8 +32,12 @@ actor FakeYouTube {
 
     private func data(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
         if request.httpMethod == "GET" {
-            guard request.url?.host() == "music.youtube.com" else { return (Data(), try response(request, 404)) }
-            return (Data(#"{"INNERTUBE_API_KEY":"KEY","VISITOR_DATA":"VISITOR0123456789\u003d"}"#.utf8), try response(request, 200))
+            guard request.url?.host() == "music.youtube.com" else {
+                let (status, body) = file(request)
+                return (body, try response(request, status))
+            }
+            let page = #"{"INNERTUBE_API_KEY":"KEY","VISITOR_DATA":"VISITOR0123456789\u003d""# + (hasScript ? #","jsUrl":"\/s\/player\/test\/base.js"}"# : "}")
+            return (Data(page.utf8), try response(request, 200))
         }
         calls.append(request)
         let (status, body) = try answer(request)

@@ -107,6 +107,10 @@ extension MediaLayout {
         guard let total = first.total, total >= Int64(start.count), total < Int64.max / 2 else {
             throw LastWaveError.badResponse("The server didn't say how long the song is.")
         }
+        if OpusInMP4.isWebM(start) {
+            guard total <= OpusInMP4.largest else { throw LastWaveError.unplayable("This song is too long to play as Opus.") }
+            return MediaLayout(header: try OpusInMP4.wrap(try await whole(start, total: total, over: http)))
+        }
         guard (try? start.fourCC(at: 4)) == "ftyp" else {
             return MediaLayout(header: start, pieces: chunks(from: Int64(start.count), to: total), contentType: contentType(of: start, first.mimeType))
         }
@@ -127,6 +131,18 @@ extension MediaLayout {
             return MediaLayout(header: header, pieces: pieces, firstFetch: firstFetch)
         }
         return MediaLayout(header: start, pieces: chunks(from: Int64(start.count), to: total))
+    }
+
+    /// The rest of a file whose first bytes are here, in parallel.
+    private static func whole(_ start: [UInt8], total: Int64, over http: RangeFetcher) async throws -> [UInt8] {
+        let rest = chunks(from: Int64(start.count), to: total)
+        let parts = try await withThrowingTaskGroup(of: (Int64, Data).self) { group in
+            for piece in rest { group.addTask { (piece.offset, try await http.fetch(piece.range).data) } }
+            return try await group.reduce(into: [Int64: Data]()) { $0[$1.0] = $1.1 }
+        }
+        let file = rest.reduce(into: start) { $0 += parts[$1.offset] ?? Data() }
+        guard file.count == Int(total) else { throw [UInt8].damaged }
+        return file
     }
 
     private static func chunks(from start: Int64, to end: Int64) -> [Piece] {
@@ -178,6 +194,8 @@ actor StreamedMedia {
         self.init(http: RangeFetcher(url: plan.cdnUrl, session: session)) { try await .hybrid(plan, over: $0) }
     }
 
+    init(_ plan: SabrPlan) { self.init(http: RangeFetcher(plan)) { try await .progressive(over: $0) } }
+
     init(_ url: URL, headers: [String: String], session: URLSession = RangeFetcher.session) {
         self.init(http: RangeFetcher(url: url, headers: headers, session: session)) { try await .progressive(over: $0) }
     }
@@ -196,7 +214,8 @@ actor StreamedMedia {
         let index = layout.pieces.lastIndex { $0.offset <= offset }
         guard let index else {
             if layout.pieces.indices.contains(0), !fetched.contains(0) { download(0, of: layout) }
-            return Data(layout.header[Int(offset)...])
+            // In portions: a whole song can be in here, and most of it would be copied for nothing.
+            return Data(layout.header[Int(offset)...].prefix(524_288))
         }
         let data = try await download(index, of: layout).value
         // Only now, so that what the player waits for has the line to itself.
