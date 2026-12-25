@@ -42,15 +42,33 @@ struct PlaybackActivityAttributes: ActivityAttributes {
 enum SharedContainer {
     static let configuredGroupID = "group.in.clashprojects.lastwave"
 
-    /// AltStore and SideStore rename App Groups when they re-sign and list the new names under `ALTAppGroups`.
-    static var groupID: String {
-        let renamed = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]
-        return renamed?.first { $0.hasPrefix(configuredGroupID) } ?? configuredGroupID
+    /// Nil when the signer dropped the App Group entitlement; widgets then say so.
+    static let url: URL? = groupIDs.lazy.compactMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }.first
+
+    /// Sideloading tools sign with an App Group of their own, so its name is looked up. The widget goes by the profile
+    /// of the app around it, so that both sides pick the same one.
+    private static var groupIDs: [String] {
+        let own = Bundle.main.bundleURL
+        let app = own.pathExtension == "appex" ? own.deletingLastPathComponent().deletingLastPathComponent() : own
+        let profile = [app, own].lazy.compactMap { try? Data(contentsOf: $0.appending(path: "embedded.mobileprovision")) }.first
+        // Where AltStore and SideStore list the new names.
+        let renamed = Bundle(url: app)?.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]
+        return groupIDs(renamed: renamed ?? [], profile: profile)
     }
 
-    /// Nil when the signer dropped the App Group entitlement; widgets then show their empty state.
-    static var url: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)
+    /// Names made from ours come first: a shared certificate can also carry groups of other apps.
+    static func groupIDs(renamed: [String], profile: Data?) -> [String] {
+        let names = renamed + groups(in: profile ?? Data()) + [configuredGroupID]
+        return names.filter { $0.hasPrefix(configuredGroupID) } + names.filter { !$0.hasPrefix(configuredGroupID) }
+    }
+
+    /// A profile is a signed envelope with a property list in the middle.
+    private static func groups(in profile: Data) -> [String] {
+        guard let start = profile.range(of: Data("<?xml".utf8))?.lowerBound,
+              let end = profile.range(of: Data("</plist>".utf8), in: start..<profile.endIndex)?.upperBound,
+              let list = try? PropertyListSerialization.propertyList(from: profile[start..<end], format: nil) as? [String: Any],
+              let entitlements = list["Entitlements"] as? [String: Any] else { return [] }
+        return entitlements["com.apple.security.application-groups"] as? [String] ?? []
     }
 
     static var artworkURL: URL? { url?.appending(path: "artwork.jpg") }

@@ -17,7 +17,7 @@ private struct NowPlayingWidgetView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        NowPlayingWidgetContent(family: family, snapshot: entry.snapshot, artwork: entry.artwork)
+        NowPlayingWidgetContent(family: family, snapshot: entry.snapshot, artwork: entry.artwork, isCutOff: SharedContainer.url == nil)
             .containerBackground(.background, for: .widget)
             .widgetURL(entry.snapshot.current == nil ? AppLink.home : AppLink.nowPlaying)
     }

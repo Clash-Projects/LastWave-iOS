@@ -7,6 +7,10 @@ struct NowPlayingWidgetContent: View {
     let family: WidgetFamily
     let snapshot: PlaybackSnapshot
     let artwork: UIImage?
+    /// The app was signed without an App Group, so nothing it plays can be known here.
+    var isCutOff = false
+
+    private var emptyTitle: String { isCutOff ? "Not Connected" : "Nothing Playing" }
 
     var body: some View {
         if let item = snapshot.current {
@@ -24,14 +28,15 @@ struct NowPlayingWidgetContent: View {
                     AccessoryWidgetBackground()
                     Image(systemName: "music.note").font(.title2)
                 }
-                .accessibilityLabel("Nothing Playing")
+                .accessibilityLabel(emptyTitle)
             case .accessoryRectangular:
                 VStack(alignment: .leading) {
-                    Text("Nothing Playing").font(.headline).widgetAccentable()
-                    Text("Open LastWave").foregroundStyle(.secondary)
+                    Text(emptyTitle).font(.headline).widgetAccentable()
+                    Text(isCutOff ? "Sign with App Groups" : "Open LastWave").foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-            case .accessoryInline: Label("Nothing Playing", systemImage: "music.note")
+            case .accessoryInline: Label(emptyTitle, systemImage: "music.note")
+            case _ where isCutOff: CutOff(title: emptyTitle)
             default: NothingPlaying()
             }
         }
@@ -133,6 +138,21 @@ private struct RectangularNowPlaying: View {
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct CutOff: View {
+    let title: String
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: "exclamationmark.triangle").font(.title2).foregroundStyle(.secondary)
+            Text(title).font(.subheadline.weight(.semibold)).widgetAccentable()
+            Text("Install LastWave again and sign it with App Groups turned on.").font(.caption).foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .minimumScaleFactor(0.6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

@@ -22,6 +22,18 @@ struct SnapshotTimingTests {
         #expect(SharedContainer.loadSnapshot() == (SharedContainer.url == nil ? .empty : snapshot))
     }
 
+    @Test func findsTheGroupThatASignerMadeUp() {
+        let ours = SharedContainer.configuredGroupID
+        let profile = Data([0x30, 0x82, 0xFF]) + Data("""
+        <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict>
+        <key>com.apple.security.application-groups</key><array><string>group.other</string><string>\(ours).TEAM</string></array>
+        </dict></dict></plist>
+        """.utf8) + Data([0xA0, 0x00])
+        #expect(SharedContainer.groupIDs(renamed: [], profile: profile) == ["\(ours).TEAM", ours, "group.other"])
+        #expect(SharedContainer.groupIDs(renamed: ["\(ours).ALT"], profile: nil) == ["\(ours).ALT", ours])
+        #expect(SharedContainer.groupIDs(renamed: [], profile: Data("<?xml broken".utf8)) == [ours])
+    }
+
     @Test func playingSongGetsAnEntryForItsEnd() throws {
         let entries = playing().timeline(from: start.addingTimeInterval(10))
         #expect(entries.map(\.date) == [start.addingTimeInterval(10), start.addingTimeInterval(170)])
