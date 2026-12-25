@@ -33,7 +33,7 @@ struct SyncMergeTests {
         #expect(result.removeThere == ["a"] && result.addHere.isEmpty)
     }
 
-    @Test(arguments: [(Set<String>(), true), (["a"], false)])
+    @Test(arguments: [(Set<String>(), true), (Set(["a"]), false)] as [(Set<String>, Bool)])
     func doubtfulAnswersRemoveNothing(remote: Set<String>, isReliable: Bool) {
         let result = merge(["a", "b"], remote, known: ["a", "b"], isReliable: isReliable)
         #expect(result.removeHere.isEmpty && result.addThere.isEmpty)
