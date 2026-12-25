@@ -117,7 +117,6 @@ jobs:
 
   older:
     name: iOS 17 tests, 17 and 18 screenshots
-    if: github.event_name == 'workflow_dispatch'
     # The newer image has no iOS 18 simulators.
     runs-on: blacksmith-12vcpu-macos-15
     timeout-minutes: 60
@@ -173,11 +172,13 @@ jobs:
         run: python3 scripts/ci_summary.py build/tests.xcresult build-tests17.log
 
       - name: Screenshots
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        id: screenshots
+        # Only when the workflow is started by hand.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'workflow_dispatch' }}
         run: python3 scripts/screenshots.py shoot build/sim/Build/Products/Debug-iphonesimulator/LastWave.app shots older
 
       - uses: actions/upload-artifact@v7.0.2
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.screenshots.outcome != 'skipped' }}
         with:
           name: screenshots-older
           path: shots
