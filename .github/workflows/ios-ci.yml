@@ -99,6 +99,9 @@ jobs:
       - name: Package unsigned IPA
         run: |
           APP=build/device/Build/Products/Release-iphoneos/LastWave.app
+          # Xcode renders each SVG icon for iOS 17 and 18 twice, in sRGB and Display P3. The icons are plain sRGB: drop the P3 copies (1.9 MB).
+          xcrun assetutil -i phone -p sRGB -i pad -p sRGB -o "$RUNNER_TEMP/Assets.car" "$APP/Assets.car"
+          mv "$RUNNER_TEMP/Assets.car" "$APP/Assets.car"
           # Ad-hoc: no identity, but it carries the App Group entitlement that sideloading tools read when they re-sign.
           codesign --force --sign - --entitlements LastWaveWidgets/LastWaveWidgets.entitlements "$APP/PlugIns/LastWaveWidgets.appex"
           codesign --force --sign - --entitlements LastWave/LastWave.entitlements "$APP"
