@@ -521,7 +521,7 @@ actor YouTubeStreamResolver: StreamResolving {
         return [200, 206].contains(response.statusCode) && !["text/html", "text/plain", "application/json"].contains(type)
     }
 
-    /// Opus only plays once all of it is here, so it is worth it only on a line that brings it in about two seconds.
+    /// Opus only plays once all of it is here, so it is worth it only on a line that brings it in within a second or two.
     private func servesQuickly(_ url: URL, headers: [String: String]) async -> Bool {
         guard let length = Self.query("clen", of: url).flatMap(Int.init), length > 0 else { return false }
         let sample = 256 * 1024
@@ -530,7 +530,8 @@ actor YouTubeStreamResolver: StreamResolving {
         request.setValue("bytes=\(start)-\(min(start + sample, length) - 1)", forHTTPHeaderField: "Range")
         let clock = ContinuousClock(), begin = clock.now
         guard let (data, response) = try? await tube.transport.data(request), response.statusCode == 206, !data.isEmpty else { return false }
-        return (clock.now - begin) * (Double(length) / Double(data.count)) < .seconds(2)
+        // One part after another, which is the worst case: the player loads several at once.
+        return (clock.now - begin) * (Double(length) / Double(data.count)) < .seconds(3)
     }
 
     /// The sound-only playlist inside a video's HLS manifest, so no data goes to pictures.

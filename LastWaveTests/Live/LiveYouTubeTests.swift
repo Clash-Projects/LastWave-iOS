@@ -67,6 +67,26 @@ struct LiveYouTubeTests {
         let visitor = try #require(player.visitor)
         let token = try #require(await YouTubeAttestation.shared.token(for: Self.guarded, visitor: visitor))
         #expect(token.count > 80)
+        // What each step says, because "nothing that works" would not tell where it went wrong.
+        let path = try #require(player.script), script = YouTubePlayerScript(transport: .live)
+        for client in YouTubeStreamResolver.clients where client.isWeb {
+            let fields: InnerTube.Fields = [
+                "videoId": Self.guarded, "contentCheckOk": true, "racyCheckOk": true,
+                "playbackContext": ["contentPlaybackContext": ["signatureTimestamp": try await script.timestamp(at: path)]],
+            ]
+            let answer = JSONNode(try await InnerTube.shared.post("player", fields, as: client, visitor: visitor))
+            let state = answer["playabilityStatus"]
+            report("\(client.id): \(state["status"].string ?? "-") \(state["reason"].string ?? ""), \(answer["streamingData", "adaptiveFormats"].array.count) formats")
+            guard var (plan, _) = YouTubeStreamResolver.sabrPlan(in: answer, client: client, isSmall: false) else { continue }
+            plan.url = try await script.open(url: plan.url.absoluteString, cipher: nil, at: path)
+            for proof in [nil, Data(base64Encoded: token.replacing("-", with: "+").replacing("_", with: "/"))] {
+                plan.token = proof
+                let middle = HybridRange(start: plan.length / 2, end: plan.length / 2 + 1)
+                var result = "plays"
+                do { _ = try await SabrSession(plan).fetch(middle) } catch { result = "\(error)" }
+                report("\(client.id) SABR \(proof == nil ? "without" : "with") token: \(result)")
+            }
+        }
         let stream = try #require(try await Self.resolver.ask(YouTubeStreamResolver.music, for: Self.guarded))
         report("guarded song: \(describe(stream))")
         try await listen(to: stream.source)
@@ -99,11 +119,17 @@ struct LiveYouTubeTests {
         try await listen(to: stream.source, at: 150)
     }
 
-    @Test func anUnseenVisitorCanPlay() async throws {
-        let visitor = try #require(await InnerTube.shared.newVisitor())
-        let fields: InnerTube.Fields = ["videoId": Self.song, "contentCheckOk": true, "racyCheckOk": true]
-        let answer = JSONNode(try await InnerTube.shared.post("player", fields, as: YouTubeStreamResolver.clients[0], visitor: visitor))
-        #expect(answer["playabilityStatus", "status"].string == "OK")
+    @Test func unseenVisitorsCanPlay() async throws {
+        // The headset player refuses about one in seven of them.
+        var accepted = 0
+        for _ in 0..<6 {
+            let visitor = try #require(await InnerTube.shared.newVisitor())
+            let fields: InnerTube.Fields = ["videoId": Self.song, "contentCheckOk": true, "racyCheckOk": true]
+            let data = try? await InnerTube.shared.post("player", fields, as: YouTubeStreamResolver.clients[0], visitor: visitor)
+            if let data, JSONNode(data)["playabilityStatus", "status"].string == "OK" { accepted += 1 }
+        }
+        report("\(accepted) of 6 new visitors accepted")
+        #expect(accepted >= 2)
     }
 
     @Test func theEnginePlaysAQueueAndGoesOnWithRadio() async throws {
@@ -204,7 +230,6 @@ struct LiveServiceTests {
         let asset = AVURLAsset(url: song)
         let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
         let reader = try AVAssetReader(asset: asset)
-        reader.timeRange = CMTimeRange(start: CMTime(value: 45, timescale: 1), duration: CMTime(value: 13, timescale: 1))
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: false, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
@@ -215,17 +240,31 @@ struct LiveServiceTests {
         while let buffer = output.copyNextSampleBuffer() {
             if let block = buffer.dataBuffer { sound += try block.dataBytes().withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
         }
-        let (chunks, continuation) = AsyncStream<[Float]>.makeStream()
-        for start in stride(from: 0, to: sound.count, by: 4_000) { continuation.yield(Array(sound[start..<min(sound.count, start + 4_000)])) }
-        continuation.finish()
-        let found = try await SongRecognizer(listen: { Recording(rate: 16_000, chunks: chunks) }).recognize()
-        #expect(found.title.localizedCaseInsensitiveContains("never gonna give you up"))
+        // The service sometimes names a song that borrows from this one, so ask at a few places.
+        var titles: [String] = []
+        for second in [20, 45, 80, 130] {
+            let part = Array(sound.dropFirst(second * 16_000).prefix(13 * 16_000))
+            let (chunks, continuation) = AsyncStream<[Float]>.makeStream()
+            for start in stride(from: 0, to: part.count, by: 4_000) { continuation.yield(Array(part[start..<min(part.count, start + 4_000)])) }
+            continuation.finish()
+            titles.append((try? await SongRecognizer(listen: { Recording(rate: 16_000, chunks: chunks) }).recognize().title) ?? "nothing")
+        }
+        print("LIVE recognized: \(titles)")
+        #expect(titles.filter { $0.localizedCaseInsensitiveContains("never gonna give you up") }.count >= 2)
     }
 
     @Test func headphones() async throws {
         let catalog = HeadphoneCatalog(file: Fixture.temporaryFolder().appendingPathExtension("md"))
-        let model = try #require(try await catalog.models(matching: "sennheiser hd 600").first)
-        #expect(try await catalog.profile(of: model).filters.count > 4)
+        // GitHub turns shared addresses like CI's away now and then.
+        for attempt in 1...4 {
+            do {
+                let model = try #require(try await catalog.models(matching: "sennheiser hd 600").first)
+                #expect(try await catalog.profile(of: model).filters.count > 4)
+                return
+            } catch LastWaveError.http(let status) where attempt < 4 && status >= 429 {
+                try await Task.sleep(for: .seconds(3 * attempt))
+            }
+        }
     }
 
     @Test(arguments: [

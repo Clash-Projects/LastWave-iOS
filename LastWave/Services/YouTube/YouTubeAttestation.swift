@@ -56,6 +56,8 @@ final class YouTubeAttestation: NSObject, WKNavigationDelegate {
             await configuration.websiteDataStore.httpCookieStore.setCookie(consent)
         }
         let page = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
+        // A web view's own name lacks the browser's, and YouTube then hands out proofs that its media hosts refuse.
+        page.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
         page.navigationDelegate = self
         self.page = page
         try await withCheckedThrowingContinuation { continuation in
