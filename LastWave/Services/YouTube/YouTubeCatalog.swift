@@ -4,7 +4,7 @@ struct YouTubeCatalog: MusicCatalog {
     private let tube: InnerTube
     /// Used for every request. The app's own catalogue has none, so that songs play the same with and without a login.
     private let session: YouTubeSession?
-    /// Whose home page to show, when someone is signed in.
+    /// Whose home page and playlists to show, when someone is signed in.
     private let listener: SessionBox?
 
     init(tube: InnerTube = .shared, session: YouTubeSession? = nil, listener: SessionBox? = nil) {
@@ -214,6 +214,14 @@ struct YouTubeCatalog: MusicCatalog {
     // MARK: Playlist and radio
 
     func playlist(id: String) async throws -> PlaylistDetail {
+        // The home page leads to liked songs, private playlists and mixes that only their owner can open.
+        if let session = listener?.current {
+            do {
+                return try await YouTubeCatalog(tube: tube, session: session).playlist(id: id)
+            } catch {
+                try Task.checkCancellation()
+            }
+        }
         // Mixes are endless queues without a page of their own; only YouTube's edited RDCLAK lists have one.
         if id.hasPrefix("RD"), !id.hasPrefix("RDCLAK") { return try await mix(id) }
         let root = try await browse(id.hasPrefix("VL") ? id : "VL\(id)")

@@ -170,6 +170,13 @@ struct LibrarySyncTests {
         #expect(library.liked.map(\.id) == ["a"])
     }
 
+    @Test func likedSongsOpenOnlyWithTheLogin() async throws {
+        server.state.withLock { $0.liked = ["a", "b"] }
+        let playlist = try await YouTubeCatalog(tube: server.tube, listener: accounts.session).playlist(id: "LM")
+        #expect(playlist.tracks.map(\.id) == ["a", "b"])
+        await #expect(throws: (any Error).self) { try await YouTubeCatalog(tube: server.tube).playlist(id: "LM") }
+    }
+
     @Test func aConnectedAccountSyncsUnlessTheUserTurnedItOff() async {
         let sync = makeSync()
         sync.refresh()
