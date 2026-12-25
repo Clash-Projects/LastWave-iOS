@@ -126,6 +126,7 @@ extension Navigator {
             tab = .home
         case _ where url.host() == "jam":
             // Joining stays a tap away, so that a link alone never tells anybody a name.
+            isNowPlayingOpen = false
             jamCode = JamLink.code(in: url.query() ?? "")
             if paths[tab]?.last != .jam { open(.jam) }
         default: break

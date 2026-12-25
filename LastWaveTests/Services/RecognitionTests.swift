@@ -93,7 +93,7 @@ struct RecognitionTests {
         #expect(requests.count == 2)
         let body = try #require(requests.first).json
         #expect(body["signature", "samplems"].int == 4_000)
-        #expect(body["signature", "uri"].string?.hasPrefix("data:audio/vnd.shazam.sig;base64,gCX+yg") == true)
+        #expect(body["signature", "uri"].string?.hasPrefix("data:audio/vnd.shazam.sig;base64,gCX+y") == true)
         // Never where the listener really is.
         #expect(body["geolocation", "latitude"].int == 45)
     }

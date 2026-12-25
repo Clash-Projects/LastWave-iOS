@@ -60,6 +60,7 @@ final class JamFollower {
         place = new
         guard let new else { return }
         search?.cancel()
+        if !new.isPlaying { isBehind = false }
         if let current = player.current, Self.isSame(current, new.song) {
             let target = new.position(at: now)
             if abs(player.livePosition(at: now) - target) > Self.smallestDrift { player.seek(to: target) }
@@ -100,6 +101,8 @@ final class JamFollower {
     func changes(in room: JamRoom, now: Date = .now) -> [Change] {
         defer { last = snapshot(at: now) }
         if case .failed = player.state { return [] }
+        // Paused while loading: starting again is the listener's doing and has to be told.
+        if !player.looksPlaying { isBehind = false }
         if isBehind, player.state == .playing {
             isBehind = false
             catchUp(Self.smallestDrift, now: now)
