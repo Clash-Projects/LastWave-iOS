@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="LastWave_Desktop_v7_1440p.png" alt="LastWave Banner" width="100%" style="border-radius: 16px;" />
-
 <h1>LastWave for iOS</h1>
 
 **A YouTube Music client for iPhone and iPad, built with Flutter. Lossless addons, synced lyrics and more.**
