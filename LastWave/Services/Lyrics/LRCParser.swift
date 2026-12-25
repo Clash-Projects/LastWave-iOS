@@ -67,11 +67,16 @@ enum LRCParser {
             }
             if piece.text.last?.isWhitespace == true { isSeparated = true }
         }
-        if isBacking, !words.isEmpty {
-            words[0].text = String(words[0].text.drop { $0 == "(" })
-            let last = words.count - 1
-            if words[last].text.hasSuffix(")") { words[last].text.removeLast() }
-        }
+        return isBacking ? withoutParentheses(words) : words
+    }
+
+    /// Backing vocals are drawn in their own way and don't need the pair around them.
+    static func withoutParentheses(_ words: [LyricWord]) -> [LyricWord] {
+        guard !words.isEmpty else { return [] }
+        var words = words
+        words[0].text = String(words[0].text.drop { $0 == "(" })
+        let last = words.count - 1
+        if words[last].text.hasSuffix(")") { words[last].text.removeLast() }
         return words.filter { !$0.text.isEmpty }
     }
 

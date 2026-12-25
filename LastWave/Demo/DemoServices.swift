@@ -30,6 +30,22 @@ extension AppServices {
 
 struct DemoLyrics: LyricsProviding {
     func lyrics(for track: Track) async throws -> Lyrics? { DemoContent.lyrics }
+
+    func lyrics(for track: Track, from source: LyricsSource) async throws -> Lyrics? {
+        var lyrics = DemoContent.lyrics
+        lyrics.source = source.title
+        switch source {
+        case .kugou, .unison: return nil
+        case .betterLyrics: throw URLError(.timedOut)
+        case .lrclib, .youTubeMusic: lyrics.sync = .line
+        default: break
+        }
+        return lyrics
+    }
+
+    func choose(_ lyrics: Lyrics?, for track: Track) async {}
+    func translate(_ lines: [LyricLine], to language: String) async throws -> [LyricLine.ID: String] { [:] }
+    func romanize(_ lines: [LyricLine]) async throws -> [LyricLine.ID: String] { [:] }
 }
 
 struct DemoCatalog: MusicCatalog {

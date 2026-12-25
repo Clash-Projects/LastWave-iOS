@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Lyrics from the LastWave Lyrics API, then LRCLIB, kept on disk.
+/// Lyrics from the LastWave Lyrics API, then LRCLIB, or from the source chosen for a song. Kept on disk.
 actor LyricsRepository: LyricsProviding {
     private struct Saved: Codable {
         /// Nil when no provider had any.
@@ -10,18 +10,23 @@ actor LyricsRepository: LyricsProviding {
     }
 
     private let fetch: ServiceFetch
+    private let tube: InnerTube
     private let folder: URL
     private let sizeLimit: Int
     private let requests = SharedRequests<Lyrics?>(lifetime: .seconds(300))
+    /// Translations and romanizations.
+    private let readings = SharedRequests<[LyricLine.ID: String]>(lifetime: .seconds(3_600))
     /// Bytes on disk; nil until first counted.
     private var size: Int?
 
     init(
         fetch: @escaping ServiceFetch = ServiceHTTP.live(idleTimeout: 8, totalTimeout: 10),
+        tube: InnerTube = .shared,
         folder: URL = .cachesDirectory.appending(path: "Lyrics"),
         sizeLimit: Int = 20_000_000
     ) {
         self.fetch = fetch
+        self.tube = tube
         self.folder = folder
         self.sizeLimit = sizeLimit
     }
@@ -39,12 +44,43 @@ actor LyricsRepository: LyricsProviding {
         }
     }
 
+    func lyrics(for track: Track, from source: LyricsSource) async throws -> Lyrics? {
+        guard track.podcast == nil else { return nil }
+        let (fetch, tube) = (fetch, tube)
+        return try await requests.value(for: "\(source.rawValue)|\(track.id)") {
+            try await ServiceHTTP.withDeadline(.seconds(12)) { try await source.find(track, fetch, tube) }
+        }
+    }
+
+    func choose(_ lyrics: Lyrics?, for track: Track) {
+        guard var lyrics else {
+            try? FileManager.default.removeItem(at: file(for: track))
+            return
+        }
+        lyrics.isChosen = true
+        save(lyrics, for: track, keepingFor: 3_650 * 86_400)
+    }
+
+    func translate(_ lines: [LyricLine], to language: String) async throws -> [LyricLine.ID: String] {
+        let fetch = fetch
+        return try await readings.value(for: Self.key(language, lines)) { try await LyricsTranslator.translate(lines, to: language, fetch) }
+    }
+
+    func romanize(_ lines: [LyricLine]) async throws -> [LyricLine.ID: String] {
+        let fetch = fetch
+        return try await readings.value(for: Self.key("", lines)) { try await LyricsTranslator.romanize(lines, fetch) }
+    }
+
+    private static func key(_ language: String, _ lines: [LyricLine]) -> String {
+        "\(language)|" + lines.map(\.text).joined(separator: "\n")
+    }
+
     private func look(for track: Track) async throws -> Lyrics? {
         var failure: (any Error)?
         var answered = 0
-        for provider in [LastWaveLyrics.find, LRCLIBLyrics.find] {
+        for source in [LyricsSource.lastWave, .lrclib] {
             do {
-                if let lyrics = try await provider(track, fetch) {
+                if let lyrics = try await source.find(track, fetch, tube) {
                     // Word times are as good as it gets; otherwise look again later for something better.
                     let days: Double = lyrics.sync == .word ? 180 : 7
                     save(lyrics, for: track, keepingFor: lyrics.sync == .word || failure == nil ? days * 86_400 : 3_600)
@@ -159,7 +195,7 @@ enum LastWaveLyrics {
             ))
         }
         guard !lines.isEmpty else { return nil }
-        return Lyrics(lines: lines, sync: lines.contains { !$0.words.isEmpty } ? .word : .line, source: "LastWave Lyrics")
+        return Lyrics(lines: lines, sync: lines.contains { !$0.words.isEmpty } ? .word : .line, source: LyricsSource.lastWave.title)
     }
 
     /// Joins follow the line's own text, since spaces between timed pieces are not always sent. Missing ends
@@ -243,30 +279,36 @@ enum LRCLIBLyrics {
 
     static func read(_ record: Record) -> Lyrics? {
         let synced = LRCParser.lines(from: record.syncedLyrics ?? "")
-        if !synced.isEmpty {
-            return Lyrics(lines: synced, sync: synced.contains { !$0.words.isEmpty } ? .word : .line, source: "LRCLIB")
-        }
-        let plain = (record.plainLyrics ?? "").components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !LRCParser.isCredit($0) }
-        guard !plain.isEmpty else { return nil }
-        return Lyrics(
-            lines: plain.enumerated().map { LyricLine(id: $0.offset, text: $0.element, start: 0, end: 0) },
-            sync: .none,
-            source: "LRCLIB"
-        )
+        return Lyrics(synced.isEmpty ? LyricLine.plain(record.plainLyrics ?? "") : synced, from: .lrclib)
     }
 }
 
-private enum LyricsRequest {
+enum LyricsRequest {
     /// Nil when the server does not know the song.
     static func data(from address: String, _ query: [String: String], _ fetch: ServiceFetch) async throws -> Data? {
         guard var parts = URLComponents(string: address) else { return nil }
-        parts.queryItems = query.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        if !query.isEmpty {
+            parts.queryItems = query.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
         // Servers read a bare "+" as a space.
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = parts.url else { return nil }
+        return try await send(URLRequest(url: url), fetch)
+    }
+
+    static func post(to address: String, _ form: [String: String], _ fetch: ServiceFetch) async throws -> Data {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let plain = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data(form.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: plain) ?? "")" }.joined(separator: "&").utf8)
+        guard let data = try await send(request, fetch) else { throw LastWaveError.http(status: 404) }
+        return data
+    }
+
+    private static func send(_ request: URLRequest, _ fetch: ServiceFetch) async throws -> Data? {
+        var request = request
         request.setValue("LastWave-iOS (https://github.com/Clash-Projects/LastWave-iOS)", forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await fetch(request)

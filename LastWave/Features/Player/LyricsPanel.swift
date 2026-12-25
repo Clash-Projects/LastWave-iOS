@@ -5,22 +5,51 @@ struct LyricsPanel: View {
     let track: Track
 
     @Environment(AppServices.self) private var services
+    @Environment(Navigator.self) private var navigator
+    @State private var shown: Lyrics?
+    @State private var reading = LyricsReading()
+    /// Goes up when other lyrics were chosen.
+    @State private var revision = 0
 
     var body: some View {
         let provider = services.lyrics
         let song = track
         LoadingView(load: { try await provider.lyrics(for: song) }) { lyrics in
-            if let lyrics, !lyrics.lines.isEmpty {
-                LyricsList(track: song, lyrics: lyrics)
-            } else {
-                ContentUnavailableView("No Lyrics for This Song", systemImage: "quote.bubble")
+            Group {
+                if let lyrics, !lyrics.lines.isEmpty {
+                    LyricsList(track: song, lyrics: lyrics, reading: $reading)
+                } else {
+                    ContentUnavailableView {
+                        Label("No Lyrics for This Song", systemImage: "quote.bubble")
+                    } description: {
+                        Text("Another source may have them.")
+                    } actions: {
+                        Button("Choose a Source") { navigator.showsLyricsOptions = true }.secondaryAction()
+                    }
+                }
+            }
+            .onAppear { shown = lyrics }
+        }
+        .id("\(track.id)|\(revision)")
+        .onChange(of: track.id) { clear() }
+        .sheet(isPresented: Binding { navigator.showsLyricsOptions } set: { navigator.showsLyricsOptions = $0 }) {
+            LyricsOptionsView(track: track, shown: shown, reading: reading) { lyrics in
+                Task {
+                    await provider.choose(lyrics, for: song)
+                    clear()
+                    revision += 1
+                }
             }
         }
-        .id(track.id)
         .onChange(of: services.player.isPlaying, initial: true) { _, isPlaying in
             UIApplication.shared.isIdleTimerDisabled = isPlaying
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    private func clear() {
+        shown = nil
+        reading = LyricsReading()
     }
 }
 
@@ -29,18 +58,19 @@ private struct LyricsList: View {
     private let lines: [LyricLine]
     private let source: String
     private let isTimed: Bool
+    @Binding private var reading: LyricsReading
 
     @Environment(AppServices.self) private var services
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Navigator.self) private var navigator
-    @State private var translation = LyricsTranslation()
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var current = LyricsTiming.Current()
     @State private var isFollowing = true
     /// When a hand scroll came to rest.
     @State private var restedAt: Date?
 
-    init(track: Track, lyrics: Lyrics) {
+    init(track: Track, lyrics: Lyrics, reading: Binding<LyricsReading>) {
+        _reading = reading
         self.track = track
         isTimed = lyrics.sync != .none
         lines = isTimed ? LyricsTiming.addingInterludes(to: lyrics.lines) : lyrics.lines
@@ -52,9 +82,6 @@ private struct LyricsList: View {
             ScrollViewReader { scroller in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        if let problem = translation.problem {
-                            Text(problem).font(.footnote).foregroundStyle(Color.primary.opacity(PlayerInk.secondary)).padding(.bottom, 12)
-                        }
                         ForEach(lines) { line in
                             row(for: line, scroller: scroller).id(line.id)
                         }
@@ -97,7 +124,8 @@ private struct LyricsList: View {
             }
         }
         .overlay(alignment: .bottomTrailing) { tools }
-        .translating(lines, isOn: services.settings.translatesLyrics, into: $translation)
+        .task(id: services.settings.showRomanizedLyrics) { await romanize() }
+        .task(id: services.settings.translatesLyrics ? LyricsLanguage.target(services.settings.lyricsLanguage) : nil) { await translate() }
         .sheet(isPresented: Binding { navigator.sharesLyrics } set: { navigator.sharesLyrics = $0 }) {
             LyricShareView(track: track, lines: lines.filter { !$0.text.isEmpty }, firstChoice: current.focus.flatMap { focus in
                 lines.first { $0.id == focus && !$0.text.isEmpty }?.id
@@ -106,13 +134,9 @@ private struct LyricsList: View {
     }
 
     private var tools: some View {
-        let isTranslating = services.settings.translatesLyrics
-        return HStack(spacing: 8) {
-            if LyricsTranslation.isSupported {
-                Button("Translate", systemImage: "translate") { services.settings.translatesLyrics.toggle() }
-                    .buttonStyle(WaveCircleStyle(isProminent: isTranslating))
-                    .accessibilityAddTraits(isTranslating ? .isSelected : [])
-            }
+        HStack(spacing: 8) {
+            Button("Lyrics Options", systemImage: "slider.horizontal.3") { navigator.showsLyricsOptions = true }
+                .buttonStyle(WaveCircleStyle())
             Button("Share Lyrics", systemImage: "square.and.arrow.up") { navigator.sharesLyrics = true }
                 .buttonStyle(WaveCircleStyle())
         }
@@ -120,9 +144,39 @@ private struct LyricsList: View {
         .padding(.bottom, 8)
     }
 
+    private func romanize() async {
+        reading.romanized = [:]
+        reading.romanizedNote = nil
+        guard services.settings.showRomanizedLyrics else { return }
+        do {
+            reading.romanized = try await services.lyrics.romanize(lines)
+            if reading.romanized.isEmpty, lines.allSatisfy({ $0.romanized == nil }) {
+                reading.romanizedNote = "These lyrics are already in Latin letters."
+            }
+        } catch {
+            if !Task.isCancelled { reading.romanizedNote = "These lyrics couldn’t be romanized just now." }
+        }
+    }
+
+    private func translate() async {
+        reading.translated = [:]
+        reading.translatedNote = nil
+        guard services.settings.translatesLyrics else { return }
+        do {
+            reading.translated = try await services.lyrics.translate(lines, to: LyricsLanguage.target(services.settings.lyricsLanguage))
+        } catch LastWaveError.notFound(let reason) {
+            reading.translatedNote = reason
+        } catch {
+            if !Task.isCancelled { reading.translatedNote = "These lyrics couldn’t be translated just now." }
+        }
+    }
+
     private func row(for line: LyricLine, scroller: ScrollViewProxy) -> some View {
         let distance = isTimed && isFollowing && contrast == .standard ? abs(line.id - (current.focus ?? 0)) : 0
-        return LyricRow(line: line, translation: translation.lines[line.id], isTimed: isTimed, isLit: !isTimed || current.lit.contains(line.id)) {
+        return LyricRow(
+            line: line, romanized: services.settings.showRomanizedLyrics ? line.romanized ?? reading.romanized[line.id] : nil,
+            translation: reading.translated[line.id], isTimed: isTimed, isLit: !isTimed || current.lit.contains(line.id)
+        ) {
             services.player.seek(to: line.start)
             resume(with: scroller)
         }
@@ -182,12 +236,11 @@ private struct LyricsClock: View {
 
 private struct LyricRow: View {
     let line: LyricLine
+    let romanized: String?
     let translation: String?
     let isTimed: Bool
     let isLit: Bool
     let action: () -> Void
-
-    @Environment(AppServices.self) private var services
 
     var body: some View {
         let isDuet = line.role == .duet
@@ -210,12 +263,12 @@ private struct LyricRow: View {
         VStack(alignment: isDuet ? .trailing : .leading, spacing: 4) {
             LyricText(line: line, isLit: isLit)
                 .waveFont(line.role == .background ? .section : isTimed ? .display : .title)
-            if services.settings.showRomanizedLyrics, let romanized = line.romanized, !romanized.isEmpty {
+            if let romanized, !romanized.isEmpty {
                 Text(romanized)
                     .font(.body)
                     .foregroundStyle(Color.primary.opacity(isLit ? PlayerInk.secondary : PlayerInk.otherLyric))
             }
-            if let translation, translation != line.text {
+            if let translation {
                 Text(translation)
                     .font(.body.weight(.medium))
                     .foregroundStyle(Color.primary.opacity(isLit ? PlayerInk.secondary : PlayerInk.otherLyric))

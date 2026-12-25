@@ -153,6 +153,8 @@ struct TransportRow: View {
             }
             .buttonStyle(TransportStyle(size: 32))
         }
+        // Within reach of one thumb, and not spread over the whole width.
+        .frame(maxWidth: 276)
         .frame(height: 64)
     }
 }

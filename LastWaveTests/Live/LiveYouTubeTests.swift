@@ -207,6 +207,41 @@ struct LiveServiceTests {
         #expect(lyrics.sync != .none)
     }
 
+    /// Free services come and go, so some of them may miss.
+    @Test func lyricsSources() async throws {
+        let folder = Fixture.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let track = try #require(try await catalog.search("the weeknd blinding lights", scope: .songs).tracks.first)
+        let repository = LyricsRepository(folder: folder)
+        let found = await withTaskGroup(of: Lyrics?.self) { group in
+            for source in LyricsSource.allCases {
+                group.addTask {
+                    do {
+                        let lyrics = try await repository.lyrics(for: track, from: source)
+                        print("LIVE lyrics from \(source): \(lyrics.map { "\($0.sync), \($0.lines.count) lines, \($0.lines[0].text)" } ?? "none")")
+                        return lyrics
+                    } catch {
+                        print("LIVE lyrics from \(source): \(error)")
+                        return nil
+                    }
+                }
+            }
+            return await group.reduce(into: [Lyrics]()) { all, lyrics in if let lyrics { all.append(lyrics) } }
+        }
+        #expect(found.count >= 6)
+        #expect(found.allSatisfy { $0.lines.count > 10 })
+    }
+
+    @Test func lyricsInOtherWords() async throws {
+        let repository = LyricsRepository(folder: Fixture.temporaryFolder())
+        func lines(_ texts: String...) -> [LyricLine] { texts.enumerated().map { LyricLine(id: $0.offset, text: $0.element, start: 0, end: 0) } }
+        let romanized = try await repository.romanize(lines("夜に駆ける", "二人だけの空が広がる夜に"))
+        let translated = try await repository.translate(lines("Kesariya tera ishq hai piya", "Rang jaaun jo main haath lagaun"), to: "en")
+        print("LIVE romanized: \(romanized), translated: \(translated)")
+        #expect(romanized.count == 2 && translated.count == 2)
+        #expect(romanized[0]?.lowercased().hasPrefix("yoru") == true)
+    }
+
     @Test func recognition() async throws {
         let stream = try await YouTubeStreamResolver().stream(for: Track(id: "dQw4w9WgXcQ", title: "", artists: []), quality: .low, fresh: false)
         guard case .remote(let url, let headers) = stream.source else { Issue.record("not a file address"); return }

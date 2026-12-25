@@ -51,6 +51,8 @@ final class AppSettings {
     var normalizeLoudness: Bool { didSet { store.set(normalizeLoudness, forKey: "normalizeLoudness") } }
     var showRomanizedLyrics: Bool { didSet { store.set(showRomanizedLyrics, forKey: "showRomanizedLyrics") } }
     var translatesLyrics: Bool { didSet { store.set(translatesLyrics, forKey: "translatesLyrics") } }
+    /// A `LyricsLanguage`; empty for the language of the device.
+    var lyricsLanguage: String { didSet { store.set(lyricsLanguage, forKey: "lyricsLanguage") } }
     /// Loops from Spotify or Apple Music in place of covers.
     var showsCanvas: Bool { didSet { store.set(showsCanvas, forKey: "showsCanvas") } }
     /// What others in a Jam see.
@@ -89,6 +91,7 @@ final class AppSettings {
         normalizeLoudness = flag("normalizeLoudness", true)
         showRomanizedLyrics = flag("showRomanizedLyrics", true)
         translatesLyrics = flag("translatesLyrics", false)
+        lyricsLanguage = store.string(forKey: "lyricsLanguage") ?? ""
         showsCanvas = flag("showsCanvas", true)
         jamName = store.string(forKey: "jamName") ?? ""
         profileSource = value("profileSource", .youTube)

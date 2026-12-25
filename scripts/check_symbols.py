@@ -6,8 +6,6 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIST = "/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources/name_availability.plist"
-# Only shown where `LyricsTranslation.isSupported`.
-GUARDED = {"translate"}
 
 
 def version(text):
@@ -23,4 +21,4 @@ missing = {
     for name in re.findall(r'"([a-z0-9.]+)"', path.read_text()) if name in since and version(since[name]) > oldest
 }
 print(f"{len(since)} symbols known, newer than iOS {'.'.join(map(str, oldest))}: {missing or 'none'}")
-sys.exit(bool(missing.keys() - GUARDED))
+sys.exit(bool(missing))

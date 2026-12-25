@@ -114,8 +114,9 @@ extension Navigator {
         case .recognition: (tab, paths[.search]) = (.search, [.recognition])
         case .jam: paths[.home] = [.jam]
         case .nowPlaying: isNowPlayingOpen = true
-        case .lyrics, .lyricShare:
+        case .lyrics, .lyricShare, .lyricOptions:
             sharesLyrics = screen == .lyricShare
+            showsLyricsOptions = screen == .lyricOptions
             nowPlayingPanel = .lyrics
             isNowPlayingOpen = true
         case .queue:

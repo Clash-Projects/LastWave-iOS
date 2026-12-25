@@ -33,6 +33,8 @@ final class Navigator {
     var searchQuery = ""
     /// Opens the page that shares lyrics, for screenshots.
     var sharesLyrics = false
+    /// Opens the page with the source and the translation of the lyrics.
+    var showsLyricsOptions = false
     /// Opens Stats at its last cards, for screenshots.
     var showsStatsEnd = false
     /// The room of an invitation that was opened.
