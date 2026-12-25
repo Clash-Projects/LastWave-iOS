@@ -59,12 +59,17 @@ struct HomeView: View {
 
 private struct Greeting: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Self.text(for: context.date)).waveFont(.display).accessibilityAddTraits(.isHeader)
+                    Text(Self.text(for: context.date))
+                        .waveFont(.display)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityAddTraits(.isHeader)
                     Text(context.date, format: .dateTime.weekday(.wide).month(.wide).day())
                         .font(.subheadline)
                         .foregroundStyle(Color.waveSecondary)
