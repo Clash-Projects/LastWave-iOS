@@ -23,10 +23,10 @@ struct SettingsView: View {
                 QualityRow(title: "Cellular Streaming", quality: $settings.cellularQuality)
                 RouteRow(title: "Equalizer", value: equalizerSummary(settings.equalizer), route: .equalizer)
                 RouteRow(title: "Headphones", value: settings.headphones.isEmpty ? "None" : settings.headphones.count.formatted(), route: .headphones)
+                RouteRow(title: "Between Songs", value: settings.transition.rawValue.capitalized, route: .mixing)
                 Toggle("Normalize Volume", isOn: $settings.normalizeLoudness).waveToggle()
                 Toggle("Autoplay", isOn: $settings.autoplay).waveToggle()
             }
-            TransitionSettings(settings: settings)
             ConnectedGroup(title: "Downloads") {
                 QualityRow(title: "Download Quality", quality: $settings.downloadQuality)
                 Toggle("Download over Cellular", isOn: $settings.downloadsOnCellular).waveToggle()
@@ -75,38 +75,6 @@ struct SettingsView: View {
 
     private func equalizerSummary(_ equalizer: EqualizerSettings) -> String {
         equalizer.isEnabled ? EqualizerPreset.matching(equalizer.gains)?.name ?? "Custom" : "Off"
-    }
-}
-
-private struct TransitionSettings: View {
-    @Bindable var settings: AppSettings
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            WaveSectionTitle("Between Songs")
-            WaveSegments(options: SongTransition.allCases, selection: $settings.transition) { $0.rawValue.capitalized }
-            if settings.transition == .crossfade {
-                VStack(alignment: .leading, spacing: 4) {
-                    ValueRow(title: "Length") {
-                        Text("\(Int(settings.crossfade)) seconds").monospacedDigit().foregroundStyle(Color.waveSecondary)
-                    }
-                    Slider(value: $settings.crossfade, in: 1...12, step: 1) { Text("Length") }
-                        .accessibilityValue("\(Int(settings.crossfade)) seconds")
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .connectedRow(index: 0, count: 1)
-            }
-            Text(note).font(.footnote).foregroundStyle(Color.waveSecondary)
-        }
-    }
-
-    private var note: String {
-        switch settings.transition {
-        case .gapless: "Songs follow each other without a pause."
-        case .crossfade: "Songs fade into each other, except when you play an album in order."
-        case .automix: "Listens ahead and mixes songs like a DJ, on the beat where they match. Albums in order stay as they are."
-        }
     }
 }
 

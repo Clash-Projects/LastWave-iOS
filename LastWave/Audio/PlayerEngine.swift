@@ -47,9 +47,10 @@ final class PlayerEngine: PlayerControlling {
     /// Second player that holds `upcoming` when the two songs are to be mixed.
     @ObservationIgnored private var deck: AVQueuePlayer?
     @ObservationIgnored private var mix: RunningMix?
-    /// Automix's idea of how `upcoming` comes in, and the work on it.
+    /// How `upcoming` comes in, the work on that, and the settings it was made for.
     @ObservationIgnored private var plan: MixPlan?
     @ObservationIgnored private var planning: Task<Void, Never>?
+    @ObservationIgnored private var plannedStyle: MixStyle?
     /// Where `deck` waits.
     @ObservationIgnored private var cue: TimeInterval = 0
     /// Entry whose preload failed: resolve it past the caches when its turn comes.
@@ -447,17 +448,24 @@ final class PlayerEngine: PlayerControlling {
         mix?.finish()
     }
 
-    /// Automix listens to both songs shortly before it needs to know.
-    private func planMix(into upcoming: PreparedSong) {
+    private var mixStyle: MixStyle {
+        // At another speed the tempos no longer say anything.
+        settings.transition == .automix
+            ? .automatic(length: settings.automixLength, matchesBeats: settings.matchesBeats && rate == 1) : .fade(settings.crossfade)
+    }
+
+    /// Listens to both songs shortly before it is needed, and again when the settings change.
+    private func planMix(into upcoming: PreparedSong, _ style: MixStyle) {
+        if style != plannedStyle { forgetPlan() }
         guard planning == nil, let song, let old = list.current?.track, let new = nextTrack else { return }
-        let matchesBeats = rate == 1
+        plannedStyle = style
         let from = SongListener.Song(track: old, source: song.stream.source, media: song.media, duration: duration)
         let into = SongListener.Song(
             track: new, source: upcoming.stream.source, media: upcoming.media,
             duration: Self.duration(of: upcoming.stream, track: new, item: upcoming.item.duration.seconds)
         )
         planning = Task(priority: .utility) { [listener] in
-            let plan = await listener.plan(from: from, to: into, matchesBeats: matchesBeats)
+            let plan = await listener.plan(from: from, to: into, style: style)
             guard !Task.isCancelled else { return }
             self.plan = plan
         }
@@ -468,9 +476,9 @@ final class PlayerEngine: PlayerControlling {
     private func mixIfDue() {
         guard let deck, let upcoming, mix == nil, pendingSeek == nil, duration > 0, let now = currentTime else { return }
         if upcoming.item.status == .failed { return prepareNext() }
-        let isAutomatic = settings.transition == .automix
-        if isAutomatic, duration - now < 90 { planMix(into: upcoming) }
-        var plan = self.plan ?? .fade(isAutomatic ? 8 : settings.crossfade, from: duration, to: nextTrack?.duration)
+        let style = mixStyle
+        if duration - now < 90 { planMix(into: upcoming, style) }
+        var plan = self.plan ?? .fade(style.plainLength, from: duration, to: nextTrack?.duration)
         guard upcoming.item.status == .readyToPlay, deck.status == .readyToPlay else { return }
         if now > plan.cueOut {
             // After a jump, or because the next song was slow: whatever still fits.

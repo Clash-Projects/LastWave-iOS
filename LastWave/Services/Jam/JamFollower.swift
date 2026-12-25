@@ -29,8 +29,8 @@ final class JamFollower {
     private static let smallestDrift: TimeInterval = 1.5
     /// Stations correct listeners all the time, so they do it less strictly.
     private static let stationDrift: TimeInterval = 4
-    /// Songs that change this close to their end were not skipped. Longer than any crossfade.
-    private static let ending: TimeInterval = 15
+    /// Songs that change this close to their end were not skipped. Longer than any mix.
+    private static let ending: TimeInterval = 40
 
     private let player: any PlayerControlling
     private let finder: SongFinder

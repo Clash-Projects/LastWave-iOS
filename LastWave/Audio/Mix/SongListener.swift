@@ -11,15 +11,17 @@ struct SongListener: Sendable {
         var duration: TimeInterval
     }
 
-    private static let window: TimeInterval = 40
+    /// How much of each song is heard, and at least how much more than the mix.
+    private static let window: TimeInterval = 40, margin: TimeInterval = 20
 
     var lyrics: (any LyricsProviding)?
 
     /// Nil when the songs are too short to mix.
-    func plan(from old: Song, to new: Song, matchesBeats: Bool) async -> MixPlan? {
-        async let ending = heard(old, in: max(0, old.duration - Self.window)...max(1, old.duration))
-        async let opening = heard(new, in: 0...max(1, min(Self.window, new.duration)))
-        return await MixPlanner.plan(from: ending, to: opening, matchesBeats: matchesBeats)
+    func plan(from old: Song, to new: Song, style: MixStyle) async -> MixPlan? {
+        let window = max(Self.window, style.plainLength + Self.margin)
+        async let ending = heard(old, in: max(0, old.duration - window)...max(1, old.duration))
+        async let opening = heard(new, in: 0...max(1, min(window, new.duration)))
+        return await MixPlanner.plan(from: ending, to: opening, style: style)
     }
 
     private func heard(_ song: Song, in range: ClosedRange<TimeInterval>) async -> MixPlanner.Song {

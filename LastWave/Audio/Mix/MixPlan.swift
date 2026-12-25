@@ -1,5 +1,21 @@
 import Foundation
 
+/// What the listener asked for.
+enum MixStyle: Equatable, Sendable {
+    /// A crossfade of that many seconds.
+    case fade(TimeInterval)
+    /// Automix. Without a length it takes what suits the songs.
+    case automatic(length: TimeInterval?, matchesBeats: Bool)
+
+    /// For songs nobody could listen to.
+    var plainLength: TimeInterval {
+        switch self {
+        case .fade(let length): length
+        case .automatic(let length, _): length ?? 8
+        }
+    }
+}
+
 /// How one song gives way to the next. Times are in seconds, on the timeline of the song they belong to.
 struct MixPlan: Equatable, Sendable {
     enum Shape: Sendable {

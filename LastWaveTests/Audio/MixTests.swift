@@ -80,39 +80,54 @@ struct MixPlannerTests {
 
     @Test func matchesBeatsWhenTheTemposAreClose() throws {
         let old = MixPlanner.Song(duration: 200, analysis: ending(bpm: 120)), new = MixPlanner.Song(duration: 180, analysis: opening(bpm: 124))
-        let plan = try #require(MixPlanner.plan(from: old, to: new, matchesBeats: true))
+        let plan = try #require(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: true)))
         #expect(abs(plan.tempo - 120.0 / 124) < 0.0001)
         #expect(plan.length == 16)
         // Bar starts in both songs.
         #expect((plan.cueOut - 160).truncatingRemainder(dividingBy: 2) == 0)
         #expect(abs(plan.cueIn - 0.5) < 0.0001)
         #expect(plan.cueOut + plan.length <= 199)
-        #expect(MixPlanner.plan(from: old, to: new, matchesBeats: false)?.tempo == 1)
+        #expect(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: false))?.tempo == 1)
     }
 
     @Test func fadesWhenUnsure() throws {
         let new = MixPlanner.Song(duration: 180, analysis: opening(bpm: 124))
         for bpm in [120.0, 100] {
             let old = MixPlanner.Song(duration: 200, analysis: ending(bpm: bpm, confidence: bpm == 120 ? 0.3 : 1))
-            let plan = try #require(MixPlanner.plan(from: old, to: new, matchesBeats: true))
+            let plan = try #require(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: true)))
             #expect(plan.tempo == 1)
             #expect(plan.cueOut + plan.length == 199)
         }
-        let unknown = try #require(MixPlanner.plan(from: .init(duration: 200), to: .init(duration: 200), matchesBeats: true))
+        let unknown = try #require(MixPlanner.plan(from: .init(duration: 200), to: .init(duration: 200), style: .automatic(length: nil, matchesBeats: true)))
         #expect(unknown.cueOut == 192)
-        #expect(MixPlanner.plan(from: .init(duration: 20), to: .init(duration: 200), matchesBeats: true) == nil)
+        #expect(MixPlanner.plan(from: .init(duration: 20), to: .init(duration: 200), style: .automatic(length: nil, matchesBeats: true)) == nil)
     }
 
     @Test func lastHitsAndSingersAreHeardOut() throws {
         var analysis = ending(bpm: 120, confidence: 0)
         analysis.ending = .cold
-        let cold = try #require(MixPlanner.plan(from: .init(duration: 200, analysis: analysis), to: .init(duration: 200), matchesBeats: true))
+        let cold = try #require(MixPlanner.plan(from: .init(duration: 200, analysis: analysis), to: .init(duration: 200), style: .automatic(length: nil, matchesBeats: true)))
         #expect(cold.shape == .holdOutgoing)
         #expect(cold.length == 2)
         analysis.ending = .natural
         let sung = MixPlanner.Song(duration: 200, analysis: analysis, singing: [190...195])
-        let plan = try #require(MixPlanner.plan(from: sung, to: .init(duration: 200), matchesBeats: true))
+        let plan = try #require(MixPlanner.plan(from: sung, to: .init(duration: 200), style: .automatic(length: nil, matchesBeats: true)))
         #expect(plan.cueOut == 195)
+    }
+
+    @Test func aChosenLengthIsKept() throws {
+        let old = MixPlanner.Song(duration: 200, analysis: ending(bpm: 120)), new = MixPlanner.Song(duration: 180, analysis: opening(bpm: 124))
+        // Without the silence on both sides.
+        let fade = try #require(MixPlanner.plan(from: old, to: new, style: .fade(5)))
+        #expect(fade == MixPlan(cueOut: 194, cueIn: 0.4, length: 5))
+        // A bar lasts two seconds.
+        for (wanted, length) in [(4.0, 4.0), (9, 8), (15, 16), (23, 24)] {
+            let plan = try #require(MixPlanner.plan(from: old, to: new, style: .automatic(length: wanted, matchesBeats: true)))
+            #expect(plan.length == length && plan.tempo != 1)
+        }
+        let free = try #require(MixPlanner.plan(from: old, to: new, style: .automatic(length: 30, matchesBeats: false)))
+        #expect(free.length == 30 && free.tempo == 1 && free.cueOut == 169)
+        #expect(MixPlanner.plan(from: .init(duration: 60), to: .init(duration: 200), style: .automatic(length: 30, matchesBeats: true))?.length == 20)
     }
 
     @Test func volumesNeverAddUpToClipping() {

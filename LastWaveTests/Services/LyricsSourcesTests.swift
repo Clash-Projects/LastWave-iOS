@@ -59,7 +59,8 @@ struct LyricsFormatTests {
 
     @Test func kugouFilesAreUnpacked() throws {
         let file = "a3JjMTjb6lmXhn6Jnn2+yCtYWLnxc1H/6wOkdmcG4Rx+0WeywN9x2dyc9spIqtZ1mkA3NUKTZaP8UXyWNzyj3Wf+pCVuESndIo0T0dwfZR327Vlcf2h030KaYO+Q/jGLzfaFwB7RyxddUDe/GJ8HDavoSAkeLf91cSV0bt4cNw=="
-        let text = try #require(KaraokeFormat.unpackKRC(try #require(Data(base64Encoded: file))))
+        let packed = try #require(Data(base64Encoded: file))
+        let text = try #require(KaraokeFormat.unpackKRC(packed))
         let lines = KaraokeFormat.krc.lines(from: text)
         #expect(lines.map(\.text) == ["I've been"])
         #expect(lines[0].words.map(\.start) == [10, 10.5, 11])

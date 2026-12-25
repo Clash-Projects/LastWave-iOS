@@ -156,6 +156,7 @@ private struct TopButtons: View {
                     Section {
                         SpeedPicker()
                         Menu("Sleep Timer", systemImage: "moon.zzz") { SleepTimerOptions() }
+                        Button("Between Songs", systemImage: "arrow.triangle.merge") { navigator.open(.mixing) }
                     }
                 }
                 .menuStyle(.button)

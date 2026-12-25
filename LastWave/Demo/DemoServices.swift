@@ -4,8 +4,11 @@ import Observation
 extension AppServices {
     /// In-memory services with made-up content; nothing touches the network or the disk.
     static func demo() -> AppServices {
-        AppServices(
-            settings: AppSettings(store: UserDefaults(suiteName: "demo") ?? .standard),
+        let settings = AppSettings(store: UserDefaults(suiteName: "demo") ?? .standard)
+        settings.transition = .automix
+        settings.automixLength = 12
+        return AppServices(
+            settings: settings,
             catalog: DemoCatalog(),
             lyrics: DemoLyrics(),
             player: DemoPlayer(),

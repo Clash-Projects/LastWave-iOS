@@ -25,10 +25,13 @@ struct MixPlanner {
     private let start: TimeInterval
 
     /// Nil for jingles and other short pieces.
-    static func plan(from old: Song, to new: Song, matchesBeats: Bool) -> MixPlan? {
+    static func plan(from old: Song, to new: Song, style: MixStyle) -> MixPlan? {
         guard old.duration >= shortest, new.duration >= shortest else { return nil }
         let planner = MixPlanner(old: old, new: new)
-        return (matchesBeats ? planner.beatMatch() : nil) ?? planner.fade()
+        switch style {
+        case .fade(let length): return planner.fade(over: length, shape: .equalPower)
+        case .automatic(let length, let matchesBeats): return (matchesBeats ? planner.beatMatch(length) : nil) ?? planner.fade(length)
+        }
     }
 
     private init(old: Song, new: Song) {
@@ -40,7 +43,8 @@ struct MixPlanner {
 
     // MARK: Beat to beat
 
-    private func beatMatch() -> MixPlan? {
+    /// `wanted` seconds become the nearest number of bars that musicians count in.
+    private func beatMatch(_ wanted: TimeInterval?) -> MixPlan? {
         guard let ending = old.analysis, let opening = new.analysis, let oldGrid = ending.grid, let newGrid = opening.grid,
               oldGrid.confidence >= Self.certain, newGrid.confidence >= Self.certain else { return nil }
         // Half and double time count as the same tempo.
@@ -52,8 +56,13 @@ struct MixPlanner {
         let clash = if let first = ending.key, let second = opening.key { first.clashes(with: second) } else { false }
         // Keys that clash should hardly meet.
         let longest = clash || 8 * bar > 20 ? 4 : 8
+        let choices = if let wanted {
+            [[2, 4, 8, 12, 16].min { abs(Double($0) * bar - wanted) < abs(Double($1) * bar - wanted) } ?? 8]
+        } else {
+            [8, 4].filter { $0 <= longest }
+        }
         var best: (plan: MixPlan, score: Double)?
-        for bars in [8, 4] where bars <= longest {
+        for bars in choices {
             let length = Double(bars) * bar
             let latest = oldGrid.downbeat(atOrBefore: end - length)
             for back in 0...4 {
@@ -64,12 +73,12 @@ struct MixPlanner {
                         cueOut: cueOut, cueIn: cueIn, length: length, shape: .bassSwap, tempo: tempo, bassSwap: (0.5, oldGrid.beat)
                     )
                     let voices = Voices(plan, old: old, new: new)
-                    guard voices.clash <= 1.5 else { continue }
+                    guard wanted != nil || voices.clash <= 1.5 else { continue }
                     let leaves = rise(in: ending, at: cueOut, within: bar / 4, onlyUp: false)
                     let arrives = rise(in: opening, at: cueIn + length * tempo, within: bar / 4, onlyUp: true)
                     let skipped: Double = max(0, cueIn - opening.range.lowerBound) / bar * 0.75
                     let early: Double = Double(back) * 1.5
-                    let short: Double = Double(longest / bars - 1) * 2
+                    let short: Double = wanted == nil ? Double(longest / bars - 1) * 2 : 0
                     let score: Double = leaves + arrives - early - short - voices.cost - skipped
                     if score > (best?.score ?? -Double.infinity) { best = (plan, score) }
                 }
@@ -93,7 +102,17 @@ struct MixPlanner {
 
     // MARK: Fade
 
-    private func fade() -> MixPlan {
+    /// Between sound and sound, so that no part of it is spent on silence.
+    private func fade(over seconds: TimeInterval, shape: MixPlan.Shape) -> MixPlan {
+        let length = min(seconds, old.duration / 3, new.duration / 3)
+        let swaps = shape == .bassSwap
+        return MixPlan(cueOut: end - length, cueIn: start, length: length, shape: shape, bassSwap: swaps ? (0.5, 1.5) : nil)
+    }
+
+    private func fade(_ wanted: TimeInterval?) -> MixPlan {
+        if let wanted {
+            return fade(over: wanted, shape: old.analysis?.ending == .cold ? .holdOutgoing : wanted >= 6 ? .bassSwap : .equalPower)
+        }
         var length: TimeInterval = 6
         var shape = MixPlan.Shape.equalPower
         switch old.analysis?.ending {
@@ -118,10 +137,7 @@ struct MixPlanner {
         }
         if length > 4, old.isSung(in: (end - length)...end), new.isSung(in: start...(start + length)) { length = 4 }
 
-        let swaps = shape == .equalPower && length >= 6
-        return MixPlan(
-            cueOut: end - length, cueIn: start, length: length, shape: swaps ? .bassSwap : shape, bassSwap: swaps ? (0.5, 1.5) : nil
-        )
+        return fade(over: length, shape: shape == .equalPower && length >= 6 ? .bassSwap : shape)
     }
 
     /// What a mix does to the singing in both songs.

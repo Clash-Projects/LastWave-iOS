@@ -106,6 +106,7 @@ extension Navigator {
         case .addons: paths[.home] = [.settings, .addons]
         case .equalizer: paths[.home] = [.settings, .equalizer]
         case .headphones: paths[.home] = [.settings, .headphones]
+        case .mixing: paths[.home] = [.settings, .mixing]
         case .scrobbling: paths[.home] = [.settings, .scrobbling]
         case .accounts: paths[.home] = [.settings, .accounts]
         case .importing: paths[.home] = [.settings, .importing]
