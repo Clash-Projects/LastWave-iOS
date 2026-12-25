@@ -71,6 +71,11 @@ struct WaveCircleStyle: ButtonStyle {
     }
 }
 
+/// A whole card as a button.
+struct WaveCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { PressableLabel(configuration: configuration) { configuration.label } }
+}
+
 private struct PressableLabel<Content: View>: View {
     let configuration: ButtonStyleConfiguration
     @ViewBuilder let content: Content

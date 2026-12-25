@@ -24,6 +24,22 @@ struct ArtworkPalette: Hashable, Sendable {
         background(for: scheme)[0].limited(to: scheme == .dark ? 0...0.03 : 0.8...1)
     }
 
+    /// The most colourful one: a cover is often mostly white or black.
+    private var liveliest: Color.Resolved { colors.max { $0.chroma < $1.chroma } ?? colors[0] }
+
+    /// Behind white text, whatever the appearance: a deep colour that gets darker, with a second one between.
+    var poster: [Color.Resolved] {
+        let main = liveliest
+        let other = colors.filter { $0 != main }.max { $0.chroma < $1.chroma } ?? main
+        return [main.limited(to: 0.05...0.1), other.limited(to: 0.02...0.05), main.limited(to: 0.006...0.016)]
+    }
+
+    /// For charts and other marks on a card; nil for covers without colour.
+    func accent(for scheme: ColorScheme) -> Color.Resolved? {
+        let main = liveliest
+        return main.chroma < 0.12 ? nil : main.limited(to: scheme == .dark ? 0.35...0.7 : 0.03...0.18)
+    }
+
     init?(image: UIImage) {
         let side = 32
         guard let cover = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
@@ -95,6 +111,9 @@ struct ArtworkPalette: Hashable, Sendable {
 
 extension Color.Resolved {
     var luminance: Float { 0.2126 * linearRed + 0.7152 * linearGreen + 0.0722 * linearBlue }
+
+    /// 0 for greys, 1 for pure colours.
+    var chroma: Float { max(red, green, blue) - min(red, green, blue) }
 
     func scaled(by factor: Float) -> Self {
         Self(colorSpace: .sRGBLinear, red: linearRed * factor, green: linearGreen * factor, blue: linearBlue * factor)

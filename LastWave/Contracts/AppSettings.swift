@@ -30,6 +30,11 @@ enum SongTransition: String, CaseIterable, Sendable {
     case gapless, crossfade, automix
 }
 
+/// Where the listener's name and photo come from.
+enum ProfileSource: String, CaseIterable, Sendable {
+    case youTube, device
+}
+
 @MainActor
 @Observable
 final class AppSettings {
@@ -50,6 +55,10 @@ final class AppSettings {
     var showsCanvas: Bool { didSet { store.set(showsCanvas, forKey: "showsCanvas") } }
     /// What others in a Jam see.
     var jamName: String { didSet { store.set(jamName, forKey: "jamName") } }
+    var profileSource: ProfileSource { didSet { store.set(profileSource.rawValue, forKey: "profileSource") } }
+    /// Name and photo set on this device. The photo is a small JPEG.
+    var profileName: String { didSet { store.set(profileName, forKey: "profileName") } }
+    var profilePhoto: Data? { didSet { store.set(profilePhoto, forKey: "profilePhoto") } }
     var liveActivities: Bool { didSet { store.set(liveActivities, forKey: "liveActivities") } }
     var equalizer: EqualizerSettings {
         didSet { store.set(try? JSONEncoder().encode(equalizer), forKey: "equalizer") }
@@ -82,6 +91,9 @@ final class AppSettings {
         translatesLyrics = flag("translatesLyrics", false)
         showsCanvas = flag("showsCanvas", true)
         jamName = store.string(forKey: "jamName") ?? ""
+        profileSource = value("profileSource", .youTube)
+        profileName = store.string(forKey: "profileName") ?? ""
+        profilePhoto = store.data(forKey: "profilePhoto")
         liveActivities = flag("liveActivities", true)
         let saved = store.data(forKey: "equalizer").flatMap { try? JSONDecoder().decode(EqualizerSettings.self, from: $0) }
         equalizer = saved.flatMap { $0.gains.count == EqualizerSettings.frequencies.count ? $0 : nil } ?? EqualizerSettings()

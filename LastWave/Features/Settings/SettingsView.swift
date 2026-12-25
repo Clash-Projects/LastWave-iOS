@@ -10,6 +10,7 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var settings = services.settings
         WaveScrollPage {
+            ProfileCard()
             VStack(alignment: .leading, spacing: 12) {
                 WaveSectionTitle("Appearance")
                 WaveSegments(options: AppearanceMode.allCases, selection: $settings.appearance) { $0.rawValue.capitalized }
@@ -112,7 +113,7 @@ private struct TransitionSettings: View {
     }
 }
 
-private struct RouteRow: View {
+struct RouteRow: View {
     let title: String
     let value: String
     let route: Route

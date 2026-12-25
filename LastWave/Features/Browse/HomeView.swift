@@ -10,9 +10,8 @@ struct HomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.sectionGap) {
                 Greeting()
-                if let seed = InfiniteRadio.seed(liked: services.library.liked, history: services.library.history, on: .now) {
-                    InfiniteRadio(seed: seed).padding(.horizontal, Metrics.margin)
-                }
+                let seeds = InfiniteRadio.seeds(liked: services.library.liked, history: services.library.history, on: .now)
+                if !seeds.isEmpty { InfiniteRadio(seeds: seeds).padding(.horizontal, Metrics.margin) }
                 QuickAccess()
                 if let model { shelves(model) } else { loader }
             }
@@ -77,8 +76,14 @@ private struct Greeting: View {
                 Spacer(minLength: 0)
                 NavigationLink(value: Route.jam) { Label("Jam", systemImage: "person.2.wave.2.fill") }
                     .buttonStyle(WaveCircleStyle(isProminent: services.jam.room != nil))
-                NavigationLink(value: Route.settings) { Label("Settings", systemImage: "gearshape.fill") }
-                    .buttonStyle(WaveCircleStyle())
+                if services.hasProfile {
+                    NavigationLink(value: Route.settings) { ProfilePicture(side: Metrics.minTapTarget) }
+                        .buttonStyle(WaveCardStyle())
+                        .accessibilityLabel("Settings")
+                } else {
+                    NavigationLink(value: Route.settings) { Label("Settings", systemImage: "gearshape.fill") }
+                        .buttonStyle(WaveCircleStyle())
+                }
             }
         }
         .padding(.horizontal, Metrics.margin)
@@ -93,62 +98,98 @@ private struct Greeting: View {
     }
 }
 
-/// A station that starts from a song the listener knows, over the colours of its cover.
+/// A station made of songs the listener knows and ones like them, on a poster in the colours of the first cover.
 struct InfiniteRadio: View {
-    let seed: Track
+    let seeds: [Track]
 
     @Environment(AppServices.self) private var services
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var isStarting = false
     @State private var starts = 0
 
-    /// Another liked song every day, or the last one played when nothing is liked.
-    static func seed(liked: [Track], history: [HistoryEntry], on date: Date) -> Track? {
-        guard !liked.isEmpty else { return history.first?.track }
+    /// Up to three songs. The first is another liked song every day, or the last one played when nothing is liked.
+    static func seeds(liked: [Track], history: [HistoryEntry], on date: Date) -> [Track] {
         let day = Calendar.current.ordinality(of: .day, in: .era, for: date) ?? 0
-        return liked[day % min(liked.count, 20)]
+        let recent = Array(liked.prefix(20))
+        let start = recent.isEmpty ? 0 : day % recent.count
+        let known = Array(recent[start...]) + Array(recent[..<start]) + history.prefix(50).map(\.track)
+        var seeds: [Track] = []
+        // Two songs of one album would show the same cover twice.
+        for track in known where seeds.count < 3 && !seeds.contains(where: { $0.id == track.id || $0.artworkURL == track.artworkURL }) {
+            seeds.append(track)
+        }
+        return seeds
+    }
+
+    /// The first song, then its radio with the other songs woven in.
+    static func station(seeds: [Track], radio: [Track]) -> [Track] {
+        var station = radio.filter { track in !seeds.contains { $0.id == track.id } }
+        for (index, seed) in seeds.dropFirst().enumerated() { station.insert(seed, at: min(station.count, 3 + index * 4)) }
+        return Array(seeds.prefix(1)) + station
     }
 
     var body: some View {
-        CoverColors(url: seed.artworkURL) { tint in
-            HStack(spacing: Metrics.gridGap) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Made for You", systemImage: "sparkles")
-                        .waveFont(.label)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color.primary.opacity(0.1), in: .capsule)
-                    Text("Infinite Radio").waveFont(.title).accessibilityAddTraits(.isHeader)
-                    Text("Starts with \(seed.title)").font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(2)
-                    Spacer(minLength: 0)
-                    Button(action: play) {
-                        Label("Play", systemImage: "play.fill")
-                            .opacity(isStarting ? 0 : 1)
-                            .overlay { if isStarting { ProgressView().tint(Color.waveOnAccent) } }
+        CoverColors(url: seeds.first?.artworkURL) { tint in
+            Button(action: play) {
+                Group {
+                    if sizeClass == .regular, !typeSize.isAccessibilitySize {
+                        HStack(spacing: Metrics.sectionGap) {
+                            words
+                            fan
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if !typeSize.isAccessibilitySize { fan.frame(maxWidth: .infinity) }
+                            words
+                        }
                     }
-                    .prominentAction()
-                    .disabled(isStarting)
                 }
-                Spacer(minLength: 0)
-                if !typeSize.isAccessibilitySize { Artwork(url: seed.artworkURL, side: 112) }
+                .padding(Metrics.margin)
+                .posterCard(tint.poster, isMoving: services.player.isPlaying)
             }
-            .padding(Metrics.margin)
-            .frame(maxWidth: .infinity, minHeight: 200, alignment: .leading)
-            .background(
-                LinearGradient(colors: tint.field, startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: .rect(cornerRadius: Metrics.cardRadius, style: .continuous)
-            )
+            .buttonStyle(WaveCardStyle())
         }
+        .disabled(isStarting)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Play Infinite Radio")
+        .accessibilityValue(startsWith)
+        .accessibilityAction { play() }
         .sensoryFeedback(.impact(weight: .light), trigger: starts)
     }
 
+    private var startsWith: String { "Starts with \(seeds.first?.title ?? "")" }
+
+    private var fan: some View { CoverFan(urls: seeds.map(\.artworkURL)) }
+
+    private var words: some View {
+        HStack(spacing: Metrics.gridGap) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Infinite Radio").waveFont(.display).lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.7)
+                Text(startsWith).font(.subheadline).foregroundStyle(.primary.opacity(0.8)).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+            }
+            .foregroundStyle(Color.primary)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "play.fill")
+                .font(.system(size: 22, weight: .bold))
+                .opacity(isStarting ? 0 : 1)
+                .overlay { if isStarting { ProgressView().tint(Color.waveOnAccent) } }
+                .foregroundStyle(Color.waveOnAccent)
+                .frame(width: 58, height: 58)
+                .background(Color.waveAccent, in: .circle)
+        }
+    }
+
     private func play() {
+        guard !isStarting, let first = seeds.first else { return }
         isStarting = true
         starts += 1
         Task {
-            // Without an answer the song still plays, and autoplay may carry on from it.
-            let radio = (try? await services.catalog.radio(for: seed)) ?? []
-            services.player.play([seed] + radio, shuffled: false)
+            // Without an answer the known songs still play, and autoplay may carry on from them.
+            let radio = (try? await services.catalog.radio(for: first)) ?? []
+            services.player.play(Self.station(seeds: seeds, radio: radio), shuffled: false)
             isStarting = false
         }
     }

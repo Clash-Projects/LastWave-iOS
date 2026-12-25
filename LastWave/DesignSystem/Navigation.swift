@@ -11,7 +11,7 @@ enum Route: Hashable {
     case playlist(PlaylistSummary)
     case userPlaylist(UserPlaylist.ID)
     case likedSongs, history, downloads, savedAlbums, savedArtists
-    case settings, addons, equalizer, headphones, scrobbling, accounts, importing
+    case settings, profile, addons, equalizer, headphones, scrobbling, accounts, importing
     /// Playlists of a connected account, to import from.
     case accountPlaylists(MusicService)
     case podcasts, recognition, jam
@@ -80,6 +80,7 @@ extension View {
             case .savedAlbums: SavedAlbumsView()
             case .savedArtists: SavedArtistsView()
             case .settings: SettingsView()
+            case .profile: ProfileView()
             case .addons: AddonsView()
             case .equalizer: EqualizerView()
             case .headphones: HeadphonesView()

@@ -4,7 +4,7 @@ import Observation
 @MainActor
 @Observable
 final class DemoAccounts: AccountManaging {
-    private(set) var accounts = [MusicAccount(service: .youTube, name: "Mira Vale")]
+    private(set) var accounts = [MusicAccount(service: .youTube, name: "Mira Vale", artworkURL: DemoContent.artists.first?.artworkURL)]
 
     func connect(_ service: MusicService, cookies: String) async throws { accounts.append(MusicAccount(service: service, name: "Mira Vale")) }
     func disconnect(_ service: MusicService) { accounts.removeAll { $0.service == service } }

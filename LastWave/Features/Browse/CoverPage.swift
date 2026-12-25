@@ -10,9 +10,15 @@ struct CoverTint {
     var card = Color.waveCard
     /// Three stops for a coloured card.
     var field = [Color.waveCard, .waveCard, .waveCard]
+    /// Three stops under white text, in both appearances.
+    var poster: [Color]
+    /// For charts.
+    var accent = Color.waveAccent
 
     init(palette: ArtworkPalette?, scheme: ColorScheme) {
+        poster = (palette ?? .neutral).poster.map { Color($0) }
         guard let palette else { return }
+        if let color = palette.accent(for: scheme) { accent = Color(color) }
         let colors = palette.background(for: scheme).map { Color($0) }
         if scheme == .dark {
             page = .waveBackground.blended(with: colors[0], by: 0.5)

@@ -178,11 +178,41 @@ struct BrowseLogicTests {
 
     @Test func radioStartsFromALikedSongElseTheLastPlayed() {
         let entry = HistoryEntry(id: UUID(), track: DemoContent.tracks[5], playedAt: .now)
-        #expect(InfiniteRadio.seed(liked: [], history: [], on: .now) == nil)
-        #expect(InfiniteRadio.seed(liked: [], history: [entry], on: .now) == entry.track)
+        #expect(InfiniteRadio.seeds(liked: [], history: [], on: .now).isEmpty)
+        #expect(InfiniteRadio.seeds(liked: [], history: [entry], on: .now) == [entry.track])
         let liked = Array(DemoContent.tracks.prefix(3))
-        let days = (0..<3).compactMap { InfiniteRadio.seed(liked: liked, history: [entry], on: Date(timeIntervalSinceNow: Double($0) * 86_400)) }
+        let days = (0..<3).compactMap { InfiniteRadio.seeds(liked: liked, history: [entry], on: Date(timeIntervalSinceNow: Double($0) * 86_400)).first }
         #expect(Set(days) == Set(liked))
+    }
+
+    @Test func radioShowsThreeCoversAndPlaysTheirSongs() {
+        func song(_ id: String, cover: String) -> Track { Track(id: id, title: id, artists: [], artworkURL: URL(string: "https://example.com/\(cover)")) }
+        let twins = [song("a", cover: "1"), song("b", cover: "1"), song("c", cover: "2"), song("d", cover: "3"), song("e", cover: "4")]
+        let history = twins.map { HistoryEntry(id: UUID(), track: $0, playedAt: .now) }
+        let seeds = InfiniteRadio.seeds(liked: [], history: history, on: .now)
+        #expect(seeds.map(\.id) == ["a", "c", "d"])
+
+        let radio = ["1", "c", "2", "3", "4", "5", "6", "7"].map { song($0, cover: $0) }
+        #expect(InfiniteRadio.station(seeds: seeds, radio: radio).map(\.id) == ["a", "1", "2", "3", "c", "4", "5", "6", "d", "7"])
+        #expect(InfiniteRadio.station(seeds: seeds, radio: []).map(\.id) == ["a", "c", "d"])
+    }
+
+    @Test func initialsComeFromTheFirstAndLastName() {
+        #expect(ProfilePicture.initials(of: " mira  de la vale ") == "MV")
+        #expect(ProfilePicture.initials(of: "Mira") == "M")
+        #expect(ProfilePicture.initials(of: " 🌊 ") == nil)
+    }
+
+    @Test func aProfilePhotoIsMadeSmall() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let large = UIGraphicsImageRenderer(size: CGSize(width: 3_000, height: 1_500), format: format).jpegData(withCompressionQuality: 0.9) {
+            UIColor.red.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 3_000, height: 1_500))
+        }
+        let photo = try #require(ProfilePhoto.shrink(large).flatMap { UIImage(data: $0) })
+        #expect(photo.size == CGSize(width: 512, height: 256))
+        #expect(ProfilePhoto.shrink(Data("no photo".utf8)) == nil)
     }
 
     @Test func captions() {
@@ -215,6 +245,14 @@ struct CoverTintTests {
             let base = surface.resolve(in: environment)
             #expect(contrast(mix(base, ink, 0.7), base) >= 4.5)
         }
+        for surface in tint.poster {
+            let base = surface.resolve(in: environment)
+            #expect(contrast(mix(base, 1, 0.8), base) >= 4.5)
+        }
+        // Marks on a card, and the name of the winner's step on them.
+        let accent = tint.accent.resolve(in: environment)
+        #expect(contrast(accent, Color.waveCard.resolve(in: environment)) >= 3)
+        #expect(contrast(Color.waveOnAccent.resolve(in: environment), accent) >= 4.5)
         // The name lies over what is left of the cover there.
         let page = tint.page.resolve(in: environment)
         let share = Float(CoverTint.coverBehindName)

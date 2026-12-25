@@ -101,6 +101,7 @@ extension Navigator {
         case .album: paths[.home] = DemoContent.albums.prefix(1).map(Route.album)
         case .artist: paths[.home] = DemoContent.artists.prefix(1).map(Route.artist)
         case .settings: paths[.home] = [.settings]
+        case .profile: paths[.home] = [.settings, .profile]
         case .addons: paths[.home] = [.settings, .addons]
         case .equalizer: paths[.home] = [.settings, .equalizer]
         case .headphones: paths[.home] = [.settings, .headphones]
