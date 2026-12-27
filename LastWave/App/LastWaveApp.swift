@@ -4,6 +4,7 @@ import SwiftUI
 struct LastWaveApp: App {
     private let options: LaunchOptions
     @State private var services: AppServices
+    @AppStorage(AccentTheme.defaultsKey) private var accentTheme = AccentTheme.neutral.rawValue
 
     init() {
         let options = LaunchOptions()
@@ -16,6 +17,7 @@ struct LastWaveApp: App {
             RootView(initialScreen: options.screen)
                 .environment(services)
                 .preferredColorScheme(services.settings.appearance.colorScheme)
+                .tint(Color.waveAccent)
         }
     }
 }
