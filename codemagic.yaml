@@ -23,6 +23,7 @@ workflows:
             CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
       - name: Add alternate icon PNG fallbacks
         script: |
+          pip3 install --quiet pillow
           python3 - <<'PYEOF'
           import plistlib, os
           from PIL import Image, ImageDraw
