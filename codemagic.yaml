@@ -24,8 +24,6 @@ workflows:
       - name: Package unsigned IPA
         script: |
           APP=build/device/Build/Products/Release-iphoneos/LastWave.app
-          xcrun assetutil -i phone -p sRGB -i pad -p sRGB -o "$CM_BUILD_DIR/Assets.car" "$APP/Assets.car"
-          mv "$CM_BUILD_DIR/Assets.car" "$APP/Assets.car"
           codesign --force --sign - --entitlements LastWaveWidgets/LastWaveWidgets.entitlements "$APP/PlugIns/LastWaveWidgets.appex"
           codesign --force --sign - --entitlements LastWave/LastWave.entitlements "$APP"
           mkdir -p Payload && ditto "$APP" Payload/LastWave.app
