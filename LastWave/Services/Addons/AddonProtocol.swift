@@ -138,9 +138,10 @@ struct AddonAnswer: Sendable {
         }
         isAtmos = json.isAtmos
         manifestXML = json["manifestXml"]?.text
+        let formatValue = format
         dashURL = urls.first { url in
             let path = url.path.lowercased()
-            return path.hasSuffix(".mpd") || path.contains("/mpd") || format.contains("dash")
+            return path.hasSuffix(".mpd") || path.contains("/mpd") || formatValue.contains("dash")
         }
         isMarkedLossy = ["quality", "audioQuality"].contains { ["high", "low"].contains(json[$0]?.text?.lowercased()) }
     }
