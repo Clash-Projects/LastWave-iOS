@@ -217,6 +217,9 @@ final class DownloadManager: DownloadManaging {
         case .hybrid(let plan):
             try? FileManager.default.removeItem(at: partial)
             try await writer.write(plan, to: partial, progress: report)
+        case .dash(let plan):
+            try? FileManager.default.removeItem(at: partial)
+            try await HybridFileWriter().write(plan, to: partial, progress: report)
         case .sabr(let plan):
             try? FileManager.default.removeItem(at: partial)
             try await HybridFileWriter().write(plan, to: partial, progress: report)

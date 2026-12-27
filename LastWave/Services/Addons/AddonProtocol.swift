@@ -85,6 +85,11 @@ struct AddonTrack: Sendable {
         bitDepth = json.bitDepth
         isHiRes = (bitDepth ?? 0) > 16
         isAtmos = json.isAtmos
+        manifestXML = json["manifestXml"]?.text
+        dashURL = urls.first { url in
+            let path = url.path.lowercased()
+            return path.hasSuffix(".mpd") || path.contains("/mpd") || format.contains("dash")
+        }
             || (json["audioModes"]?.list ?? []).contains { $0.text.map(Self.spatialWords.isFound) ?? false }
             || Self.atmosTitle.isFound(in: title)
         streamURL = (json["streamURL"] ?? json["streamUrl"])?.text.flatMap(URL.init(string:))
@@ -114,6 +119,10 @@ struct AddonAnswer: Sendable {
     var isAtmos: Bool
     /// The addon itself calls this a lossy quality.
     var isMarkedLossy: Bool
+    /// A DASH manifest address, when the answer is one iOS cannot play as-is.
+    var dashURL: URL?
+    /// An inline DASH manifest, when the addon sends the XML itself.
+    var manifestXML: String?
 
     /// Nil for the known prank files that some addons answer with.
     init?(_ root: AddonJSON) {

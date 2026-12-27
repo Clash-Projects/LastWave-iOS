@@ -283,3 +283,29 @@ struct AddonStreamResolverTests {
         await #expect(throws: LastWaveError.self) { try await resolver.stream(for: wanted, quality: .low, fresh: false) }
     }
 }
+
+struct DashManifestTests {
+    @Test func segmentTemplateBecomesSegmentAddresses() throws {
+        let xml = """
+        <MPD><Period><AdaptationSet><Representation codecs="flac">\
+        <SegmentTemplate timescale="96000" initialization="https://cdn.example/0.mp4?sig=a&amp;b=c" \
+        media="https://cdn.example/$Number$.mp4?sig=a&amp;b=c" startNumber="1">\
+        <SegmentTimeline><S d="380928" r="88"/><S d="112276"/></SegmentTimeline>\
+        </SegmentTemplate></Representation></AdaptationSet></Period></MPD>
+        """
+        let plan = try #require(DashManifest.plan(from: xml, base: nil))
+        #expect(plan.initialization.absoluteString == "https://cdn.example/0.mp4?sig=a&b=c")
+        #expect(plan.segments.count == 90)
+        #expect(plan.segments.first?.absoluteString == "https://cdn.example/1.mp4?sig=a&b=c")
+        #expect(plan.segments.last?.absoluteString == "https://cdn.example/90.mp4?sig=a&b=c")
+    }
+
+    @Test func paddedNumbersAndRelativeAddresses() throws {
+        let xml = """
+        <MPD><Period><SegmentTemplate initialization="init.mp4" media="seg-$Number%04d$.m4s" startNumber="7">\
+        <SegmentTimeline><S d="100" r="1"/></SegmentTimeline></SegmentTemplate></Period></MPD>
+        """
+        let plan = try #require(DashManifest.plan(from: xml, base: URL(string: "https://cdn.example/a/manifest.mpd")))
+        #expect(plan.segments.map(\.lastPathComponent) == ["seg-0007.m4s", "seg-0008.m4s"])
+    }
+}

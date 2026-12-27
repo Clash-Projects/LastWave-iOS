@@ -47,6 +47,9 @@ def main(ipa):
             subprocess.run(["codesign", "--verify", "--strict", bundle], check=True)
             signed = subprocess.check_output(["codesign", "-d", "--entitlements", "-", "--xml", bundle])
             expect(f"{bundle.name} App Groups", plistlib.loads(signed).get(GROUPS) if signed else None, ["group.in.clashprojects.lastwave"])
+        app_info = plistlib.loads((folder / "Payload/LastWave.app/Info.plist").read_bytes())
+        alternates = app_info.get("CFBundleIcons", {}).get("CFBundleAlternateIcons", {})
+        expect("Alternate icons in Info.plist", sorted(alternates), ["AppIconBlack", "AppIconGreen", "AppIconWhite"])
         # As embed_secrets.py cleans it.
         secret = os.environ.get("ADDON_CLIENT_SECRET", "").strip().translate(str.maketrans("", "", '\r\n"\\'))
         if secret:

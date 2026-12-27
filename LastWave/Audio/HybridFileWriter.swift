@@ -8,6 +8,11 @@ struct HybridFileWriter: HybridFileWriting {
         try await write(.hybrid(plan, over: http), over: http, to: destination, progress: progress)
     }
 
+    func write(_ plan: DashPlan, to destination: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let http = RangeFetcher(url: plan.initialization, session: session)
+        try await write(.dash(plan), over: http, to: destination, progress: progress)
+    }
+
     func write(_ plan: SabrPlan, to destination: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         let http = RangeFetcher(plan)
         try await write(.progressive(over: http), over: http, to: destination, progress: progress)

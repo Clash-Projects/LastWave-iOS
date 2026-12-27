@@ -62,9 +62,10 @@ private struct AddonSearch: Sendable {
             for candidate in pool(for: tier, from: candidates) {
                 // Addons answer a hi-res request for a CD master with the CD file: only a hit that claims more is worth asking.
                 if fallback != nil, tier == .atmos ? !candidate.isAtmos : tier == .hiRes && !candidate.isHiRes { break }
-                guard let answer = try await answer(for: candidate, tier: tier, from: client),
-                      let stream = makeStream(from: answer, candidate: candidate, tier: tier, provider: name)
-                else { continue }
+                guard let answer = try await answer(for: candidate, tier: tier, from: client) else { continue }
+                let stream = makeStream(from: answer, candidate: candidate, tier: tier, provider: name)
+                    ?? await dashStream(from: answer, candidate: candidate, tier: tier, provider: name)
+                guard let stream else { continue }
                 if isSatisfied(by: stream.quality, tier: tier) { return stream }
                 fallback = fallback ?? stream
             }
@@ -183,6 +184,47 @@ private struct AddonSearch: Sendable {
         )
     }
 
+    /// A DASH answer, turned into segments the player can reassemble. Without this a lossless
+    /// DASH answer was refused and the ladder fell through to the lossy tier, so a Hi-Res addon
+    /// played (and labelled) AAC.
+    private func dashStream(from answer: AddonAnswer, candidate: AddonTrack, tier: AudioQuality, provider: String) async -> AudioStream? {
+        guard tier == .hiRes || tier == .lossless || tier == .atmos else { return nil }
+        let xml: String?
+        if let manifestXML = answer.manifestXML {
+            xml = manifestXML
+        } else if let dashURL = answer.dashURL {
+            xml = try? await Self.fetchManifest(dashURL)
+        } else {
+            xml = nil
+        }
+        guard let xml, let plan = DashManifest.plan(from: xml, base: answer.dashURL) else { return nil }
+        let codec = Self.codec(of: answer, at: plan.segments.first, tier: tier)
+        let isAtmos = answer.isAtmos || codec == .eac3
+        if isAtmos, quality != .atmos || tier != .atmos { return nil }
+        return AudioStream(
+            source: .dash(plan),
+            quality: StreamQuality(
+                codec: isAtmos ? .eac3 : codec,
+                bitDepth: isAtmos ? nil : answer.bitDepth ?? candidate.bitDepth,
+                sampleRate: answer.sampleRate,
+                bitrate: answer.bitrate,
+                isAtmos: isAtmos
+            ),
+            provider: provider
+        )
+    }
+
+    private static func fetchManifest(_ url: URL) async throws -> String {
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.setValue("LastWave-Player", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await RangeFetcher.session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 2_000_000,
+              let text = String(data: data, encoding: .utf8) else {
+            throw LastWaveError.badResponse("The addon sent a manifest that can't be read.")
+        }
+        return text
+    }
+
     /// iOS plays neither DASH nor Ogg and WebM files, and App Transport Security blocks plain HTTP.
     private static func isPlayable(_ url: URL, _ answer: AddonAnswer) -> Bool {
         let path = url.path.lowercased()
@@ -202,5 +244,74 @@ private struct AddonSearch: Sendable {
         }
         // The protocol's default codec.
         return tier == .lossless || tier == .hiRes ? .flac : .unknown
+    }
+}
+
+/// The segment addresses in a static DASH manifest that uses a SegmentTemplate.
+/// Other shapes (SegmentList, SegmentBase, live) return nil and the ladder moves on.
+enum DashManifest {
+    static func plan(from xml: String, base: URL?) -> DashPlan? {
+        guard let template = tag("SegmentTemplate", in: xml),
+              let initialization = attribute("initialization", in: template),
+              let media = attribute("media", in: template), media.contains("$Number")
+        else { return nil }
+        let start = attribute("startNumber", in: template).flatMap(Int.init) ?? 1
+        let count = segmentCount(in: xml)
+        guard count > 0, count <= 2_000,
+              let initURL = address(initialization, base: base)
+        else { return nil }
+        var segments: [URL] = []
+        for number in start..<(start + count) {
+            guard let url = address(numbered(media, number), base: base) else { return nil }
+            segments.append(url)
+        }
+        return DashPlan(initialization: initURL, segments: segments)
+    }
+
+    private static func segmentCount(in xml: String) -> Int {
+        var total = 0
+        var rest = Substring(xml)
+        while let open = rest.range(of: "<S "), let close = rest[open.lowerBound...].firstIndex(of: ">") {
+            let element = String(rest[open.lowerBound...close])
+            if element.contains(" d=") || element.contains("d=\"") {
+                total += 1 + (attribute("r", in: element).flatMap(Int.init) ?? 0)
+            }
+            rest = rest[rest.index(after: close)...]
+        }
+        return total
+    }
+
+    private static func numbered(_ media: String, _ number: Int) -> String {
+        var text = media
+        // $Number%04d$ style padding.
+        while let start = text.range(of: "$Number%"), let end = text[start.upperBound...].range(of: "d$") {
+            let width = Int(text[start.upperBound..<end.lowerBound]) ?? 0
+            let digits = String(number)
+            text = text.replacingCharacters(
+                in: start.lowerBound..<end.upperBound,
+                with: String(repeating: "0", count: max(0, width - digits.count)) + digits
+            )
+        }
+        return text.replacingOccurrences(of: "$Number$", with: String(number))
+    }
+
+    private static func address(_ text: String, base: URL?) -> URL? {
+        let decoded = text
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+        guard let url = URL(string: decoded, relativeTo: base)?.absoluteURL,
+              url.scheme?.lowercased() == "https" else { return nil }
+        return url
+    }
+
+    private static func tag(_ name: String, in xml: String) -> String? {
+        guard let open = xml.range(of: "<" + name), let close = xml[open.lowerBound...].firstIndex(of: ">") else { return nil }
+        return String(xml[open.lowerBound...close])
+    }
+
+    private static func attribute(_ name: String, in element: String) -> String? {
+        guard let start = element.range(of: name + "=\""),
+              let end = element[start.upperBound...].firstIndex(of: "\"") else { return nil }
+        return String(element[start.upperBound..<end])
     }
 }

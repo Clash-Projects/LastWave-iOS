@@ -516,7 +516,7 @@ actor YouTubeStreamResolver: StreamResolving {
             var stream = stream
             stream.source = .hls(audio, headers: headers)
             return stream
-        case .file, .hybrid, .sabr:
+        case .file, .hybrid, .sabr, .dash:
             return nil
         }
     }

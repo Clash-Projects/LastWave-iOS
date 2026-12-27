@@ -120,12 +120,20 @@ struct SabrPlan: Hashable, Sendable {
     var token: Data?
 }
 
+/// A DASH presentation an addon offered: an initialization segment and the media segments after it.
+struct DashPlan: Hashable, Sendable {
+    var initialization: URL
+    var segments: [URL]
+}
+
 enum StreamSource: Hashable, Sendable {
     case file(URL)
     /// Progressive HTTP media.
     case remote(URL, headers: [String: String])
     case hls(URL, headers: [String: String])
     case hybrid(HybridPlan)
+    /// DASH segments, reassembled into one fragmented MP4 for AVFoundation.
+    case dash(DashPlan)
     /// YouTube's own streaming protocol, for songs it gives no plain address for.
     case sabr(SabrPlan)
 }

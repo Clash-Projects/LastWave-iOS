@@ -65,6 +65,10 @@ struct AppIconPicker: View {
 
     private func choose(_ icon: AppIcon) {
         guard icon.alternateName != current else { return }
+        guard UIApplication.shared.supportsAlternateIcons else {
+            problem = "This build does not include alternate icons."
+            return
+        }
         Task {
             do {
                 try await UIApplication.shared.setAlternateIconName(icon.alternateName)
