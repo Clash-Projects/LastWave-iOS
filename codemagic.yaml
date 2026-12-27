@@ -1,0 +1,37 @@
+workflows:
+  lastwave-ipa:
+    name: LastWave unsigned IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          curl -fsSL -o "$CM_BUILD_DIR/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip"
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $CM_BUILD_DIR/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$CM_BUILD_DIR/xcodegen.zip" -d "$CM_BUILD_DIR"
+          echo "PATH=$CM_BUILD_DIR/xcodegen/bin:$PATH" >> $CM_ENV
+      - name: Embed secrets (optional)
+        script: python3 scripts/embed_secrets.py
+      - name: Generate project
+        script: xcodegen generate
+      - name: Build unsigned device app
+        script: |
+          xcodebuild build -project LastWave.xcodeproj -scheme LastWave -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+      - name: Package unsigned IPA
+        script: |
+          APP=build/device/Build/Products/Release-iphoneos/LastWave.app
+          xcrun assetutil -i phone -p sRGB -i pad -p sRGB -o "$CM_BUILD_DIR/Assets.car" "$APP/Assets.car"
+          mv "$CM_BUILD_DIR/Assets.car" "$APP/Assets.car"
+          codesign --force --sign - --entitlements LastWaveWidgets/LastWaveWidgets.entitlements "$APP/PlugIns/LastWaveWidgets.appex"
+          codesign --force --sign - --entitlements LastWave/LastWave.entitlements "$APP"
+          mkdir -p Payload && ditto "$APP" Payload/LastWave.app
+          zip -9 -qry LastWave.ipa Payload
+          ls -lh LastWave.ipa
+      - name: Check the IPA
+        script: python3 scripts/check_ipa.py LastWave.ipa
+    artifacts:
+      - LastWave.ipa
