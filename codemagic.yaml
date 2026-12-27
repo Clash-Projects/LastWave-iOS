@@ -21,6 +21,29 @@ workflows:
           xcodebuild build -project LastWave.xcodeproj -scheme LastWave -configuration Release \
             -destination "generic/platform=iOS" -derivedDataPath build/device \
             CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+      - name: Add alternate icon PNG fallbacks
+        script: |
+          python3 - <<'PYEOF'
+          import plistlib, os
+          from PIL import Image, ImageDraw
+          app='build/device/Build/Products/Release-iphoneos/LastWave.app'
+          icons={'AppIconBlack':((0,0,0),(255,255,255)),'AppIconWhite':((255,255,255),(0,0,0)),'AppIconGreen':((191,243,12),(2,60,66)),'AppIconRed':((224,36,58),(255,255,255)),'AppIconBlue':((37,99,235),(255,255,255)),'AppIconPurple':((124,58,237),(255,255,255)),'AppIconOrange':((249,115,22),(255,255,255)),'AppIconPink':((236,72,153),(255,255,255)),'AppIconTeal':((13,148,136),(255,255,255))}
+          import math
+          for name,(bg,fg) in icons.items():
+              for size,suffix in [(120,'60x60@2x'),(180,'60x60@3x'),(152,'76x76@2x~ipad'),(167,'83.5x83.5@2x~ipad')]:
+                  img=Image.new('RGB',(size,size),bg); d=ImageDraw.Draw(img)
+                  for k in range(5):
+                      y0=size*(0.30+0.10*k); pts=[(size*0.18+size*0.64*t/40, y0+math.sin(t/40*6.28)*size*0.035) for t in range(41)]
+                      d.line(pts,fill=fg,width=max(3,size//28))
+                  img.save(os.path.join(app,f'{name}{suffix}.png'))
+          p=os.path.join(app,'Info.plist'); d=plistlib.load(open(p,'rb'))
+          for key in ['CFBundleIcons','CFBundleIcons~ipad']:
+              alt=d.setdefault(key,{}).setdefault('CFBundleAlternateIcons',{})
+              for name in icons:
+                  alt[name]={'CFBundleIconName':name,'CFBundleIconFiles':[name+'60x60',name+'76x76',name+'83.5x83.5']}
+          plistlib.dump(d,open(p,'wb'))
+          print('icon fallbacks added')
+          PYEOF
       - name: Package unsigned IPA
         script: |
           APP=build/device/Build/Products/Release-iphoneos/LastWave.app
