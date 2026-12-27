@@ -63,8 +63,10 @@ private struct AddonSearch: Sendable {
                 // Addons answer a hi-res request for a CD master with the CD file: only a hit that claims more is worth asking.
                 if fallback != nil, tier == .atmos ? !candidate.isAtmos : tier == .hiRes && !candidate.isHiRes { break }
                 guard let answer = try await answer(for: candidate, tier: tier, from: client) else { continue }
-                let stream = makeStream(from: answer, candidate: candidate, tier: tier, provider: name)
-                    ?? await dashStream(from: answer, candidate: candidate, tier: tier, provider: name)
+                var stream = makeStream(from: answer, candidate: candidate, tier: tier, provider: name)
+                if stream == nil {
+                    stream = await dashStream(from: answer, candidate: candidate, tier: tier, provider: name)
+                }
                 guard let stream else { continue }
                 if isSatisfied(by: stream.quality, tier: tier) { return stream }
                 fallback = fallback ?? stream

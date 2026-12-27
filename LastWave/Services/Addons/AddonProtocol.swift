@@ -85,11 +85,6 @@ struct AddonTrack: Sendable {
         bitDepth = json.bitDepth
         isHiRes = (bitDepth ?? 0) > 16
         isAtmos = json.isAtmos
-        manifestXML = json["manifestXml"]?.text
-        dashURL = urls.first { url in
-            let path = url.path.lowercased()
-            return path.hasSuffix(".mpd") || path.contains("/mpd") || format.contains("dash")
-        }
             || (json["audioModes"]?.list ?? []).contains { $0.text.map(Self.spatialWords.isFound) ?? false }
             || Self.atmosTitle.isFound(in: title)
         streamURL = (json["streamURL"] ?? json["streamUrl"])?.text.flatMap(URL.init(string:))
@@ -142,6 +137,11 @@ struct AddonAnswer: Sendable {
             (1...100_000_000).contains(value) ? Int(value <= 10_000 ? value * 1_000 : value) : nil
         }
         isAtmos = json.isAtmos
+        manifestXML = json["manifestXml"]?.text
+        dashURL = urls.first { url in
+            let path = url.path.lowercased()
+            return path.hasSuffix(".mpd") || path.contains("/mpd") || format.contains("dash")
+        }
         isMarkedLossy = ["quality", "audioQuality"].contains { ["high", "low"].contains(json[$0]?.text?.lowercased()) }
     }
 
