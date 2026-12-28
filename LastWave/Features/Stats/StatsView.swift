@@ -162,6 +162,8 @@ private struct StatsContent: View {
                 TimelineCard(stats: stats, tint: tint.accent)
                 ClockCard(stats: stats, tint: tint.accent)
                 ListeningHeatmapCard(stats: stats)
+                SonicFingerprintCard(stats: stats)
+                TimeMachineCard()
                 StreakCard(stats: stats, tint: tint.accent)
                 RecordsSection(stats: stats)
             }

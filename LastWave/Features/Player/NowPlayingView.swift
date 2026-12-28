@@ -221,6 +221,7 @@ private struct TopButtons: View {
     let track: Track?
 
     @Environment(Navigator.self) private var navigator
+    @State private var showingDNA = false
 
     var body: some View {
         HStack {
@@ -230,6 +231,7 @@ private struct TopButtons: View {
             if let track {
                 Menu("More", systemImage: "ellipsis") {
                     TrackMenu(track: track)
+                    Button("Song DNA", systemImage: "waveform.path.ecg") { showingDNA = true }
                     Section {
                         Button("Jam", systemImage: "person.2.wave.2.fill") { navigator.open(.jam) }
                         SpeedPicker()
@@ -243,6 +245,7 @@ private struct TopButtons: View {
         }
         .padding(.horizontal, Metrics.margin)
         .frame(height: Self.height)
+        .sheet(isPresented: $showingDNA) { if let track { SongDNAView(track: track) } }
     }
 }
 
