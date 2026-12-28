@@ -43,6 +43,8 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private var ticker: Any?
     @ObservationIgnored private var itemObserver: NSKeyValueObservation?
     @ObservationIgnored private var system: SystemControls?
+    /// Output route the saved headphone profile was last applied for.
+    @ObservationIgnored private var profiledRoute: String?
     @ObservationIgnored private let network = NWPathMonitor()
 
     /// What the user asked for, whatever the player is doing right now.
@@ -757,10 +759,23 @@ final class PlayerEngine: PlayerControlling {
     // MARK: Settings and system
 
     private func applySound() {
+        applyHeadphoneProfileIfRouteChanged()
         let headphones = SystemControls.headphones.flatMap { settings.headphones[$0] }
         for song in [song, upcoming].compactMap(\.self) {
             song.equalizer.set(settings.equalizer, headphones: headphones, trackGain: settings.normalizeLoudness ? song.stream.gain ?? 0 : 0)
         }
+    }
+
+    /// When different headphones connect, their saved equalizer and volume
+    /// come back. Runs from `applySound`, which route changes already call;
+    /// the route guard keeps the equalizer write from looping back here.
+    private func applyHeadphoneProfileIfRouteChanged() {
+        let route = SystemControls.headphones
+        guard route != profiledRoute else { return }
+        profiledRoute = route
+        guard settings.headphoneAutoApply, let route,
+              let profile = settings.headphoneSoundProfiles[route] else { return }
+        HeadphoneProfiles.apply(profile, to: settings)
     }
 
     private func watch() {

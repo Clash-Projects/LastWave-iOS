@@ -12,11 +12,15 @@ struct HeadphonesView: View {
     @State private var problem: String?
     /// The one whose profile is being fetched.
     @State private var chosen: HeadphoneModel?
+    /// Route name of the saved profile being renamed.
+    @State private var renaming: String?
+    @State private var renameText = ""
 
     var body: some View {
         WaveScrollPage {
             if let output {
                 current(output)
+                soundProfile(output)
                 search(output)
             } else {
                 ContentUnavailableView(
@@ -24,6 +28,7 @@ struct HeadphonesView: View {
                     description: Text("Connect your headphones to choose a profile for them. It comes back whenever you connect them again.")
                 )
             }
+            savedProfiles
         }
         .navigationTitle("Headphones")
         .navigationBarTitleDisplayMode(.inline)
@@ -32,6 +37,16 @@ struct HeadphonesView: View {
         }
         .task(id: query) { await find() }
         .task(id: chosen) { await fetch() }
+        .alert("Rename Profile", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Cancel", role: .cancel) { renaming = nil }
+            Button("Save") {
+                if let renaming, !renameText.trimmingCharacters(in: .whitespaces).isEmpty {
+                    services.settings.headphoneSoundProfiles[renaming]?.displayName = renameText
+                }
+                renaming = nil
+            }
+        }
     }
 
     private func current(_ output: String) -> some View {
@@ -44,6 +59,87 @@ struct HeadphonesView: View {
                 Text("No profile").foregroundStyle(Color.waveSecondary)
             }
         }
+    }
+
+    /// Equalizer and volume remembered for the connected headphones.
+    private func soundProfile(_ output: String) -> some View {
+        let settings = services.settings
+        return ConnectedGroup(title: "Sound Profile", footer: "Saves the current equalizer and volume for these headphones. With auto-apply on, both come back whenever they connect.") {
+            if let profile = settings.headphoneSoundProfiles[output] {
+                HStack(spacing: 12) {
+                    Image(systemName: "headphones").foregroundStyle(Color.waveAccent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(profile.displayName)
+                        Text("\(presetName(profile.equalizer)) · Volume \(Int((profile.volume * 100).rounded()))%")
+                            .font(.footnote).foregroundStyle(Color.waveSecondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(Color.waveAccent)
+                        .accessibilityLabel("Saved for connected headphones")
+                }
+            }
+            Button(settings.headphoneSoundProfiles[output] == nil ? "Save Current EQ and Volume" : "Update with Current EQ and Volume") {
+                let existing = settings.headphoneSoundProfiles[output]
+                settings.headphoneSoundProfiles[output] = DeviceSoundProfile(
+                    displayName: existing?.displayName ?? output,
+                    equalizer: settings.equalizer,
+                    volume: HeadphoneProfiles.currentVolume
+                )
+            }
+            .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget, alignment: .leading)
+            Toggle("Auto-apply on Connect", isOn: Binding(
+                get: { settings.headphoneAutoApply },
+                set: { settings.headphoneAutoApply = $0 }
+            )).waveToggle()
+        }
+    }
+
+    private var savedProfiles: some View {
+        let profiles = services.settings.headphoneSoundProfiles
+        return Group {
+            if !profiles.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    WaveSectionTitle("Saved Profiles")
+                    ConnectedGroup {
+                        ForEach(profiles.keys.sorted(), id: \.self) { route in
+                            if let profile = profiles[route] {
+                                HStack(spacing: 12) {
+                                    Image(systemName: route == output ? "headphones" : "headphones.slash")
+                                        .foregroundStyle(route == output ? Color.waveAccent : Color.waveSecondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(profile.displayName)
+                                        Text("\(route) · \(presetName(profile.equalizer)) · Volume \(Int((profile.volume * 100).rounded()))%")
+                                            .font(.footnote).foregroundStyle(Color.waveSecondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Menu {
+                                        Button("Apply Now", systemImage: "play.circle") {
+                                            HeadphoneProfiles.apply(profile, to: services.settings)
+                                        }
+                                        Button("Rename", systemImage: "pencil") {
+                                            renameText = profile.displayName
+                                            renaming = route
+                                        }
+                                        Button("Delete", systemImage: "trash", role: .destructive) {
+                                            services.settings.headphoneSoundProfiles[route] = nil
+                                        }
+                                    } label: {
+                                        Image(systemName: "ellipsis.circle")
+                                            .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
+                                    }
+                                    .accessibilityLabel("Options for \(profile.displayName)")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func presetName(_ equalizer: EqualizerSettings) -> String {
+        guard equalizer.isEnabled else { return "EQ off" }
+        return EqualizerPreset.matching(equalizer.gains)?.name ?? "Custom EQ"
     }
 
     private func search(_ output: String) -> some View {

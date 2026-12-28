@@ -76,6 +76,12 @@ final class AppSettings {
     var headphones: [String: HeadphoneProfile] {
         didSet { store.set(try? JSONEncoder().encode(headphones), forKey: "headphones") }
     }
+    /// Equalizer and volume by the name iOS gives the headphones.
+    var headphoneSoundProfiles: [String: DeviceSoundProfile] {
+        didSet { store.set(try? JSONEncoder().encode(headphoneSoundProfiles), forKey: "headphoneSoundProfiles") }
+    }
+    /// Applies a saved profile when its headphones connect.
+    var headphoneAutoApply: Bool { didSet { store.set(headphoneAutoApply, forKey: "headphoneAutoApply") } }
 
     @ObservationIgnored private let store: UserDefaults
 
@@ -111,5 +117,7 @@ final class AppSettings {
         let saved = store.data(forKey: "equalizer").flatMap { try? JSONDecoder().decode(EqualizerSettings.self, from: $0) }
         equalizer = saved.flatMap { $0.gains.count == EqualizerSettings.frequencies.count ? $0 : nil } ?? EqualizerSettings()
         headphones = store.data(forKey: "headphones").flatMap { try? JSONDecoder().decode([String: HeadphoneProfile].self, from: $0) } ?? [:]
+        headphoneSoundProfiles = store.data(forKey: "headphoneSoundProfiles").flatMap { try? JSONDecoder().decode([String: DeviceSoundProfile].self, from: $0) } ?? [:]
+        headphoneAutoApply = flag("headphoneAutoApply", true)
     }
 }
