@@ -333,7 +333,6 @@ private struct HomePills: View {
             HStack(spacing: 10) {
                 pill("Liked", "heart.fill", .likedSongs)
                 pill("Downloads", "arrow.down.circle.fill", .downloads)
-                pill("Addons", "puzzlepiece.extension.fill", .addons)
                 Button { navigator.tab = .stats } label: { Label("Wrapped", systemImage: "sparkles") }
                     .buttonStyle(ChipStyle(isOn: true))
                 pill("History", "clock.fill", .history)
