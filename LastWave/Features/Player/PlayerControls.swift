@@ -1,6 +1,7 @@
 import AVKit
 import MediaPlayer
 import SwiftUI
+import UIKit
 
 extension PlayerControlling {
     var failureMessage: String? {
@@ -244,7 +245,7 @@ struct VolumeRow: View {
                 .font(.system(size: 13))
                 .foregroundStyle(Color.primary.opacity(0.6))
             SystemVolumeSlider()
-                .frame(height: 28)
+                .frame(height: 24)
             Image(systemName: "speaker.wave.3.fill")
                 .font(.system(size: 15))
                 .foregroundStyle(Color.primary.opacity(0.6))
@@ -259,9 +260,31 @@ private struct SystemVolumeSlider: UIViewRepresentable {
         let view = MPVolumeView(frame: .zero)
         view.showsRouteButton = false
         view.tintColor = .label
+        configure(view)
+        // The internal slider is created lazily; style it once it exists too.
+        DispatchQueue.main.async { configure(view) }
         return view
     }
-    func updateUIView(_ view: MPVolumeView, context: Context) {}
+
+    func updateUIView(_ view: MPVolumeView, context: Context) { configure(view) }
+
+    /// Apple Music's thin track with a small pill thumb. The stock iOS 26
+    /// slider thumb renders oversized inside MPVolumeView, so it is replaced.
+    private func configure(_ view: MPVolumeView) {
+        guard let slider = view.subviews.compactMap({ $0 as? UISlider }).first else { return }
+        slider.minimumTrackTintColor = .label
+        slider.maximumTrackTintColor = UIColor.label.withAlphaComponent(0.25)
+        slider.setThumbImage(Self.thumb, for: .normal)
+        slider.setThumbImage(Self.thumb, for: .highlighted)
+    }
+
+    private static let thumb: UIImage = {
+        let size = CGSize(width: 28, height: 18)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            UIColor.white.setFill()
+            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2).fill()
+        }
+    }()
 }
 
 private struct AirPlayButton: UIViewRepresentable {

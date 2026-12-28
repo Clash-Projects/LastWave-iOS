@@ -62,14 +62,16 @@ struct NowPlayingView: View {
                     LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
                 }
             }
-                .overlay { if style == .artwork { FrostedCover(url: track?.artworkURL) } }
-                .overlay { if navigator.nowPlayingPanel == .lyrics { LyricsGlow(colors: colors).transition(.opacity) } }
-                .overlay { if fillsScreen { tallCanvas(over: palette) } }
                 .overlay {
-                    if canvas == nil, style == .artwork, services.settings.showsCanvas, services.settings.canvasMotion, !reduceMotion {
-                        CoverMotion(url: track?.artworkURL)
+                    if style == .artwork {
+                        FrostedCover(
+                            url: track?.artworkURL,
+                            animated: canvas == nil && services.settings.showsCanvas && services.settings.canvasMotion && !reduceMotion
+                        )
                     }
                 }
+                .overlay { if navigator.nowPlayingPanel == .lyrics { LyricsGlow(colors: colors).transition(.opacity) } }
+                .overlay { if fillsScreen { tallCanvas(over: palette) } }
                 .ignoresSafeArea()
                 .animation(.smooth(duration: 0.8), value: palette)
         }
@@ -250,32 +252,49 @@ private struct TopButtons: View {
 }
 
 /// The cover behind the whole player, as if seen through frosted glass.
+/// One full-screen layer: the square cover is scaled uniformly until it covers
+/// the taller screen dimension, so it reaches under every control with no
+/// horizontal band where a square image would otherwise end.
 private struct FrostedCover: View {
     let url: URL?
+    var animated = false
 
     @Environment(AppServices.self) private var services
-
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var drift = false
 
     /// Blurred small and then enlarged, which looks the same and costs little.
-    private static let side: CGFloat = 120
+    private static let side: CGFloat = 160
 
     var body: some View {
         if !reduceTransparency, !services.settings.reduceTransparency {
             GeometryReader { proxy in
-                Artwork(url: url, hasCorners: false)
-                    .frame(width: Self.side, height: Self.side)
-                    .saturation(1.6)
-                    .blur(radius: 20, opaque: true)
-                    .overlay { (scheme == .dark ? Color.black : .white).opacity(CoverFrost.veil) }
-                    .scaleEffect(x: proxy.size.width / Self.side * 1.2, y: proxy.size.height / Self.side * 1.2)
+                let cover = max(proxy.size.width, proxy.size.height) / Self.side * 1.25
+                Artwork(url: url, side: Self.side, hasCorners: false)
+                    .saturation(1.5)
+                    .blur(radius: 24, opaque: true)
+                    .scaleEffect(cover * (animated && drift ? 1.06 : 1))
+                    .offset(x: animated ? (drift ? -14 : 14) : 0, y: animated ? (drift ? 10 : -10) : 0)
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .clipped()
+                    .overlay {
+                        // Smooth, uniform darkening for legibility; no hard stops.
+                        LinearGradient(
+                            colors: scheme == .dark
+                                ? [.black.opacity(0.38), .black.opacity(0.52), .black.opacity(0.68)]
+                                : [.white.opacity(0.42), .white.opacity(0.55), .white.opacity(0.68)],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                    }
             }
-            .opacity(CoverFrost.strength)
+            .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            .onAppear {
+                guard animated else { return }
+                withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) { drift = true }
+            }
         }
     }
 }
@@ -451,30 +470,6 @@ private struct PlayerPanel: View {
         switch panel {
         case .lyrics: LyricsPanel(track: track)
         case .queue: QueuePanel()
-        }
-    }
-}
-
-/// Slow artwork-derived drift when no real Canvas loop exists for the song.
-/// Honest fallback: it is the cover moving, not a Spotify/Apple Canvas.
-private struct CoverMotion: View {
-    let url: URL?
-    @State private var drift = false
-
-    var body: some View {
-        GeometryReader { proxy in
-            Artwork(url: url, hasCorners: false)
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .scaleEffect(drift ? 1.18 : 1.05)
-                .offset(x: drift ? -18 : 18, y: drift ? 12 : -12)
-                .blur(radius: 28, opaque: true)
-                .opacity(0.35)
-                .clipped()
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) { drift = true }
         }
     }
 }
