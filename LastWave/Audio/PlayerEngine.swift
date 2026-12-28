@@ -467,7 +467,7 @@ final class PlayerEngine: PlayerControlling {
     private var mixStyle: MixStyle {
         // At another speed the tempos no longer say anything.
         settings.transition == .automix
-            ? .automatic(length: settings.automixLength, matchesBeats: settings.matchesBeats && rate == 1) : .fade(settings.crossfade)
+            ? .automatic(length: settings.automixLength, matchesBeats: settings.matchesBeats && rate == 1, intensity: settings.automixIntensity) : .fade(settings.crossfade)
     }
 
     /// Listens to both songs shortly before it is needed, and again when the settings change.

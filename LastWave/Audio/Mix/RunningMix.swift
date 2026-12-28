@@ -48,7 +48,7 @@ final class RunningMix {
             silenceOld()
         }
         let after = time - plan.length / Double(rate)
-        guard plan.tempo != 1, after < MixPlan.glide else { return true }
+        guard plan.tempo != 1, after < plan.glideSeconds else { return true }
         let tempo = rate * Float(plan.tempo(after: after))
         if new.player.rate != 0, abs(new.player.rate - tempo) > 0.0005 { new.player.rate = tempo }
         return false

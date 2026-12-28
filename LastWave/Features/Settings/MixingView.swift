@@ -29,6 +29,11 @@ struct MixingView: View {
                 ConnectedGroup(footer: "Brings the next song to the tempo of this one when they are close, then lets it return to its own. Without it, songs only fade.") {
                     Toggle("Match the Beat", isOn: $settings.matchesBeats).waveToggle()
                 }
+                ConnectedGroup(title: "Intensity", footer: intensityNote(for: settings.automixIntensity)) {
+                    WaveSegments(options: AutomixIntensity.allCases, selection: $settings.automixIntensity) {
+                        $0 == .dj ? "DJ" : $0.rawValue.capitalized
+                    }
+                }
             }
             if let mix = services.player.lastMix {
                 VStack(alignment: .leading, spacing: 12) {
@@ -41,6 +46,14 @@ struct MixingView: View {
         .navigationBarTitleDisplayMode(.inline)
         .animation(.snappy, value: settings.transition)
         .animation(.snappy, value: settings.automixLength == nil)
+    }
+
+    private func intensityNote(for intensity: AutomixIntensity) -> String {
+        switch intensity {
+        case .subtle: "Short, gentle blends. Songs are barely stretched and the bass barely moves."
+        case .balanced: "Musical blends like Apple Music: longer when songs fit well, quiet intros and outros cued past, singers given room."
+        case .dj: "Long beat-matched blends, deeper bass swaps, and the hand-over moves furthest to dodge a vocal."
+        }
     }
 
     private func note(for transition: SongTransition) -> String {

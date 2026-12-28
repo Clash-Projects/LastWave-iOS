@@ -54,6 +54,8 @@ final class AppSettings {
     /// In seconds; nil lets Automix decide.
     var automixLength: Double? { didSet { store.set(automixLength, forKey: "automixLength") } }
     var matchesBeats: Bool { didSet { store.set(matchesBeats, forKey: "matchesBeats") } }
+    /// How boldly Automix blends: subtle, balanced, or DJ.
+    var automixIntensity: AutomixIntensity { didSet { store.set(automixIntensity.rawValue, forKey: "automixIntensity") } }
     var normalizeLoudness: Bool { didSet { store.set(normalizeLoudness, forKey: "normalizeLoudness") } }
     var showRomanizedLyrics: Bool { didSet { store.set(showRomanizedLyrics, forKey: "showRomanizedLyrics") } }
     var translatesLyrics: Bool { didSet { store.set(translatesLyrics, forKey: "translatesLyrics") } }
@@ -106,6 +108,7 @@ final class AppSettings {
         crossfade = min(max((store.object(forKey: "crossfade") as? Double) ?? 6, 1), 12)
         automixLength = (store.object(forKey: "automixLength") as? Double).map { min(max($0, 4), 30) }
         matchesBeats = flag("matchesBeats", true)
+        automixIntensity = value("automixIntensity", .balanced)
         normalizeLoudness = flag("normalizeLoudness", true)
         showRomanizedLyrics = flag("showRomanizedLyrics", true)
         translatesLyrics = flag("translatesLyrics", false)
