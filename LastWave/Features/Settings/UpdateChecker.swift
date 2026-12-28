@@ -303,7 +303,7 @@ struct UpdateBanner: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.waveAccent.opacity(0.14), in: .rect(cornerRadius: Metrics.cardRadius, style: .continuous))
+            .background(Color.waveGlassTint, in: .rect(cornerRadius: Metrics.cardRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
                     .strokeBorder(Color.waveAccent.opacity(0.35), lineWidth: 1)
@@ -344,8 +344,7 @@ struct AboutSection: View {
                 .foregroundStyle(Color.waveOnAccent)
                 .frame(width: 56, height: 56)
                 .background(
-                    LinearGradient(colors: [Color.waveAccent, Color.waveAccent.opacity(0.55)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    Color.waveAccentGradient,
                     in: .rect(cornerRadius: 16, style: .continuous)
                 )
                 .accessibilityHidden(true)

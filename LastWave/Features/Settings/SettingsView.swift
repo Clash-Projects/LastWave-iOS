@@ -11,35 +11,34 @@ struct SettingsView: View {
             ProfileCard()
             UpdateBanner()
             WaveSectionTitle("Settings")
-            VStack(spacing: 12) {
-                ForEach(SettingsFolder.allCases, id: \.self) { folder in
+            VStack(spacing: 0) {
+                ForEach(Array(SettingsFolder.allCases.enumerated()), id: \.element) { index, folder in
+                    if index > 0 {
+                        Divider().padding(.leading, 62).opacity(0.5)
+                    }
                     Button { navigator.open(.settingsFolder(folder)) } label: {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 16) {
                             Image(systemName: folder.symbol)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(Color.waveOnAccent)
-                                .frame(width: 36, height: 36)
-                                .background(Color.waveAccent, in: .rect(cornerRadius: 10, style: .continuous))
+                                .font(.system(size: 22, weight: .light))
+                                .foregroundStyle(Color.primary)
+                                .frame(width: 28)
                                 .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(folder.title)
-                                Text(folder.detail)
-                                    .font(.footnote)
-                                    .foregroundStyle(Color.waveSecondary)
-                                    .lineLimit(1)
-                            }
+                            Text(folder.title)
+                                .foregroundStyle(Color.primary)
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
-                                .font(.footnote.bold())
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Color.waveSecondary)
                                 .accessibilityHidden(true)
                         }
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 56)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .waveCard()
                 }
             }
+            .background(Color.waveCard, in: .rect(cornerRadius: Metrics.cardRadius, style: .continuous))
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)

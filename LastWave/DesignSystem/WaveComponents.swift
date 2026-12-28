@@ -39,7 +39,7 @@ struct WavePillStyle: ButtonStyle {
                 .padding(.horizontal, 22)
                 .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 50)
                 .background(
-                    isProminent ? Color.waveAccent : Color.waveControl,
+                    isProminent ? AnyShapeStyle(Color.waveAccentGradient) : AnyShapeStyle(Color.waveControl),
                     in: .rect(cornerRadius: configuration.isPressed ? 16 : 25, style: .continuous)
                 )
         }

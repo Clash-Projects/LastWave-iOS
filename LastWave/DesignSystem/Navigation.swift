@@ -34,12 +34,12 @@ enum SettingsFolder: String, CaseIterable, Hashable {
     }
     var symbol: String {
         switch self {
-        case .playback: "play.circle.fill"
+        case .playback: "play.circle"
         case .audio: "slider.horizontal.3"
-        case .library: "square.stack.fill"
-        case .appearance: "paintpalette.fill"
-        case .integrations: "puzzlepiece.extension.fill"
-        case .about: "arrow.down.circle.fill"
+        case .library: "externaldrive"
+        case .appearance: "circle.lefthalf.filled"
+        case .integrations: "puzzlepiece.extension"
+        case .about: "arrow.down.circle"
         }
     }
     var detail: String {
