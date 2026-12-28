@@ -93,10 +93,11 @@ final class UpdateChecker {
     }
 
     /// Launch check: at most once per throttle window, only when the toggle is on.
+    /// The throttle applies ONLY here — a manual tap always checks fresh.
     func checkIfDue() async {
         guard autoCheckEnabled else { return }
         guard !recentlyChecked else { return }
-        await check(force: true)
+        await check()
     }
 
     private var recentlyChecked: Bool {
@@ -111,14 +112,10 @@ final class UpdateChecker {
         return try? decoder.decode(Release.self, from: data)
     }
 
-    func check(force: Bool = false) async {
+    /// Always a fresh check against GitHub — manual taps are never throttled.
+    /// ETag revalidation still applies, so an unchanged feed answers 304.
+    func check() async {
         guard state != .checking else { return }
-        // Manual taps inside the window reuse the saved result instead of
-        // hitting GitHub again.
-        if !force, recentlyChecked, Self.cachedRelease() != nil {
-            notice = "Checked recently — showing the saved result. A fresh check runs automatically within a few hours."
-            return
-        }
         state = .checking
         downloadError = nil
         notice = nil
@@ -148,7 +145,7 @@ final class UpdateChecker {
     /// Reads the latest entry from the Atom feed and builds the IPA asset
     /// URL from the release naming pattern, sizing it with a HEAD request.
     private func fetchFromFeed() async throws -> Release {
-        var request = URLRequest(url: Self.feedEndpoint)
+        var request = URLRequest(url: Self.feedEndpoint, cachePolicy: .reloadIgnoringLocalCacheData)
         request.setValue("LastWave", forHTTPHeaderField: "User-Agent")
         if let etag = UserDefaults.standard.string(forKey: Self.feedETagKey) {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
@@ -188,7 +185,7 @@ final class UpdateChecker {
     /// reuses the saved release.
     private func checkViaAPI() async {
         do {
-            var request = URLRequest(url: Self.apiEndpoint)
+            var request = URLRequest(url: Self.apiEndpoint, cachePolicy: .reloadIgnoringLocalCacheData)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             request.setValue("LastWave", forHTTPHeaderField: "User-Agent")
             if let etag = UserDefaults.standard.string(forKey: Self.apiETagKey) {
