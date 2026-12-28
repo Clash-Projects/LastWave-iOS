@@ -18,7 +18,6 @@ struct HomeView: View {
                 ContinueListening()
                 TopArtistsRow()
                 WrappedTeaser()
-                AddonStrip()
                 if let model { shelves(model) } else { loader }
             }
             .padding(.top, Metrics.gridGap)
@@ -436,25 +435,3 @@ private struct WrappedTeaser: View {
     }
 }
 
-private struct AddonStrip: View {
-    @Environment(AppServices.self) private var services
-    var body: some View {
-        let enabled = services.addons.addons.filter(\.isEnabled)
-        let healthy = enabled.filter { if case .ok = services.addons.health(of: $0.id) { true } else { false } }.count
-        NavigationLink(value: Route.addons) {
-            HStack(spacing: 12) {
-                Image(systemName: "waveform").font(.headline.weight(.bold)).foregroundStyle(Color.waveAccent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(enabled.isEmpty ? "No addons enabled" : "\(enabled.count) addon\(enabled.count == 1 ? "" : "s") enabled")
-                        .font(.subheadline.weight(.semibold))
-                    Text(enabled.isEmpty ? "Add one for Hi-Res FLAC playback" : "\(healthy) healthy · tap for Addon Health")
-                        .font(.footnote).foregroundStyle(Color.waveSecondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(Color.waveSecondary)
-            }.waveCard(padding: 14)
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, Metrics.margin)
-    }
-}
