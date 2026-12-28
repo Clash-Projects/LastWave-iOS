@@ -20,7 +20,7 @@ struct NowPlayingView: View {
     @State private var lastShake = Date.distantPast
 
     /// Room the controls need under a cover as wide as the screen; with less, the cover becomes a card.
-    private static let controlsHeight: CGFloat = 330
+    private static let controlsHeight: CGFloat = 420
 
     var body: some View {
         let track = services.player.current
@@ -30,8 +30,7 @@ struct NowPlayingView: View {
             let isWide = horizontalSizeClass == .regular || proxy.size.width > proxy.size.height
             let panel = isWide ? nil : navigator.nowPlayingPanel
             let top = proxy.safeAreaInsets.top
-            let isBleeding = !isWide && panel == nil && !textSize.isAccessibilitySize
-                && top + proxy.size.height - proxy.size.width >= Self.controlsHeight
+            let isBleeding = false
             VStack(spacing: 0) {
                 TopButtons(track: track).zIndex(1)
                 if let track {
@@ -169,7 +168,7 @@ struct NowPlayingView: View {
     ) -> some View {
         let isCompact = panel != nil
         // One cover and one title in both layouts, so they glide between them.
-        let layout = isCompact ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 24))
+        let layout = isCompact ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 28))
         let gap = Spacer(minLength: 12).frame(maxHeight: isWide ? 40 : .infinity)
         return VStack(spacing: 0) {
             layout {
@@ -213,12 +212,14 @@ struct NowPlayingView: View {
                     .transition(.opacity)
             }
             Group {
-                gap
+                Spacer(minLength: 8).frame(maxHeight: isWide ? 20 : 28)
                 SeekBar()
-                gap
                 TransportRow()
-                gap
+                    .padding(.top, 8)
+                VolumeRow()
+                    .padding(.top, 4)
                 BottomRow()
+                    .padding(.top, 8)
             }
             .padding(.horizontal, Metrics.margin)
         }
@@ -228,39 +229,23 @@ struct NowPlayingView: View {
 
 /// Over the cover's top corners, or above the header of a panel.
 private struct TopButtons: View {
-    static let height: CGFloat = 56
+    static let height: CGFloat = 48
 
     let track: Track?
 
     @Environment(Navigator.self) private var navigator
-    @State private var showingDNA = false
-    @State private var showingKaraoke = false
 
     var body: some View {
-        HStack {
-            Button("Close Player", systemImage: "chevron.down") { navigator.isNowPlayingOpen = false }
-                .buttonStyle(WaveCircleStyle(isGlass: true))
-            Spacer()
-            if let track {
-                Menu("More", systemImage: "ellipsis") {
-                    TrackMenu(track: track)
-                    Button("Song DNA", systemImage: "waveform.path.ecg") { showingDNA = true }
-                    Button("Karaoke / Vocal Cut", systemImage: "mic.fill") { showingKaraoke = true }
-                    Section {
-                        Button("Jam", systemImage: "person.2.wave.2.fill") { navigator.open(.jam) }
-                        SpeedPicker()
-                        Menu("Sleep Timer", systemImage: "moon.zzz") { SleepTimerOptions() }
-                        Button("Between Songs", systemImage: "arrow.triangle.merge") { navigator.open(.mixing) }
-                    }
-                }
-                .menuStyle(.button)
-                .buttonStyle(WaveCircleStyle(isGlass: true))
+        ZStack {
+            Capsule().fill(Color.primary.opacity(0.35)).frame(width: 36, height: 5)
+            HStack {
+                Button("Close Player", systemImage: "chevron.down") { navigator.isNowPlayingOpen = false }
+                    .buttonStyle(WaveCircleStyle(isGlass: true))
+                Spacer()
             }
         }
         .padding(.horizontal, Metrics.margin)
         .frame(height: Self.height)
-        .sheet(isPresented: $showingDNA) { if let track { SongDNAView(track: track) } }
-        .sheet(isPresented: $showingKaraoke) { KaraokeSheet() }
     }
 }
 
@@ -296,6 +281,8 @@ private struct FrostedCover: View {
 }
 
 private struct Cover<Moving: View>: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let url: URL?
     /// Small, beside the title.
     let isCompact: Bool
@@ -324,6 +311,9 @@ private struct Cover<Moving: View>: View {
                     startPoint: .top, endPoint: .bottom
                 )
             }
+            .shadow(color: .black.opacity(isCompact ? 0 : 0.35), radius: 24, y: 12)
+            .scaleEffect(isCompact || services.player.looksPlaying || reduceMotion ? 1 : 0.92)
+            .animation(.smooth(duration: 0.45), value: services.player.looksPlaying)
             .padding(.horizontal, bleed == nil ? 0 : -Metrics.margin)
             .padding(.top, bleed.map { -$0.height } ?? 0)
     }
@@ -338,10 +328,11 @@ private struct TrackHeading: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var likes = 0
+    @State private var showingDNA = false
+    @State private var showingKaraoke = false
 
     var body: some View {
         let isLiked = services.library.isLiked(track.id)
-        let showsLyrics = navigator.nowPlayingPanel == .lyrics
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -363,11 +354,21 @@ private struct TrackHeading: View {
             .buttonStyle(PlayerButtonStyle(width: 44, height: 44))
             .sensoryFeedback(.success, trigger: likes)
 
-            Button("Lyrics", systemImage: "quote.bubble.fill") {
-                withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = showsLyrics ? nil : .lyrics }
+            Menu("More", systemImage: "ellipsis") {
+                TrackMenu(track: track)
+                Button("Song DNA", systemImage: "waveform.path.ecg") { showingDNA = true }
+                Button("Karaoke / Vocal Cut", systemImage: "mic.fill") { showingKaraoke = true }
+                Section {
+                    Button("Jam", systemImage: "person.2.wave.2.fill") { navigator.open(.jam) }
+                    SpeedPicker()
+                    Menu("Sleep Timer", systemImage: "moon.zzz") { SleepTimerOptions() }
+                    Button("Between Songs", systemImage: "arrow.triangle.merge") { navigator.open(.mixing) }
+                }
             }
-            .buttonStyle(PlayerButtonStyle(width: 44, height: 44, isOn: showsLyrics))
-            .accessibilityAddTraits(showsLyrics ? .isSelected : [])
+            .menuStyle(.button)
+            .buttonStyle(PlayerButtonStyle(width: 44, height: 44))
+            .sheet(isPresented: $showingDNA) { SongDNAView(track: track) }
+            .sheet(isPresented: $showingKaraoke) { KaraokeSheet() }
         }
     }
 

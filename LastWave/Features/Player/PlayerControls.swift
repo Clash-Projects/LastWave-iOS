@@ -1,4 +1,5 @@
 import AVKit
+import MediaPlayer
 import SwiftUI
 
 extension PlayerControlling {
@@ -140,8 +141,8 @@ struct TransportRow: View {
                     HapticButton(title: "Previous", symbol: "backward.fill") { player.previous() }
                 }
             }
-            .buttonStyle(TransportStyle(size: 32))
-            PlayPauseButton(size: 44)
+            .buttonStyle(TransportStyle(size: 36))
+            PlayPauseButton(size: 54)
             Group {
                 if player.current?.podcast != nil {
                     HapticButton(title: "Forward 30 Seconds", symbol: "goforward.30") {
@@ -151,36 +152,26 @@ struct TransportRow: View {
                     HapticButton(title: "Next", symbol: "forward.fill") { player.next() }
                 }
             }
-            .buttonStyle(TransportStyle(size: 32))
+            .buttonStyle(TransportStyle(size: 36))
         }
         // Within reach of one thumb, and not spread over the whole width.
-        .frame(maxWidth: 276)
-        .frame(height: 64)
+        .frame(maxWidth: 320)
+        .frame(height: 72)
     }
 }
 
-/// One segment of the bottom bar: dark glass, white outline symbol, clear active state.
-private struct BottomSegmentStyle: ButtonStyle {
-    enum Shape { case leading, middle, trailing }
-    var shape: Shape = .middle
+/// Apple Music bottom row: five evenly spaced bare icons, no segmented pills.
+private struct BottomIconStyle: ButtonStyle {
     var isOn = false
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .labelStyle(.iconOnly)
             .font(.system(size: 20, weight: .medium))
-            .foregroundStyle(isOn ? Color.waveAccent : Color.primary)
+            .foregroundStyle(isOn ? Color.waveAccent : Color.primary.opacity(0.85))
             .frame(maxWidth: .infinity)
-            .frame(height: BottomRow.height)
-            .background {
-                if isOn {
-                    // Active: accent-tinted inset pill, readable on the dark glass.
-                    Capsule(style: .continuous).fill(Color.waveAccent.opacity(0.18))
-                        .padding(.horizontal, 10).padding(.vertical, 8)
-                }
-            }
+            .frame(height: 44)
             .overlay(alignment: .bottom) {
-                if isOn { Circle().fill(Color.waveAccent).frame(width: 5, height: 5).padding(.bottom, 7) }
+                if isOn { Circle().fill(Color.waveAccent).frame(width: 5, height: 5) }
             }
             .contentShape(.rect)
             .modifier(PressEffect(isPressed: configuration.isPressed))
@@ -188,35 +179,12 @@ private struct BottomSegmentStyle: ButtonStyle {
     }
 }
 
-private extension View {
-    /// Dark segmented glass surface for one bottom-bar group.
-    @ViewBuilder
-    func bottomGroupSurface(shape: BottomSegmentStyle.Shape, reduceTransparency: Bool) -> some View {
-        let radii: (leading: CGFloat, trailing: CGFloat) = switch shape {
-        case .leading: (BottomRow.height / 2, 14)
-        case .middle: (14, 14)
-        case .trailing: (14, BottomRow.height / 2)
-        }
-        let outline = UnevenRoundedRectangle(
-            topLeadingRadius: radii.leading, bottomLeadingRadius: radii.leading,
-            bottomTrailingRadius: radii.trailing, topTrailingRadius: radii.trailing, style: .continuous)
-        if #available(iOS 26, *), !reduceTransparency {
-            glassEffect(.regular.interactive(), in: outline)
-                .background(Color.black.opacity(0.28), in: outline)
-        } else {
-            background(reduceTransparency ? Color.waveCard : Color.primary.opacity(0.12), in: outline)
-                .overlay { outline.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
-        }
-    }
-}
-
 private struct ShuffleButton: View {
     @Environment(AppServices.self) private var services
-
     var body: some View {
         let isOn = services.player.isShuffled
         Button("Shuffle", systemImage: "shuffle") { services.player.setShuffled(!isOn) }
-            .buttonStyle(BottomSegmentStyle(shape: .leading, isOn: isOn))
+            .buttonStyle(BottomIconStyle(isOn: isOn))
             .accessibilityAddTraits(isOn ? .isSelected : [])
             .accessibilityValue(isOn ? "On" : "Off")
     }
@@ -224,7 +192,6 @@ private struct ShuffleButton: View {
 
 private struct RepeatButton: View {
     @Environment(AppServices.self) private var services
-
     var body: some View {
         let mode = services.player.repeatMode
         Button("Repeat", systemImage: mode == .one ? "repeat.1" : "repeat") {
@@ -234,45 +201,67 @@ private struct RepeatButton: View {
             case .one: services.player.setRepeatMode(.off)
             }
         }
-        .buttonStyle(BottomSegmentStyle(shape: .trailing, isOn: mode != .off))
+        .buttonStyle(BottomIconStyle(isOn: mode != .off))
         .accessibilityAddTraits(mode != .off ? .isSelected : [])
         .accessibilityValue(mode == .off ? "Off" : mode == .all ? "All Songs" : "This Song")
     }
 }
 
-/// Three dark glass groups like Apple's player: Shuffle | AirPlay + Queue | Repeat.
+/// Shuffle | AirPlay | Lyrics | Queue | Repeat, equal widths like Apple Music.
 struct BottomRow: View {
-    fileprivate static let height: CGFloat = 64
-
-    @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
 
     var body: some View {
-        let isQueueOpen = navigator.nowPlayingPanel == .queue
-        let reduceTransparency = systemReduceTransparency || services.settings.reduceTransparency
-        HStack(spacing: 6) {
+        let panel = navigator.nowPlayingPanel
+        HStack(spacing: 0) {
             ShuffleButton()
-                .bottomGroupSurface(shape: .leading, reduceTransparency: reduceTransparency)
-            HStack(spacing: 0) {
-                AirPlayButton()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: Self.height)
-                    .accessibilityLabel("AirPlay")
-                Button("Queue", systemImage: "list.bullet") {
-                    withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = isQueueOpen ? nil : .queue }
-                }
-                .buttonStyle(BottomSegmentStyle(shape: .middle, isOn: isQueueOpen))
-                .accessibilityAddTraits(isQueueOpen ? .isSelected : [])
+            AirPlayButton()
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .accessibilityLabel("AirPlay")
+            Button("Lyrics", systemImage: "quote.bubble") {
+                withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = panel == .lyrics ? nil : .lyrics }
             }
-            .bottomGroupSurface(shape: .middle, reduceTransparency: reduceTransparency)
-            .layoutPriority(1)
+            .buttonStyle(BottomIconStyle(isOn: panel == .lyrics))
+            .accessibilityAddTraits(panel == .lyrics ? .isSelected : [])
+            Button("Queue", systemImage: "list.bullet") {
+                withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = panel == .queue ? nil : .queue }
+            }
+            .buttonStyle(BottomIconStyle(isOn: panel == .queue))
+            .accessibilityAddTraits(panel == .queue ? .isSelected : [])
             RepeatButton()
-                .bottomGroupSurface(shape: .trailing, reduceTransparency: reduceTransparency)
         }
-        .glassGroup()
+        .frame(height: 44)
     }
+}
+
+/// System volume slider with speaker icons, as in Apple Music.
+struct VolumeRow: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "speaker.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(Color.primary.opacity(0.6))
+            SystemVolumeSlider()
+                .frame(height: 28)
+            Image(systemName: "speaker.wave.3.fill")
+                .font(.system(size: 15))
+                .foregroundStyle(Color.primary.opacity(0.6))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Volume")
+    }
+}
+
+private struct SystemVolumeSlider: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView {
+        let view = MPVolumeView(frame: .zero)
+        view.showsRouteButton = false
+        view.tintColor = .label
+        return view
+    }
+    func updateUIView(_ view: MPVolumeView, context: Context) {}
 }
 
 private struct AirPlayButton: UIViewRepresentable {
@@ -339,7 +328,7 @@ struct SeekBar: View {
                         .modifier(SlowPulse(isOn: player.runningMix != nil && player.isPlaying && drag == nil))
                 }
                 .clipShape(.capsule)
-                .frame(height: drag == nil ? 7 : 12)
+                .frame(height: drag == nil ? 5 : 10)
                 .frame(maxHeight: .infinity)
                 .animation(.snappy, value: drag == nil)
                 .contentShape(Rectangle().inset(by: -16))
