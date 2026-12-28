@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Hashable {
-    case home, search, stats, library
+    case home, explore, radio, library, search
 }
 
 enum Route: Hashable {
@@ -14,7 +14,7 @@ enum Route: Hashable {
     case settings, profile, addons, equalizer, headphones, mixing, scrobbling, accounts, importing
     /// Playlists of a connected account, to import from.
     case accountPlaylists(MusicService)
-    case podcasts, recognition, jam
+    case podcasts, recognition, jam, stats
     case podcast(PodcastShow)
 }
 
@@ -97,6 +97,7 @@ extension View {
             case .podcast(let show): PodcastView(show: show)
             case .recognition: RecognitionView()
             case .jam: JamView()
+            case .stats: StatsView()
             }
         }
     }

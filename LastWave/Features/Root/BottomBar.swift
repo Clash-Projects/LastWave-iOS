@@ -156,18 +156,20 @@ extension AppTab {
     var title: String {
         switch self {
         case .home: "Home"
-        case .search: "Search"
-        case .stats: "Stats"
+        case .explore: "Explore"
+        case .radio: "Radio"
         case .library: "Library"
+        case .search: "Search"
         }
     }
 
     var symbol: String {
         switch self {
         case .home: "house.fill"
-        case .search: "magnifyingglass"
-        case .stats: "chart.bar.fill"
+        case .explore: "safari.fill"
+        case .radio: "dot.radiowaves.left.and.right"
         case .library: "square.stack.fill"
+        case .search: "magnifyingglass"
         }
     }
 }

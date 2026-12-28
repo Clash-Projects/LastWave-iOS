@@ -31,9 +31,10 @@ struct RootView: View {
     private var shell: some View {
         TabView(selection: $navigator.tab) {
             stack(.home) { HomeView() }
-            stack(.search) { SearchView() }
-            stack(.stats) { StatsView() }
+            stack(.explore) { ExploreView() }
+            stack(.radio) { RadioView() }
             stack(.library) { LibraryView() }
+            stack(.search) { SearchView() }
         }
         .appBar(hasSong: services.player.current != nil, zoom: zoom)
         .fullScreenCover(isPresented: $navigator.isNowPlayingOpen) {
@@ -87,8 +88,8 @@ extension Navigator {
         case .searchResults:
             tab = .search
             searchQuery = "mira vale"
-        case .stats: tab = .stats
-        case .statsEnd: (tab, showsStatsEnd) = (.stats, true)
+        case .stats: tab = .home; paths[.home] = [.stats]
+        case .statsEnd: tab = .home; paths[.home] = [.stats]; showsStatsEnd = true
         case .library: tab = .library
         case .downloads: openLibrary(.downloads)
         case .likedSongs: openLibrary(.likedSongs)

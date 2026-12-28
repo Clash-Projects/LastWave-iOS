@@ -333,7 +333,7 @@ private struct HomePills: View {
             HStack(spacing: 10) {
                 pill("Liked", "heart.fill", .likedSongs)
                 pill("Downloads", "arrow.down.circle.fill", .downloads)
-                Button { navigator.tab = .stats } label: { Label("Wrapped", systemImage: "sparkles") }
+                NavigationLink(value: Route.stats) { Label("Wrapped", systemImage: "sparkles") }
                     .buttonStyle(ChipStyle(isOn: true))
                 pill("History", "clock.fill", .history)
             }
@@ -410,7 +410,7 @@ private struct TopArtistsRow: View {
 private struct WrappedTeaser: View {
     @Environment(Navigator.self) private var navigator
     var body: some View {
-        Button { navigator.tab = .stats } label: {
+        NavigationLink(value: Route.stats) {
             HStack(spacing: 14) {
                 Image(systemName: "sparkles").font(.title2.weight(.bold))
                     .foregroundStyle(Color.waveOnAccent)
