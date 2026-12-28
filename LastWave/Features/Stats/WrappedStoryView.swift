@@ -1,38 +1,46 @@
 import SwiftUI
 
-/// Full-screen, Spotify-style Wrapped story: progress segments, tap/swipe
-/// navigation, auto-advance that pauses while held, animated slides.
-/// Only stream/history-reported values are shown; empty data gets one
-/// graceful slide instead of fabricated numbers.
+/// Extravagant Spotify-style Wrapped: music-backed story with animated
+/// mesh backgrounds, particles, confetti, mosaic, vinyl, countdown reveal.
+/// Music: opening queues your top tracks; closing restores prior playback.
 struct WrappedStoryView: View {
     let stats: ListeningStats
+    @Environment(AppServices.self) private var services
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index = 0
     @State private var progress = 0.0
     @State private var held = false
+    @State private var muted = false
+    @State private var startedMusic = false
+    @State private var previousTracks: [Track] = []
+    @State private var previousIndex = 0
+    @State private var previousPosition: TimeInterval = 0
+    @State private var wasPlaying = false
+    @State private var revealed = 0
 
     private enum Slide: Hashable {
-        case intro, minutes, topSong, topArtist, topFive, persona, streak, finale, empty
+        case intro, minutes, mosaic, topSong, vinyl, topArtist, countdown, persona, streak, busiest, finale, empty
     }
+
+    private var topTracks: [Track] { (stats.top[.songs] ?? []).compactMap(\.track) }
 
     private var slides: [Slide] {
         guard stats.total.plays > 0 else { return [.empty] }
-        var result: [Slide] = [.intro, .minutes]
-        if stats.top[.songs]?.first != nil { result.append(.topSong) }
-        if stats.top[.artists]?.first != nil { result.append(.topArtist) }
-        if (stats.top[.songs]?.count ?? 0) >= 2 || (stats.top[.artists]?.count ?? 0) >= 2 {
-            result.append(.topFive)
-        }
-        if !stats.dayParts.isEmpty { result.append(.persona) }
-        if stats.activeDays > 0 { result.append(.streak) }
-        result.append(.finale)
-        return result
+        var r: [Slide] = [.intro, .minutes]
+        if (stats.top[.songs]?.count ?? 0) >= 4 { r.append(.mosaic) }
+        if stats.top[.songs]?.first != nil { r.append(.topSong); r.append(.vinyl) }
+        if stats.top[.artists]?.first != nil { r.append(.topArtist) }
+        if (stats.top[.songs]?.count ?? 0) >= 2 { r.append(.countdown) }
+        if !stats.dayParts.isEmpty { r.append(.persona) }
+        if stats.activeDays > 0 { r.append(.streak) }
+        if stats.bestDay != nil { r.append(.busiest) }
+        r.append(.finale)
+        return r
     }
 
     private var slide: Slide { slides[min(index, slides.count - 1)] }
     private var isLast: Bool { index >= slides.count - 1 }
-
     private var period: String {
         switch stats.range {
         case .today: "Today"
@@ -44,326 +52,488 @@ struct WrappedStoryView: View {
 
     var body: some View {
         ZStack {
-            background
-            slideView
-                .id(index)
-                .padding(.horizontal, 28)
-                .padding(.top, 72)
-                .padding(.bottom, 48)
+            AnimatedBackdrop(seed: index, reduceMotion: reduceMotion)
+            if slide == .finale || slide == .topSong { Confetti(reduceMotion: reduceMotion) }
+            slideView.id(index)
+                .padding(.horizontal, 26).padding(.top, 84).padding(.bottom, 54)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Finale/empty carry real buttons (Share, Done); no tap zones there.
             if slide != .finale && slide != .empty { tapZones }
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 segments
-                HStack {
-                    Label("LastWave Wrapped", systemImage: "sparkles")
-                        .font(.subheadline.weight(.bold))
+                HStack(spacing: 10) {
+                    Label("LastWave Wrapped", systemImage: "sparkles").font(.subheadline.weight(.black))
                     Spacer()
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.headline.weight(.bold))
-                            .padding(10)
-                            .background(.white.opacity(0.16), in: .circle)
+                    if !topTracks.isEmpty {
+                        Button { toggleMute() } label: {
+                            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .font(.headline.weight(.bold)).padding(10)
+                                .background(.white.opacity(0.18), in: .circle)
+                        }.accessibilityLabel(muted ? "Unmute Wrapped music" : "Mute Wrapped music")
                     }
-                    .accessibilityLabel("Close Wrapped")
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.headline.weight(.bold)).padding(10)
+                            .background(.white.opacity(0.18), in: .circle)
+                    }.accessibilityLabel("Close Wrapped")
                 }
                 Spacer()
+                if let current = services.player.current, !muted {
+                    HStack(spacing: 8) {
+                        Image(systemName: "music.note").font(.caption.weight(.bold))
+                        Text(current.title).font(.caption.weight(.bold)).lineLimit(1)
+                        EqualizerBars()
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.black.opacity(0.28), in: .capsule)
+                    .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
+                }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
+            .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 18)
         }
         .foregroundStyle(.white)
         .statusBarHidden()
-        .gesture(
-            DragGesture(minimumDistance: 60)
-                .onEnded { value in
-                    if value.translation.width < -60 { advance() }
-                    if value.translation.width > 60 { back() }
-                }
-        )
+        .gesture(DragGesture(minimumDistance: 60).onEnded { v in
+            if v.translation.width < -60 { advance() }
+            if v.translation.width > 60 { back() }
+        })
         .task(id: "\(index)-\(held)") { await runTimer() }
-        .sensoryFeedback(.impact(weight: .light), trigger: index)
+        .task(id: index) { await revealCountdown() }
+        .sensoryFeedback(.impact(weight: .medium), trigger: index)
+        .onAppear { startMusic() }
+        .onDisappear { restoreMusic() }
     }
 
-    // MARK: - Chrome
+    // MARK: Music
+
+    private func startMusic() {
+        guard !startedMusic, !topTracks.isEmpty else { return }
+        startedMusic = true
+        let player = services.player
+        previousTracks = player.queue.map(\.track)
+        previousIndex = player.currentIndex ?? 0
+        previousPosition = player.position
+        wasPlaying = player.isPlaying
+        player.play(Array(topTracks.prefix(5)), startingAt: 0)
+    }
+
+    private func restoreMusic() {
+        guard startedMusic else { return }
+        let player = services.player
+        if previousTracks.isEmpty {
+            player.pause()
+        } else {
+            player.play(previousTracks, startingAt: min(previousIndex, previousTracks.count - 1))
+            if previousPosition > 1 { player.seek(to: previousPosition) }
+            if !wasPlaying { player.pause() }
+        }
+        startedMusic = false
+    }
+
+    private func toggleMute() {
+        muted.toggle()
+        if muted { services.player.pause() } else { services.player.resume() }
+    }
+
+    // MARK: Chrome / navigation
 
     private var segments: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             ForEach(slides.indices, id: \.self) { i in
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(.white.opacity(0.3))
-                        Capsule().fill(.white)
-                            .frame(width: geo.size.width * fill(for: i))
+                        Capsule().fill(.white).frame(width: geo.size.width * (i < index ? 1 : i > index ? 0 : isLast ? 1 : progress))
                     }
-                }
-                .frame(height: 4)
+                }.frame(height: 4)
             }
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func fill(for i: Int) -> Double {
-        if i < index { return 1 }
-        if i > index { return 0 }
-        return isLast ? 1 : progress
+        }.accessibilityHidden(true)
     }
 
     private var tapZones: some View {
-        HStack(spacing: 0) {
-            zone { back() }
-            zone { advance() }
-        }
-        .padding(.top, 90)
-        .accessibilityHidden(true)
+        HStack(spacing: 0) { zone { back() }; zone { advance() } }
+            .padding(.top, 96).accessibilityHidden(true)
     }
 
     private func zone(_ action: @escaping () -> Void) -> some View {
-        Color.clear
-            .contentShape(.rect)
+        Color.clear.contentShape(.rect)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onTapGesture { action() }
-            .onLongPressGesture(minimumDuration: 0.25, pressing: { pressing in
-                held = pressing
-            }, perform: {})
+            .onLongPressGesture(minimumDuration: 0.25, pressing: { held = $0 }, perform: {})
     }
-
-    private var background: some View {
-        let palettes: [[Color]] = [
-            [Color.waveAccent, .purple],
-            [.indigo, Color.waveAccent],
-            [.pink, .orange],
-            [.purple, .blue],
-            [.teal, Color.waveAccent],
-            [.orange, .pink],
-            [.blue, .purple],
-            [Color.waveAccent, .black],
-            [.gray, .black],
-        ]
-        let colors = palettes[min(index, palettes.count - 1)]
-        return ZStack {
-            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-            Circle().fill(.white.opacity(0.14)).frame(width: 340).offset(x: 150, y: -260)
-            Circle().strokeBorder(.white.opacity(0.18), lineWidth: 2).frame(width: 260).offset(x: -170, y: 300)
-            Color.black.opacity(0.18)
-        }
-        .ignoresSafeArea()
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: index)
-    }
-
-    // MARK: - Navigation / timer
 
     private func advance() {
         guard !isLast else { return }
-        withAnimation(reduceMotion ? nil : .spring(duration: 0.45)) { index += 1 }
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.22)) { index += 1 }
         progress = 0
     }
 
     private func back() {
         guard index > 0 else { return }
-        withAnimation(reduceMotion ? nil : .spring(duration: 0.45)) { index -= 1 }
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.22)) { index -= 1 }
         progress = 0
     }
 
     private func runTimer() async {
         guard !isLast, !held else { return }
+        let duration = slide == .countdown ? 8.0 : 5.5
         while progress < 1 {
             try? await Task.sleep(for: .milliseconds(50))
             if Task.isCancelled || held { return }
-            progress = min(1, progress + 0.01) // ~5 seconds per slide
+            progress = min(1, progress + 0.05 / duration)
         }
         advance()
     }
 
-    // MARK: - Slides
+    private func revealCountdown() async {
+        revealed = 0
+        guard slide == .countdown else { return }
+        let count = min(5, stats.top[.songs]?.count ?? 0)
+        for step in 1...max(count, 1) {
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 60 : 850))
+            if Task.isCancelled { return }
+            withAnimation(.spring(duration: 0.55, bounce: 0.3)) { revealed = step }
+        }
+    }
 
-    @ViewBuilder
-    private var slideView: some View {
+    // MARK: Slides
+
+    @ViewBuilder private var slideView: some View {
         switch slide {
         case .empty:
             StorySlide {
-                Image(systemName: "music.note").font(.system(size: 64, weight: .bold))
-                Text("Nothing played yet").waveFont(.display)
-                Text("Play some songs and your Wrapped will write itself.")
-                    .font(.title3).foregroundStyle(.white.opacity(0.85))
+                Image(systemName: "music.note").font(.system(size: 72, weight: .black))
+                giant("Nothing\nyet")
+                Text("Play some songs and your Wrapped will write itself.").font(.title3)
                 doneButton
             }
         case .intro:
             StorySlide {
-                Text("Your").font(.title.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
-                Text("\(period)\nWrapped").waveFont(.hero).multilineTextAlignment(.center)
-                Text("\(counted(stats.total.plays, "play")) · \(counted(stats.songCount, "song")) · \(counted(stats.artistCount, "artist"))")
-                    .font(.headline).foregroundStyle(.white.opacity(0.9))
-                Text("Tap to continue").font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                Marquee(text: "YOUR \(period.uppercased()) WRAPPED • LASTWAVE • ")
+                giant("Your\n\(period)\nWrapped")
+                glassPill("\(counted(stats.total.plays, "play")) · \(counted(stats.songCount, "song")) · \(counted(stats.artistCount, "artist"))")
+                if !topTracks.isEmpty {
+                    Label("Sound on — your top songs are playing", systemImage: "speaker.wave.2.fill")
+                        .font(.headline)
+                }
             }
         case .minutes:
             StorySlide {
-                Text("You listened for").font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                eyebrow("You listened for")
                 if stats.total.hasTime {
                     CountUp(value: Int(stats.total.time / 60))
-                    Text("minutes").waveFont(.display)
-                    Text("That is \(listeningTime(stats.total.time)) of music.")
-                        .font(.headline).foregroundStyle(.white.opacity(0.9))
+                    giant("minutes")
+                    Text("That is \(listeningTime(stats.total.time)) of music.").font(.title3.weight(.semibold))
                 } else {
                     CountUp(value: stats.total.plays)
-                    Text("plays").waveFont(.display)
+                    giant("plays")
                 }
-                if let change = stats.changeText {
-                    glassPill(change)
+                if let change = stats.changeText { glassPill(change) }
+            }
+        case .mosaic:
+            StorySlide {
+                eyebrow("The covers of your \(period.lowercased())")
+                let songs = Array((stats.top[.songs] ?? []).prefix(9))
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
+                        Artwork(url: song.artworkURL, track: song.track)
+                            .rotationEffect(.degrees(i % 2 == 0 ? -2 : 2))
+                            .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+                    }
                 }
+                glassPill("Your most-played artwork, all in one place")
             }
         case .topSong:
             if let song = stats.top[.songs]?.first {
                 StorySlide {
-                    Text("Your top song").font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
-                    Artwork(url: song.artworkURL, side: 250, track: song.track)
-                        .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
-                    Text(song.title).waveFont(.display).multilineTextAlignment(.center).lineLimit(3)
-                    if let subtitle = song.subtitle {
-                        Text(subtitle).font(.title3).foregroundStyle(.white.opacity(0.85))
-                    }
-                    glassPill("Played \(counted(song.plays, "time"))")
+                    eyebrow("Your number one song")
+                    Artwork(url: song.artworkURL, side: 270, track: song.track)
+                        .shadow(color: .black.opacity(0.45), radius: 30, y: 16)
+                    giant(song.title)
+                    if let subtitle = song.subtitle { Text(subtitle).font(.title2.weight(.semibold)) }
+                    glassPill("Played \(counted(song.plays, "time")) — and playing right now")
+                }
+            }
+        case .vinyl:
+            if let song = stats.top[.songs]?.first {
+                StorySlide {
+                    eyebrow("On repeat, on vinyl")
+                    VinylArtwork(url: song.artworkURL, track: song.track, spinning: !muted && !reduceMotion)
+                    Text(song.title).font(.title.weight(.black)).multilineTextAlignment(.center).lineLimit(2)
+                    glassPill("Side A: your \(period.lowercased())")
                 }
             }
         case .topArtist:
             if let artist = stats.top[.artists]?.first {
                 StorySlide {
-                    Text("Your top artist").font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
-                    Artwork(url: artist.artworkURL, side: 230, isCircle: true)
-                        .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
-                    Text(artist.title).waveFont(.hero).multilineTextAlignment(.center).lineLimit(2)
+                    eyebrow("Your top artist")
+                    Artwork(url: artist.artworkURL, side: 240, isCircle: true)
+                        .overlay { Circle().stroke(.white.opacity(0.5), lineWidth: 3) }
+                        .shadow(color: .black.opacity(0.45), radius: 30, y: 16)
+                    giant(artist.title)
                     glassPill("\(counted(artist.plays, "play")) this \(period.lowercased())")
                 }
             }
-        case .topFive:
+        case .countdown:
             StorySlide(alignment: .leading) {
-                Text("Your top 5").waveFont(.display)
-                if let songs = stats.top[.songs], songs.count >= 2 {
-                    Text("SONGS").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.75))
-                    ForEach(Array(songs.prefix(5).enumerated()), id: \.element.id) { rank, song in
-                        rankRow(rank + 1, song.title, song.subtitle, song.plays)
+                eyebrow("The countdown")
+                giant("Top 5")
+                let songs = Array((stats.top[.songs] ?? []).prefix(5))
+                ForEach(Array(songs.enumerated()), id: \.element.id) { rank, song in
+                    if rank < revealed {
+                        rankRow(rank + 1, song)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
-                if let artists = stats.top[.artists], artists.count >= 2 {
-                    Text("ARTISTS").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.75))
-                    ForEach(Array(artists.prefix(5).enumerated()), id: \.element.id) { rank, artist in
-                        rankRow(rank + 1, artist.title, nil, artist.plays)
-                    }
+                if revealed < songs.count {
+                    Text("Revealing…").font(.headline).foregroundStyle(.white.opacity(0.8))
                 }
             }
         case .persona:
             if let part = stats.dayParts.max(by: { $0.value < $1.value }) {
                 StorySlide {
-                    Image(systemName: part.key.symbol).font(.system(size: 72, weight: .bold))
-                    Text("You are a").font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
-                    Text(part.key.listener).waveFont(.hero).multilineTextAlignment(.center)
-                    glassPill("\(Int((part.value * 100).rounded()))% of your plays happen in the \(part.key.title.lowercased())")
+                    Image(systemName: part.key.symbol).font(.system(size: 84, weight: .black))
+                    eyebrow("You are a")
+                    giant(part.key.listener)
+                    glassPill("\(Int((part.value * 100).rounded()))% of plays in the \(part.key.title.lowercased())")
                     if let hour = stats.busiestHour {
-                        Text("Busiest hour: \(hourName(hour))").font(.headline).foregroundStyle(.white.opacity(0.9))
+                        Text("Busiest hour: \(hourName(hour))").font(.title3.weight(.semibold))
                     }
                 }
             }
         case .streak:
             StorySlide {
-                Image(systemName: "flame.fill").font(.system(size: 64, weight: .bold))
+                Image(systemName: "flame.fill").font(.system(size: 72, weight: .black))
                 CountUp(value: stats.activeDays)
-                Text("active days").waveFont(.display)
-                if stats.longestStreak.days > 1 {
-                    glassPill("Longest streak: \(stats.longestStreak.days) days in a row")
-                }
+                giant("active\ndays")
+                if stats.longestStreak.days > 1 { glassPill("Longest streak: \(stats.longestStreak.days) days") }
                 if stats.currentStreak.days > 1 {
-                    Text("Current streak: \(stats.currentStreak.days) days")
-                        .font(.headline).foregroundStyle(.white.opacity(0.9))
+                    Text("Current streak: \(stats.currentStreak.days) days").font(.title3.weight(.semibold))
                 }
-                if let best = stats.bestDay {
-                    Text("Biggest day: \(counted(best.totals.plays, "play"))")
-                        .font(.headline).foregroundStyle(.white.opacity(0.9))
+            }
+        case .busiest:
+            if let best = stats.bestDay {
+                StorySlide {
+                    eyebrow("Your biggest listening day")
+                    CountUp(value: best.totals.plays)
+                    giant("plays\nin a day")
+                    glassPill(best.start.formatted(date: .complete, time: .omitted))
                 }
             }
         case .finale:
             StorySlide {
-                Text("That is your \(period) Wrapped").waveFont(.display).multilineTextAlignment(.center)
+                Marquee(text: "THAT'S A WRAP • SHARE IT • ")
+                giant("That's\na wrap")
                 WrappedCard(stats: stats)
                 doneButton
             }
         }
     }
 
-    private func rankRow(_ rank: Int, _ title: String, _ subtitle: String?, _ plays: Int) -> some View {
+    private func giant(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 58, weight: .black, design: .rounded))
+            .multilineTextAlignment(.center)
+            .lineLimit(3)
+            .minimumScaleFactor(0.55)
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+    }
+
+    private func eyebrow(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.headline.weight(.black))
+            .tracking(2)
+            .foregroundStyle(.white.opacity(0.88))
+    }
+
+    private func rankRow(_ rank: Int, _ song: ListeningStats.TopItem) -> some View {
         HStack(spacing: 12) {
-            Text("\(rank)").waveFont(.number).frame(width: 34)
+            Text("\(rank)").font(.system(size: 34, weight: .black, design: .rounded)).frame(width: 40)
+            Artwork(url: song.artworkURL, side: 52, track: song.track)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.headline).lineLimit(1)
-                if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(1) }
+                Text(song.title).font(.headline).lineLimit(1)
+                if let subtitle = song.subtitle {
+                    Text(subtitle).font(.subheadline).foregroundStyle(.white.opacity(0.78)).lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
-            Text(counted(plays, "play")).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+            Text(counted(song.plays, "play")).font(.subheadline.weight(.bold))
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(.white.opacity(0.14), in: .rect(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1)
-        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(.white.opacity(0.16), in: .rect(cornerRadius: 20, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(.white.opacity(0.28), lineWidth: 1) }
     }
 
     private func glassPill(_ text: String) -> some View {
-        Text(text)
-            .font(.headline)
-            .multilineTextAlignment(.center)
+        Text(text).font(.headline).multilineTextAlignment(.center)
             .padding(.horizontal, 18).padding(.vertical, 10)
-            .background(.white.opacity(0.16), in: .capsule)
-            .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
+            .background(.white.opacity(0.18), in: .capsule)
+            .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
     }
 
     private var doneButton: some View {
         Button("Done") { dismiss() }
-            .font(.headline.weight(.bold))
-            .foregroundStyle(.black)
-            .padding(.horizontal, 34).padding(.vertical, 14)
+            .font(.headline.weight(.black)).foregroundStyle(.black)
+            .padding(.horizontal, 38).padding(.vertical, 15)
             .background(.white, in: .capsule)
-            .accessibilityLabel("Done, close Wrapped")
     }
 }
 
-/// Staggered entrance wrapper for one slide's content.
+// MARK: - Animated pieces
+
+private struct AnimatedBackdrop: View {
+    let seed: Int
+    let reduceMotion: Bool
+    var body: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30.0)) { timeline in
+            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                let base = Double(seed) * 0.13
+                let colors = [
+                    Color(hue: (base + t * 0.01).truncatingRemainder(dividingBy: 1), saturation: 0.85, brightness: 0.75),
+                    Color(hue: (base + 0.22 + t * 0.008).truncatingRemainder(dividingBy: 1), saturation: 0.9, brightness: 0.55),
+                    Color(hue: (base + 0.48).truncatingRemainder(dividingBy: 1), saturation: 0.8, brightness: 0.35),
+                ]
+                context.fill(Path(CGRect(origin: .zero, size: size)),
+                             with: .linearGradient(Gradient(colors: colors),
+                                                   startPoint: .zero,
+                                                   endPoint: CGPoint(x: size.width, y: size.height)))
+                // Drifting glow orbs + floating particles.
+                for i in 0..<46 {
+                    let fx = fract(sin(Double(i) * 12.9898) * 43758.5453)
+                    let fy = fract(sin(Double(i) * 78.233) * 12543.21)
+                    let drift = reduceMotion ? 0 : sin(t * 0.35 + Double(i)) * 14
+                    let rise = reduceMotion ? 0 : (t * (6 + Double(i % 5) * 2)).truncatingRemainder(dividingBy: size.height + 40)
+                    let x = fx * size.width + drift
+                    var y = fy * size.height - rise
+                    if y < -20 { y += size.height + 40 }
+                    let r = i < 7 ? 52.0 + Double(i * 9) : 2.0 + Double(i % 4)
+                    let opacity = i < 7 ? 0.14 : 0.5
+                    context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                                 with: .color(.white.opacity(opacity)))
+                }
+            }
+            .overlay(Color.black.opacity(0.16))
+        }
+        .ignoresSafeArea()
+    }
+    private func fract(_ v: Double) -> Double { v - floor(v) }
+}
+
+private struct Confetti: View {
+    let reduceMotion: Bool
+    var body: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30.0)) { timeline in
+            let t = reduceMotion ? 2.0 : timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                for i in 0..<90 {
+                    let fx = fract(sin(Double(i) * 91.7) * 24634.6)
+                    let speed = 55 + Double(i % 7) * 16
+                    let y = (t * speed + Double(i * 47)).truncatingRemainder(dividingBy: size.height + 30) - 15
+                    let x = fx * size.width + sin(t * 2 + Double(i)) * 18
+                    let hue = fract(Double(i) * 0.618)
+                    let rect = CGRect(x: x, y: y, width: 7, height: 11)
+                    context.fill(Path(roundedRect: rect, cornerRadius: 2),
+                                 with: .color(Color(hue: hue, saturation: 0.85, brightness: 1).opacity(0.9)))
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+    private func fract(_ v: Double) -> Double { v - floor(v) }
+}
+
+private struct Marquee: View {
+    let text: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30.0)) { timeline in
+            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+            let offset = -CGFloat((t * 55).truncatingRemainder(dividingBy: 320))
+            Text(String(repeating: text, count: 4))
+                .font(.headline.weight(.black)).tracking(2)
+                .lineLimit(1).fixedSize()
+                .offset(x: offset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
+                .opacity(0.85)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct VinylArtwork: View {
+    let url: URL?
+    let track: Track?
+    let spinning: Bool
+    var body: some View {
+        TimelineView(.animation(minimumInterval: spinning ? 1.0 / 30.0 : 1)) { timeline in
+            let angle = spinning ? timeline.date.timeIntervalSinceReferenceDate * 28 : 0
+            ZStack {
+                Circle().fill(.black).frame(width: 292, height: 292)
+                ForEach([268.0, 238.0, 208.0], id: \.self) { d in
+                    Circle().stroke(.white.opacity(0.14), lineWidth: 1).frame(width: d, height: d)
+                }
+                Artwork(url: url, side: 172, isCircle: true, track: track)
+                Circle().fill(.white).frame(width: 20, height: 20)
+                Circle().fill(.black).frame(width: 7, height: 7)
+            }
+            .rotationEffect(.degrees(angle.truncatingRemainder(dividingBy: 360)))
+            .shadow(color: .black.opacity(0.5), radius: 30, y: 18)
+        }
+    }
+}
+
+private struct EqualizerBars: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 2.5) {
+                ForEach(0..<4, id: \.self) { i in
+                    Capsule().fill(.white)
+                        .frame(width: 3, height: 5 + 8 * abs(sin(t * 5 + Double(i) * 1.3)))
+                }
+            }
+            .frame(height: 14)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 private struct StorySlide<Content: View>: View {
     var alignment: HorizontalAlignment = .center
     @ViewBuilder var content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
-
     var body: some View {
-        VStack(alignment: alignment, spacing: 18) { content }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment == .center ? .center : .leading)
+        VStack(alignment: alignment, spacing: 20) { content }
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: alignment == .center ? .center : .leading)
             .opacity(shown ? 1 : 0)
-            .scaleEffect(shown || reduceMotion ? 1 : 0.92)
-            .offset(y: shown || reduceMotion ? 0 : 36)
+            .scaleEffect(shown || reduceMotion ? 1 : 0.9)
+            .offset(y: shown || reduceMotion ? 0 : 44)
             .onAppear {
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.65, bounce: 0.18)) { shown = true }
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.7, bounce: 0.24)) { shown = true }
             }
     }
 }
 
-/// Big number that counts up on appear.
 private struct CountUp: View {
     let value: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = 0
-
     var body: some View {
         Text(shown.formatted())
-            .waveFont(.hero)
+            .font(.system(size: 96, weight: .black, design: .rounded))
+            .minimumScaleFactor(0.5).lineLimit(1)
             .contentTransition(.numericText(value: Double(shown)))
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
             .task {
                 guard value > 0, !reduceMotion else { shown = value; return }
-                let steps = 40
-                for step in 1...steps {
+                for step in 1...46 {
                     if Task.isCancelled { return }
-                    let fraction = Double(step) / Double(steps)
+                    let f = Double(step) / 46
                     withAnimation(.easeOut(duration: 0.05)) {
-                        shown = Int((Double(value) * (1 - pow(1 - fraction, 3))).rounded())
+                        shown = Int((Double(value) * (1 - pow(1 - f, 3))).rounded())
                     }
                     try? await Task.sleep(for: .milliseconds(30))
                 }
