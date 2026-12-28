@@ -78,7 +78,7 @@ struct ExploreView: View {
     private func cat(_ t:String,_ s:String,_ a:@escaping ()->Void) -> some View {
         Button(action:a){ VStack(spacing:8){ Image(systemName:s).font(.title3.weight(.bold)).foregroundStyle(Color.waveAccent); Text(t).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }.frame(maxWidth:.infinity).waveCard(padding:14) }.buttonStyle(.plain)
     }
-    private func search(_ q:String){ navigator.searchQuery=q; navigator.tab=.search }
+    private func search(_ q:String){ navigator.searchQuery = q; navigator.tab = .search }
     private func load() async {
         if let page = try? await services.catalog.home(continuation:nil) { shelves = page.shelves }
         loaded = true
