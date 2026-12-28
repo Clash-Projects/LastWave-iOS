@@ -50,6 +50,7 @@ final class UpdateChecker {
     private(set) var downloadProgress: Double?
     private(set) var downloadedIPA: URL?
     private(set) var downloadError: String?
+    private(set) var notice: String?
 
     var autoCheckEnabled: Bool {
         didSet { UserDefaults.standard.set(autoCheckEnabled, forKey: Self.autoKey) }
@@ -58,7 +59,15 @@ final class UpdateChecker {
     private static let autoKey = "updates.autoCheck"
     private static let lastCheckKey = "updates.lastCheck"
     private static let cachedReleaseKey = "updates.cachedRelease"
-    private static let endpoint = URL(string: "https://api.github.com/repos/leonfeeney1/LastWave-iOS/releases/latest")!
+    /// Primary source: the releases Atom feed. It is served by github.com,
+    /// not api.github.com, so it does not count against the unauthenticated
+    /// API limit (60 requests/hour per IP, shared across carrier NAT).
+    private static let feedEndpoint = URL(string: "https://github.com/leonfeeney1/LastWave-iOS/releases.atom")!
+    /// Fallback only, used if the feed cannot be read.
+    private static let apiEndpoint = URL(string: "https://api.github.com/repos/leonfeeney1/LastWave-iOS/releases/latest")!
+    private static let feedETagKey = "updates.feedETag"
+    private static let apiETagKey = "updates.apiETag"
+    private static let throttle: TimeInterval = 6 * 60 * 60
     static let forkURL = URL(string: "https://github.com/leonfeeney1/LastWave-iOS")!
     static let releasesURL = URL(string: "https://github.com/leonfeeney1/LastWave-iOS/releases")!
 
@@ -77,47 +86,147 @@ final class UpdateChecker {
 
     private init() {
         autoCheckEnabled = UserDefaults.standard.object(forKey: Self.autoKey) as? Bool ?? true
-        if let data = UserDefaults.standard.data(forKey: Self.cachedReleaseKey),
-           let release = try? JSONDecoder().decode(Release.self, from: data),
-           Self.isNewer(release.version, than: currentVersion) {
-            state = .available(release)
+        if let release = Self.cachedRelease() {
+            state = Self.isNewer(release.version, than: currentVersion)
+                ? .available(release) : .upToDate(release)
         }
     }
 
-    /// Launch check: at most once a day, only when the toggle is on.
+    /// Launch check: at most once per throttle window, only when the toggle is on.
     func checkIfDue() async {
         guard autoCheckEnabled else { return }
-        let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
-        guard Date().timeIntervalSince1970 - last > 24 * 60 * 60 else { return }
-        await check()
+        guard !recentlyChecked else { return }
+        await check(force: true)
     }
 
-    func check() async {
+    private var recentlyChecked: Bool {
+        let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
+        return last > 0 && Date().timeIntervalSince1970 - last < Self.throttle
+    }
+
+    private static func cachedRelease() -> Release? {
+        guard let data = UserDefaults.standard.data(forKey: cachedReleaseKey) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(Release.self, from: data)
+    }
+
+    func check(force: Bool = false) async {
         guard state != .checking else { return }
+        // Manual taps inside the window reuse the saved result instead of
+        // hitting GitHub again.
+        if !force, recentlyChecked, Self.cachedRelease() != nil {
+            notice = "Checked recently — showing the saved result. A fresh check runs automatically within a few hours."
+            return
+        }
         state = .checking
         downloadError = nil
+        notice = nil
         do {
-            var request = URLRequest(url: Self.endpoint)
+            let release = try await fetchFromFeed()
+            apply(release)
+        } catch UpdateError.notModified {
+            if let cached = Self.cachedRelease() { apply(cached) } else { await checkViaAPI() }
+        } catch {
+            await checkViaAPI()
+        }
+    }
+
+    private func apply(_ release: Release) {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        if let cached = try? encoder.encode(release) {
+            UserDefaults.standard.set(cached, forKey: Self.cachedReleaseKey)
+        }
+        state = Self.isNewer(release.version, than: currentVersion)
+            ? .available(release) : .upToDate(release)
+    }
+
+    private enum UpdateError: Error { case notModified, badResponse }
+
+    /// Reads the latest entry from the Atom feed and builds the IPA asset
+    /// URL from the release naming pattern, sizing it with a HEAD request.
+    private func fetchFromFeed() async throws -> Release {
+        var request = URLRequest(url: Self.feedEndpoint)
+        request.setValue("LastWave", forHTTPHeaderField: "User-Agent")
+        if let etag = UserDefaults.standard.string(forKey: Self.feedETagKey) {
+            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw UpdateError.badResponse }
+        if http.statusCode == 304 { throw UpdateError.notModified }
+        guard http.statusCode == 200, let entry = AtomFeedParser.parse(data) else {
+            throw UpdateError.badResponse
+        }
+        if let etag = http.value(forHTTPHeaderField: "ETag") {
+            UserDefaults.standard.set(etag, forKey: Self.feedETagKey)
+        }
+        let version = entry.tag.hasPrefix("v") ? String(entry.tag.dropFirst()) : entry.tag
+        let assetName = "LastWave-\(version).ipa"
+        let assetURL = URL(string: "https://github.com/leonfeeney1/LastWave-iOS/releases/download/\(entry.tag)/\(assetName)")!
+        var assets: [Release.Asset] = []
+        if let size = try? await headSize(of: assetURL) {
+            assets = [Release.Asset(name: assetName, browserDownloadURL: assetURL, size: size)]
+        }
+        return Release(tagName: entry.tag, name: entry.title, body: entry.notes,
+                       htmlURL: entry.link, publishedAt: entry.updated, assets: assets)
+    }
+
+    private func headSize(of url: URL) async throws -> Int64 {
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.setValue("LastWave", forHTTPHeaderField: "User-Agent")
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            throw UpdateError.badResponse
+        }
+        return max(response.expectedContentLength, 0)
+    }
+
+    /// API fallback with ETag caching: a 304 costs no rate-limit budget and
+    /// reuses the saved release.
+    private func checkViaAPI() async {
+        do {
+            var request = URLRequest(url: Self.apiEndpoint)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             request.setValue("LastWave", forHTTPHeaderField: "User-Agent")
+            if let etag = UserDefaults.standard.string(forKey: Self.apiETagKey) {
+                request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+            }
             let (data, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                state = .failed(http.statusCode == 403
-                    ? "GitHub rate limit reached. Try again in a while."
-                    : "GitHub answered \(http.statusCode). Try again later.")
+            guard let http = response as? HTTPURLResponse else { throw UpdateError.badResponse }
+            if http.statusCode == 304, let cached = Self.cachedRelease() {
+                apply(cached)
                 return
+            }
+            if http.statusCode == 403 || http.statusCode == 429 {
+                fail("GitHub is busy right now — the shared network limit was reached. Nothing is wrong with the app; try again in a little while.")
+                return
+            }
+            guard http.statusCode == 200 else {
+                fail("GitHub answered \(http.statusCode). Try again later.")
+                return
+            }
+            if let etag = http.value(forHTTPHeaderField: "ETag") {
+                UserDefaults.standard.set(etag, forKey: Self.apiETagKey)
             }
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            let release = try decoder.decode(Release.self, from: data)
-            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
-            if let cached = try? JSONEncoder().encode(release) {
-                UserDefaults.standard.set(cached, forKey: Self.cachedReleaseKey)
-            }
-            state = Self.isNewer(release.version, than: currentVersion)
-                ? .available(release) : .upToDate(release)
+            apply(try decoder.decode(Release.self, from: data))
         } catch {
-            state = .failed("Could not reach GitHub. Check your connection and try again.")
+            fail("Could not reach GitHub. Check your connection and try again.")
+        }
+    }
+
+    /// On failure, keep showing the saved result when there is one.
+    private func fail(_ message: String) {
+        if let cached = Self.cachedRelease() {
+            state = Self.isNewer(cached.version, than: currentVersion)
+                ? .available(cached) : .upToDate(cached)
+            notice = message
+        } else {
+            state = .failed(message)
         }
     }
 
@@ -302,6 +411,11 @@ struct AboutSection: View {
                 .font(.footnote)
                 .foregroundStyle(Color.waveSecondary)
         }
+        if let notice = checker.notice {
+            Label(notice, systemImage: "clock.arrow.circlepath")
+                .font(.footnote)
+                .foregroundStyle(Color.waveSecondary)
+        }
         if let downloadError = checker.downloadError {
             Label(downloadError, systemImage: "exclamationmark.triangle.fill")
                 .font(.footnote)
@@ -374,5 +488,97 @@ struct AboutSection: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Minimal Atom parser for the GitHub releases feed: first entry only.
+private final class AtomFeedParser: NSObject, XMLParserDelegate {
+    struct Entry {
+        let tag: String
+        let title: String?
+        let notes: String?
+        let link: URL
+        let updated: Date?
+    }
+
+    private var inEntry = false
+    private var finished = false
+    private var text = ""
+    private var title: String?
+    private var content: String?
+    private var link: URL?
+    private var updated: Date?
+
+    static func parse(_ data: Data) -> Entry? {
+        let parser = AtomFeedParser()
+        let xml = XMLParser(data: data)
+        xml.delegate = parser
+        xml.parse()
+        guard let link = parser.link else { return nil }
+        let tag = link.lastPathComponent
+        guard !tag.isEmpty, tag != "releases" else { return nil }
+        return Entry(tag: tag, title: parser.title,
+                     notes: parser.content.map(plainText), link: link,
+                     updated: parser.updated)
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String,
+                namespaceURI: String?, qualifiedName qName: String?,
+                attributes attributeDict: [String: String] = [:]) {
+        guard !finished else { return }
+        if elementName == "entry" { inEntry = true }
+        guard inEntry else { return }
+        text = ""
+        if elementName == "link", attributeDict["rel"] == "alternate",
+           let href = attributeDict["href"] {
+            link = URL(string: href)
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        guard inEntry, !finished else { return }
+        text += string
+    }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String,
+                namespaceURI: String?, qualifiedName qName: String?) {
+        guard inEntry, !finished else { return }
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch elementName {
+        case "title": if title == nil { title = value }
+        case "content": content = text
+        case "updated":
+            let formatter = ISO8601DateFormatter()
+            updated = formatter.date(from: value)
+        case "entry":
+            finished = true
+            parser.abortParsing()
+        default: break
+        }
+        text = ""
+    }
+
+    /// Feed content is escaped HTML; flatten it to readable plain text.
+    private static func plainText(_ html: String) -> String {
+        var text = html
+        let breaks = ["</p>", "</li>", "</h1>", "</h2>", "</h3>", "<br>", "<br/>"]
+        for tag in breaks { text = text.replacingOccurrences(of: tag, with: "\n") }
+        text = text.replacingOccurrences(of: "<li>", with: "• ")
+        if let regex = try? NSRegularExpression(pattern: "<[^>]+>") {
+            text = regex.stringByReplacingMatches(
+                in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
+        }
+        let entities = ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"",
+                        "&#39;": "'", "&apos;": "'", "&nbsp;": " "]
+        for (entity, replacement) in entities {
+            text = text.replacingOccurrences(of: entity, with: replacement)
+        }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        var result: [String] = []
+        for line in lines where !(line.isEmpty && result.last?.isEmpty == true) {
+            result.append(line)
+        }
+        return result.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
