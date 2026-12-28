@@ -762,7 +762,7 @@ final class PlayerEngine: PlayerControlling {
         applyHeadphoneProfileIfRouteChanged()
         let headphones = SystemControls.headphones.flatMap { settings.headphones[$0] }
         for song in [song, upcoming].compactMap(\.self) {
-            song.equalizer.set(settings.equalizer, headphones: headphones, trackGain: settings.normalizeLoudness ? song.stream.gain ?? 0 : 0)
+            song.equalizer.set(settings.equalizer, headphones: headphones, trackGain: settings.normalizeLoudness ? song.stream.gain ?? 0 : 0, vocalCut: settings.vocalCut, stereoWidth: settings.stereoWidth)
         }
     }
 
@@ -780,7 +780,7 @@ final class PlayerEngine: PlayerControlling {
 
     private func watch() {
         withObservationTracking {
-            _ = (settings.equalizer, settings.headphones, settings.normalizeLoudness, settings.autoplay, settings.transition)
+            _ = (settings.equalizer, settings.headphones, settings.normalizeLoudness, settings.autoplay, settings.transition, settings.vocalCut, settings.stereoWidth)
             _ = list.current.map { library.isLiked($0.track.id) }
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in

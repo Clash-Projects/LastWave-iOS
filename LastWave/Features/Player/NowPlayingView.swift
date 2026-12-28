@@ -59,6 +59,11 @@ struct NowPlayingView: View {
                 .overlay { FrostedCover(url: track?.artworkURL) }
                 .overlay { if navigator.nowPlayingPanel == .lyrics { LyricsGlow(colors: colors).transition(.opacity) } }
                 .overlay { if fillsScreen { tallCanvas(over: palette) } }
+                .overlay {
+                    if canvas == nil, services.settings.showsCanvas, services.settings.canvasMotion, !reduceMotion {
+                        CoverMotion(url: track?.artworkURL)
+                    }
+                }
                 .ignoresSafeArea()
                 .animation(.smooth(duration: 0.8), value: palette)
         }
@@ -222,6 +227,7 @@ private struct TopButtons: View {
 
     @Environment(Navigator.self) private var navigator
     @State private var showingDNA = false
+    @State private var showingKaraoke = false
 
     var body: some View {
         HStack {
@@ -232,6 +238,7 @@ private struct TopButtons: View {
                 Menu("More", systemImage: "ellipsis") {
                     TrackMenu(track: track)
                     Button("Song DNA", systemImage: "waveform.path.ecg") { showingDNA = true }
+                    Button("Karaoke / Vocal Cut", systemImage: "mic.fill") { showingKaraoke = true }
                     Section {
                         Button("Jam", systemImage: "person.2.wave.2.fill") { navigator.open(.jam) }
                         SpeedPicker()
@@ -246,6 +253,7 @@ private struct TopButtons: View {
         .padding(.horizontal, Metrics.margin)
         .frame(height: Self.height)
         .sheet(isPresented: $showingDNA) { if let track { SongDNAView(track: track) } }
+        .sheet(isPresented: $showingKaraoke) { KaraokeSheet() }
     }
 }
 
@@ -434,5 +442,63 @@ private struct PlayerPanel: View {
         case .lyrics: LyricsPanel(track: track)
         case .queue: QueuePanel()
         }
+    }
+}
+
+/// Slow artwork-derived drift when no real Canvas loop exists for the song.
+/// Honest fallback: it is the cover moving, not a Spotify/Apple Canvas.
+private struct CoverMotion: View {
+    let url: URL?
+    @State private var drift = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            Artwork(url: url, hasCorners: false)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .scaleEffect(drift ? 1.18 : 1.05)
+                .offset(x: drift ? -18 : 18, y: drift ? 12 : -12)
+                .blur(radius: 28, opaque: true)
+                .opacity(0.35)
+                .clipped()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) { drift = true }
+        }
+    }
+}
+
+/// Karaoke controls: vocal cut + stereo width, applied live by the DSP chain.
+struct KaraokeSheet: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let settings = services.settings
+        NavigationStack {
+            WaveScrollPage {
+                ConnectedGroup(
+                    title: "Karaoke",
+                    footer: "Vocal Cut lowers centred vocals with mid-side processing and keeps the bass. It is not stem separation, so backing vocals and reverb remain."
+                ) {
+                    SliderRow(title: "Vocal Cut", value: Binding(get: { settings.vocalCut }, set: { settings.vocalCut = $0 }))
+                    SliderRow(title: "Stereo Width", value: Binding(get: { settings.stereoWidth }, set: { settings.stereoWidth = $0 }))
+                    Button("Reset") {
+                        settings.vocalCut = 0
+                        settings.stereoWidth = 0
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .navigationTitle("Karaoke")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }

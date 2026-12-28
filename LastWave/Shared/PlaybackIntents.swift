@@ -4,11 +4,17 @@ import AppIntents
 // where the handler is registered, even when the button was tapped in a widget.
 
 enum PlaybackCommand: Sendable {
-    case togglePlayPause, next, previous, toggleLike
+    case togglePlayPause, next, previous, toggleLike, playLiked, openWrapped
+}
+
+extension Notification.Name {
+    static let lastWaveOpenWrapped = Notification.Name("LastWaveOpenWrapped")
 }
 
 @MainActor
 enum PlaybackCommandRouter {
+    /// Set when Wrapped was asked for before the shell existed (Siri cold launch).
+    static var pendingWrapped = false
     /// Set once by the app at launch. Returns after the command has taken effect.
     static var handler: (@MainActor @Sendable (PlaybackCommand) async -> Void)?
 }

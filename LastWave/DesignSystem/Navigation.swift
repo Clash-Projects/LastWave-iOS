@@ -12,10 +12,46 @@ enum Route: Hashable {
     case userPlaylist(UserPlaylist.ID)
     case likedSongs, history, downloads, savedAlbums, savedArtists
     case settings, profile, addons, equalizer, headphones, mixing, scrobbling, accounts, importing
+    case settingsFolder(SettingsFolder)
     /// Playlists of a connected account, to import from.
     case accountPlaylists(MusicService)
     case podcasts, recognition, jam, stats
     case podcast(PodcastShow)
+}
+
+/// Settings folders, BitChord-style: one row per folder, subpage per folder.
+enum SettingsFolder: String, CaseIterable, Hashable {
+    case playback, audio, library, appearance, integrations, about
+    var title: String {
+        switch self {
+        case .playback: "Playback"
+        case .audio: "Audio"
+        case .library: "Library & Downloads"
+        case .appearance: "Appearance"
+        case .integrations: "Integrations"
+        case .about: "Updates & About"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .playback: "play.circle.fill"
+        case .audio: "slider.horizontal.3"
+        case .library: "square.stack.fill"
+        case .appearance: "paintpalette.fill"
+        case .integrations: "puzzlepiece.extension.fill"
+        case .about: "arrow.down.circle.fill"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .playback: "Gestures, covers, lyrics, Live Activities"
+        case .audio: "Quality, equalizer, Automix, spatial"
+        case .library: "Downloads, Smart Cache, backup"
+        case .appearance: "Theme and app icon"
+        case .integrations: "Accounts, addons, scrobbling, Jam"
+        case .about: "Version, updates, credits"
+        }
+    }
 }
 
 /// Where the user is. Views get it with `@Environment(Navigator.self)`.
@@ -84,6 +120,7 @@ extension View {
             case .savedAlbums: SavedAlbumsView()
             case .savedArtists: SavedArtistsView()
             case .settings: SettingsView()
+            case .settingsFolder(let folder): SettingsFolderView(folder: folder)
             case .profile: ProfileView()
             case .addons: AddonsView()
             case .equalizer: EqualizerView()

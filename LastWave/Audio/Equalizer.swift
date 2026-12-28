@@ -48,13 +48,17 @@ final class EqualizerControl: Sendable {
     fileprivate struct State {
         var filters = [SoundFilter](repeating: .flat, count: EqualizerControl.bands)
         var gain = 0.0
+        /// Karaoke vocal cut 0...1 (mid-side, bass preserved).
+        var vocalCut = 0.0
+        /// Stereo widening 0...1.
+        var stereoWidth = 0.0
         var version: UInt32 = 1
     }
 
     /// The audio thread only ever tries this lock, so it never waits for the main actor.
     fileprivate let state = OSAllocatedUnfairLock(initialState: State())
 
-    func set(_ settings: EqualizerSettings, headphones: HeadphoneProfile? = nil, trackGain: Double) {
+    func set(_ settings: EqualizerSettings, headphones: HeadphoneProfile? = nil, trackGain: Double, vocalCut: Double = 0, stereoWidth: Double = 0) {
         let bands = EqualizerSettings.frequencies.enumerated().map { index, frequency in
             // One octave wide.
             SoundFilter(
@@ -72,6 +76,8 @@ final class EqualizerControl: Sendable {
         state.withLock { state in
             state.filters.replaceSubrange(0..<Self.bands - 1, with: bands + corrections)
             state.gain = gain
+            state.vocalCut = vocalCut.isFinite ? min(max(vocalCut, 0), 1) : 0
+            state.stereoWidth = stereoWidth.isFinite ? min(max(stereoWidth, 0), 1) : 0
             state.version &+= 1
         }
     }
@@ -102,6 +108,10 @@ struct EqualizerProcessor {
     private var level: Float = 1
     private var targetLevel: Float = 1
     private var isActive = false
+    private var vocalCut = 0.0
+    private var stereoWidth = 0.0
+    /// Low-passed mid signal, so vocal cut keeps the bass.
+    private var midLow = 0.0
 
     init(control: EqualizerControl, sampleRate: Double, channels: Int) {
         self.control = control
@@ -135,14 +145,19 @@ struct EqualizerProcessor {
         guard isActive || level != 1, frames > 0 else { return }
 
         var channel = 0
+        var lanes: [(samples: UnsafeMutablePointer<Float>, stride: Int, count: Int)] = []
         for buffer in buffers {
             let stride = Int(buffer.mNumberChannels)
             guard let samples = buffer.mData?.assumingMemoryBound(to: Float.self), stride > 0 else { continue }
             let count = min(frames, Int(buffer.mDataByteSize) / (4 * stride))
             for lane in 0..<stride where channel < channels {
                 process(samples + lane, stride: stride, count: count, channel: channel)
+                lanes.append((samples + lane, stride, count))
                 channel += 1
             }
+        }
+        if lanes.count >= 2, vocalCut > 0.001 || stereoWidth > 0.001 {
+            stereoTransform(left: lanes[0], right: lanes[1])
         }
         level = targetLevel
     }
@@ -162,6 +177,9 @@ struct EqualizerProcessor {
         let gain = settings.gain
         targetLevel = gain == 0 ? 1 : Float(pow(10, gain / 20))
         if gain != 0 { isActive = true }
+        vocalCut = settings.vocalCut
+        stereoWidth = settings.stereoWidth
+        if vocalCut > 0.001 || stereoWidth > 0.001 { isActive = true }
     }
 
     private func process(_ samples: UnsafeMutablePointer<Float>, stride: Int, count: Int, channel: Int) {
@@ -184,6 +202,29 @@ struct EqualizerProcessor {
         for frame in 0..<count {
             samples[frame * stride] = Self.limit(samples[frame * stride] * (level + step * Float(frame + 1)))
         }
+    }
+
+    /// Mid-side vocal cut + widening. Honest karaoke: centred vocals drop,
+    /// bass (low-passed mid) and stereo detail stay. Not stem separation.
+    private mutating func stereoTransform(
+        left: (samples: UnsafeMutablePointer<Float>, stride: Int, count: Int),
+        right: (samples: UnsafeMutablePointer<Float>, stride: Int, count: Int)
+    ) {
+        let count = min(left.count, right.count)
+        guard count > 0, sampleRate > 0 else { return }
+        let alpha = 1 - exp(-2 * Double.pi * 200 / sampleRate)
+        let sideGain = 1 + stereoWidth
+        for frame in 0..<count {
+            let l = Double(left.samples[frame * left.stride])
+            let r = Double(right.samples[frame * right.stride])
+            let mid = (l + r) / 2
+            let side = (l - r) / 2 * sideGain
+            midLow += alpha * (mid - midLow)
+            let midOut = midLow + (1 - vocalCut) * (mid - midLow)
+            left.samples[frame * left.stride] = Self.limit(Float(midOut + side))
+            right.samples[frame * right.stride] = Self.limit(Float(midOut - side))
+        }
+        if !midLow.isFinite { midLow = 0 }
     }
 
     /// Untouched up to 0.9, then bends smoothly and never passes 1.

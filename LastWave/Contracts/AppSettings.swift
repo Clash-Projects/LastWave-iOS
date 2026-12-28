@@ -65,6 +65,12 @@ final class AppSettings {
     var showsCanvas: Bool { didSet { store.set(showsCanvas, forKey: "showsCanvas") } }
     /// Swipe cover for next/previous, double-tap or pinch for lyrics, shake for shuffle.
     var gesturePlayer: Bool { didSet { store.set(gesturePlayer, forKey: "gesturePlayer") } }
+    /// Animated artwork-derived motion when no real Canvas loop exists.
+    var canvasMotion: Bool { didSet { store.set(canvasMotion, forKey: "canvasMotion") } }
+    /// Karaoke vocal cut, 0...1. Mid-side reduction, not stem separation.
+    var vocalCut: Double { didSet { store.set(vocalCut, forKey: "vocalCut") } }
+    /// Stereo widening, 0...1.
+    var stereoWidth: Double { didSet { store.set(stereoWidth, forKey: "stereoWidth") } }
     /// What others in a Jam see.
     var jamName: String { didSet { store.set(jamName, forKey: "jamName") } }
     var profileSource: ProfileSource { didSet { store.set(profileSource.rawValue, forKey: "profileSource") } }
@@ -115,6 +121,9 @@ final class AppSettings {
         lyricsLanguage = store.string(forKey: "lyricsLanguage") ?? ""
         showsCanvas = flag("showsCanvas", true)
         gesturePlayer = flag("gesturePlayer", true)
+        canvasMotion = flag("canvasMotion", true)
+        vocalCut = min(max((store.object(forKey: "vocalCut") as? Double) ?? 0, 0), 1)
+        stereoWidth = min(max((store.object(forKey: "stereoWidth") as? Double) ?? 0, 0), 1)
         jamName = store.string(forKey: "jamName") ?? ""
         profileSource = value("profileSource", .youTube)
         profileName = store.string(forKey: "profileName") ?? ""

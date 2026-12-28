@@ -26,7 +26,16 @@ struct RootView: View {
             }
         }
         .onOpenURL { navigator.open($0, hasSong: services.player.current != nil) }
+        .onReceive(NotificationCenter.default.publisher(for: .lastWaveOpenWrapped)) { _ in openWrapped() }
+        .onAppear { if PlaybackCommandRouter.pendingWrapped { openWrapped() } }
         .task { await UpdateChecker.shared.checkIfDue() }
+    }
+
+    private func openWrapped() {
+        PlaybackCommandRouter.pendingWrapped = false
+        navigator.isNowPlayingOpen = false
+        navigator.tab = .home
+        navigator.paths[.home] = [.stats]
     }
 
     private var shell: some View {
@@ -141,8 +150,34 @@ extension Navigator {
             isNowPlayingOpen = false
             jamCode = JamLink.code(in: url.query() ?? "")
             if paths[tab]?.last != .jam { open(.jam) }
+        case _ where url.host() == "search":
+            isNowPlayingOpen = false
+            tab = .search
+            searchQuery = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "q" }?.value ?? ""
+        case _ where url.host() == "open":
+            // Share-sheet substitute: lastwave://open?url=<youtube link>.
+            // A real share extension needs its own signed target; this keeps
+            // ESign installs working. Extracts the video/playlist id as a search.
+            let inner = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "url" }?.value ?? ""
+            isNowPlayingOpen = false
+            tab = .search
+            searchQuery = Self.youtubeQuery(from: inner)
         default: break
         }
+    }
+
+    static func youtubeQuery(from text: String) -> String {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return text }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let video = items.first(where: { $0.name == "v" })?.value { return video }
+        if url.host()?.contains("youtu.be") == true {
+            let id = url.lastPathComponent
+            if !id.isEmpty, id != "/" { return id }
+        }
+        if let list = items.first(where: { $0.name == "list" })?.value { return list }
+        return text
     }
 
     private func openLibrary(_ route: Route) {

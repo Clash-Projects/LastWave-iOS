@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 /// Settings rows that save the library to a file and bring it back.
@@ -6,15 +7,17 @@ struct BackupGroup: View {
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
     @State private var backup: BackupFile?
+    @State private var shareURL: URL?
     @State private var isRestoring = false
     @State private var message: String?
 
     var body: some View {
         ConnectedGroup(
-            title: "Library", footer: "A backup holds your likes, playlists, saved albums and artists, and history. Logins and addons are left out."
+            title: "Library", footer: "A backup holds your likes, playlists, saved albums and artists, history, and settings. Logins and addons are left out. Share Backup sends the file anywhere, including Google Drive."
         ) {
             Button { navigator.open(.importing) } label: { row("Import Playlists", symbol: "square.and.arrow.down") }
             Button { backup = BackupFile(LibraryBackup(services.library)) } label: { row("Back Up", symbol: "arrow.up.doc") }
+            Button { shareURL = BackupShareFile.write(LibraryBackup(services.library)) } label: { row("Share Backup", symbol: "square.and.arrow.up") }
             Button { isRestoring = true } label: { row("Restore", symbol: "arrow.down.doc") }
         }
         .buttonStyle(.plain)
@@ -36,6 +39,9 @@ struct BackupGroup: View {
                 }
             }
         }
+        .sheet(item: Binding { shareURL.map(ShareItem.init) } set: { if $0 == nil { shareURL = nil } }) { item in
+            ShareSheet(url: item.url)
+        }
         .alert(message ?? "", isPresented: Binding { message != nil } set: { if !$0 { message = nil } }) {}
     }
 
@@ -55,7 +61,7 @@ struct BackupFile: FileDocument {
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: try JSONEncoder().encode(backup))
+        FileWrapper(regularFileWithContents: try JSONEncoder().encode(BackupEnvelope(library: backup, settings: SettingsSnapshot.capture())))
     }
 }
 
@@ -75,10 +81,79 @@ extension LibraryBackup {
     }
 
     init(data: Data) throws {
+        if let envelope = try? JSONDecoder().decode(BackupEnvelope.self, from: data) {
+            if let snapshot = envelope.settings { SettingsSnapshot.restore(snapshot) }
+            guard envelope.library.version == 1 else { throw LastWaveError.invalidInput("This backup is from a newer version of LastWave.") }
+            self = envelope.library
+            return
+        }
         guard let backup = try? JSONDecoder().decode(LibraryBackup.self, from: data) else {
             throw LastWaveError.invalidInput("This file is not a LastWave backup.")
         }
         guard backup.version == 1 else { throw LastWaveError.invalidInput("This backup is from a newer version of LastWave.") }
         self = backup
+    }
+}
+
+private struct ShareItem: Identifiable {
+    let url: URL
+    var id: String { url.absoluteString }
+}
+
+private struct ShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// Writes a backup to a temp file for the share sheet (Drive, Files, AirDrop).
+enum BackupShareFile {
+    static func write(_ backup: LibraryBackup) -> URL? {
+        let name = "LastWave Backup \(Date.now.formatted(.iso8601.year().month().day())).json"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        guard let data = try? JSONEncoder().encode(BackupEnvelope(library: backup, settings: SettingsSnapshot.capture())),
+              (try? data.write(to: url)) != nil else { return nil }
+        return url
+    }
+}
+
+/// New backups wrap the library with a settings snapshot; old plain
+/// LibraryBackup files still restore (see LibraryBackup.init(data:)).
+struct BackupEnvelope: Codable {
+    var library: LibraryBackup
+    var settings: [String: String]?
+}
+
+/// Known preference keys as strings, so restore needs no schema migration.
+/// Logins, tokens and addons are never included.
+enum SettingsSnapshot {
+    static let keys = [
+        "appearance", "wifiQuality", "cellularQuality", "downloadQuality", "downloadsOnCellular",
+        "smartCacheEnabled", "smartCacheCapMB", "autoplay", "transition", "crossfade",
+        "matchesBeats", "automixIntensity", "normalizeLoudness", "showRomanizedLyrics",
+        "translatesLyrics", "lyricsLanguage", "showsCanvas", "canvasMotion", "gesturePlayer",
+        "vocalCut", "stereoWidth", "liveActivities", "headphoneAutoApply",
+    ]
+
+    static func capture(store: UserDefaults = .standard) -> [String: String] {
+        var out: [String: String] = [:]
+        let bools: Set<String> = ["downloadsOnCellular", "smartCacheEnabled", "autoplay", "matchesBeats",
+            "normalizeLoudness", "showRomanizedLyrics", "translatesLyrics", "showsCanvas", "canvasMotion",
+            "gesturePlayer", "liveActivities", "headphoneAutoApply"]
+        for key in keys where store.object(forKey: key) != nil {
+            out[key] = bools.contains(key) ? "\(store.bool(forKey: key))" : "\(store.object(forKey: key)!)"
+        }
+        return out
+    }
+
+    static func restore(_ snapshot: [String: String], store: UserDefaults = .standard) {
+        for (key, value) in snapshot where keys.contains(key) {
+            if let bool = Bool(value) { store.set(bool, forKey: key) }
+            else if let int = Int(value), key == "smartCacheCapMB" { store.set(int, forKey: key) }
+            else if let double = Double(value), ["crossfade", "vocalCut", "stereoWidth"].contains(key) { store.set(double, forKey: key) }
+            else { store.set(value, forKey: key) }
+        }
     }
 }

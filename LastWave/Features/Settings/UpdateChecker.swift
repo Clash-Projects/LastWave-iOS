@@ -222,7 +222,7 @@ struct AboutSection: View {
                 links
             }
             .waveCard()
-            Text("LastWave is free software under the GNU General Public License, version 3. It comes with no warranty.")
+            Text("LastWave is free software under the GNU General Public License, version 3. It comes with no warranty. Settings folders, Siri shortcuts, vocal cut and backup ideas adapted from K007-K/BitChord (GPL-3.0).")
                 .font(.footnote)
                 .foregroundStyle(Color.waveSecondary)
         }
