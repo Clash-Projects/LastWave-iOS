@@ -114,6 +114,7 @@ final class DemoPlayer: PlayerControlling {
     let streamQuality: StreamQuality? = StreamQuality(codec: .flac, bitDepth: 24, sampleRate: 96_000)
     let streamProvider: String? = "LastWave"
     let lastMix: MixStatus? = DemoContent.mix(isRunning: [.nowMixing, .mixDetail].contains(LaunchOptions().screen))
+    let smartArrangeNote: String? = nil
     var allowsAutoplay = true
     var staysAwake = false
 

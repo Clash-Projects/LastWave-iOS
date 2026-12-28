@@ -5,17 +5,19 @@ enum AutomixIntensity: String, CaseIterable, Equatable, Sendable {
     case subtle, balanced, dj
 
     /// Longest beat-matched mix, in bars, when the songs fit well.
-    var longestBars: Int { switch self { case .subtle: 4; case .balanced: 12; case .dj: 16 } }
+    var longestBars: Int { switch self { case .subtle: 8; case .balanced: 16; case .dj: 32 } }
     /// Longest automatic mix in seconds, however slow the songs are.
-    var longestSeconds: TimeInterval { switch self { case .subtle: 12; case .balanced: 24; case .dj: 32 } }
+    var longestSeconds: TimeInterval { switch self { case .subtle: 16; case .balanced: 40; case .dj: 64 } }
     /// How far the new song may be stretched to keep time.
-    var largestStretch: Double { switch self { case .subtle: 0.04; case .balanced: 0.08; case .dj: 0.10 } }
+    var largestStretch: Double { switch self { case .subtle: 0.05; case .balanced: 0.12; case .dj: 0.16 } }
     /// How certain a beat must be before it is matched.
-    var certainty: Double { switch self { case .subtle: 0.65; case .balanced: 0.6; case .dj: 0.55 } }
+    var certainty: Double { switch self { case .subtle: 0.5; case .balanced: 0.38; case .dj: 0.3 } }
     /// How deep the low end is cut on the song that does not carry it, in dB.
-    var bassDepth: Double { switch self { case .subtle: 14; case .balanced: 21; case .dj: 24 } }
+    var bassDepth: Double { switch self { case .subtle: 18; case .balanced: 24; case .dj: 24 } }
     /// How far the bass hand-over may move from the middle to dodge a vocal or a loud outro.
-    var swapFreedom: Double { switch self { case .subtle: 0.08; case .balanced: 0.15; case .dj: 0.22 } }
+    var swapFreedom: Double { switch self { case .subtle: 0.1; case .balanced: 0.2; case .dj: 0.3 } }
+    /// Echo-out strength on the outgoing song, 0 to 1. Zero outside Automix.
+    var echo: Double { switch self { case .subtle: 0.15; case .balanced: 0.3; case .dj: 0.45 } }
 }
 
 /// What the listener asked for.
@@ -29,7 +31,7 @@ enum MixStyle: Equatable, Sendable {
     var plainLength: TimeInterval {
         switch self {
         case .fade(let length): length
-        case .automatic(let length, _, _): length ?? 8
+        case .automatic(let length, _, _): length ?? 12
         }
     }
 }
@@ -51,6 +53,9 @@ struct MixNotes: Equatable, Sendable {
     var newBPM: Double?
     var oldKey: SongKey?
     var newKey: SongKey?
+    /// Beat confidence 0 to 1 for each song, when a grid was heard at all.
+    var oldConfidence: Double?
+    var newConfidence: Double?
     var outcome = Outcome.unheard
 }
 
@@ -132,6 +137,9 @@ struct MixPlan: Equatable, Sendable {
     var bassDepth = 24.0
     /// Over how many seconds the new song returns to its own tempo. Bigger stretches return slower.
     var glideSeconds: TimeInterval = MixPlan.glide
+    /// Echo-out on the outgoing song: wet amount 0 to 1 and the repeat spacing in seconds.
+    var echoAmount = 0.0
+    var echoSeconds: TimeInterval = 0.375
     var notes = MixNotes()
 
     /// Default seconds for the new song to return to its own tempo.
@@ -184,7 +192,7 @@ struct MixPlan: Equatable, Sendable {
         guard let bassSwap, shape == .bassSwap else { return (150, 150) }
         func smooth(_ value: Double) -> Double { let part = min(max(value, 0), 1); return part * part * (3 - 2 * part) }
         let before = smooth(progress / bassSwap.at), after = smooth((progress - bassSwap.at) / (1 - bassSwap.at))
-        return (150 * pow(8, after), 150 * pow(4, 1 - before))
+        return (150 * pow(16, after), 150 * pow(8, 1 - before))
     }
 
     /// Speed of the new song that many seconds after the mix. Changes twice a second: too little at a time to be heard as steps.

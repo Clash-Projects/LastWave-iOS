@@ -34,6 +34,12 @@ struct MixingView: View {
                         $0 == .dj ? "DJ" : $0.rawValue.capitalized
                     }
                 }
+                ConnectedGroup(title: "Smart Arrange", footer: "Like Spotify: orders what is coming next by tempo, key and energy so Automix transitions land. Albums played in order are left alone.") {
+                    Toggle("Smart Arrange", isOn: $settings.smartArrange).waveToggle()
+                    if settings.smartArrange, let note = services.player.smartArrangeNote {
+                        Text(note).font(.footnote).foregroundStyle(Color.waveSecondary)
+                    }
+                }
             }
             if let mix = services.player.lastMix {
                 VStack(alignment: .leading, spacing: 12) {
@@ -51,8 +57,8 @@ struct MixingView: View {
     private func intensityNote(for intensity: AutomixIntensity) -> String {
         switch intensity {
         case .subtle: "Short, gentle blends. Songs are barely stretched and the bass barely moves."
-        case .balanced: "Musical blends like Apple Music: longer when songs fit well, quiet intros and outros cued past, singers given room."
-        case .dj: "Long beat-matched blends, deeper bass swaps, and the hand-over moves furthest to dodge a vocal."
+        case .balanced: "Musical blends like Apple Music: up to 16 bars, echo-out, quiet intros and outros cued past, singers given room."
+        case .dj: "Full DJ: up to 32-bar beat-matched blends, widest tempo stretch, deepest bass swap and echo-out."
         }
     }
 

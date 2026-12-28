@@ -18,7 +18,7 @@ struct MixPlanner {
     }
 
     static let shortest: TimeInterval = 30
-    static let largestStretch = 0.08
+    static let largestStretch = 0.16
 
     private let old: Song
     private let new: Song
@@ -41,7 +41,9 @@ struct MixPlanner {
         let (chosen, outcome) = planner.choose(style)
         var plan = chosen
         plan.notes = MixNotes(
-            oldBPM: planner.oldGrid?.bpm, newBPM: planner.newGrid?.bpm, oldKey: old.analysis?.key, newKey: new.analysis?.key, outcome: outcome
+            oldBPM: planner.oldGrid?.bpm ?? old.analysis?.grid?.bpm, newBPM: planner.newGrid?.bpm ?? new.analysis?.grid?.bpm,
+            oldKey: old.analysis?.key, newKey: new.analysis?.key,
+            oldConfidence: old.analysis?.grid?.confidence, newConfidence: new.analysis?.grid?.confidence, outcome: outcome
         )
         return plan
     }
@@ -97,18 +99,18 @@ struct MixPlanner {
 
         let bar = oldGrid.bar
         let clash = if let first = ending.key, let second = opening.key { first.clashes(with: second) } else { false }
-        let excellent = abs(tempo - 1) <= 0.015 && oldGrid.confidence >= 0.8 && newGrid.confidence >= 0.8 && !clash
+        let excellent = abs(tempo - 1) <= 0.03 && oldGrid.confidence >= 0.55 && newGrid.confidence >= 0.55 && !clash
         var capBars = intensity.longestBars
-        if !excellent { capBars = min(capBars, intensity == .dj ? 12 : 8) }
-        if clash { capBars = min(capBars, 4) }
+        if !excellent { capBars = min(capBars, switch intensity { case .subtle: 8; case .balanced: 12; case .dj: 24 }) }
+        if clash { capBars = min(capBars, intensity == .subtle ? 4 : 8) }
         let choices: [Int] = if let wanted {
-            [[2, 4, 8, 12, 16].min { abs(Double($0) * bar - wanted) < abs(Double($1) * bar - wanted) } ?? 8]
+            [[2, 4, 8, 12, 16, 24, 32].min { abs(Double($0) * bar - wanted) < abs(Double($1) * bar - wanted) } ?? 8]
         } else {
-            [capBars, 8, 4, 2].filter { $0 <= capBars && Double($0) * bar <= intensity.longestSeconds }
+            [capBars, 24, 16, 12, 8, 4, 2].filter { $0 <= capBars && Double($0) * bar <= intensity.longestSeconds }
                 .reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
         }
-        let clashAllowance: Double = switch intensity { case .subtle: 0.75; case .balanced: 1.5; case .dj: 2.5 }
-        let furthestBack = switch intensity { case .subtle: 4; case .balanced: 8; case .dj: 12 }
+        let clashAllowance: Double = switch intensity { case .subtle: 1; case .balanced: 3; case .dj: 5 }
+        let furthestBack = switch intensity { case .subtle: 6; case .balanced: 12; case .dj: 16 }
         var best: (plan: MixPlan, bars: Int, score: Double)?
         for bars in choices {
             let length = Double(bars) * bar
@@ -116,21 +118,22 @@ struct MixPlanner {
             // Leaving a little before the end is worth it when a quieter part begins there.
             for back in 0...furthestBack {
                 let cueOut = latest - Double(back) * bar
-                guard cueOut >= ending.range.lowerBound, cueOut >= old.duration / 2 else { break }
+                guard cueOut >= ending.range.lowerBound, cueOut >= old.duration * 0.35 else { break }
                 for cueIn in entries(newGrid, opening, span: length * tempo) {
                     let handOver = handOver(cueOut: cueOut, cueIn: cueIn, length: length, tempo: tempo)
                     let plan = MixPlan(
                         cueOut: cueOut, cueIn: cueIn, length: length, shape: .bassSwap, tempo: tempo,
                         bassSwap: (handOver.at, oldGrid.beat), fadeBias: handOver.bias, bassDepth: intensity.bassDepth,
-                        glideSeconds: min(max(4 + abs(tempo - 1) * 90, 4), 11)
+                        glideSeconds: min(max(4 + abs(tempo - 1) * 90, 4), 11),
+                        echoAmount: isAutomatic ? intensity.echo : 0, echoSeconds: oldGrid.beat * 0.75
                     )
                     let voices = Voices(plan, old: old, new: new)
                     guard wanted != nil || voices.clash <= clashAllowance else { continue }
                     let leaves = rise(in: ending, at: cueOut, within: bar / 4, onlyUp: false)
                     let arrives = rise(in: opening, at: cueIn + length * tempo, within: bar / 4, onlyUp: true)
                     let skipped: Double = max(0, cueIn - opening.range.lowerBound) / bar * 0.75
-                    let early: Double = Double(back) * 1.25
-                    let short: Double = wanted == nil ? Double(capBars / bars - 1) * 2 : 0
+                    let early: Double = Double(back) * 0.6
+                    let short: Double = wanted == nil ? (Double(capBars) / Double(bars) - 1) * 6 : 0
                     let score = leaves + arrives - early - short - voices.cost - skipped
                         + harmony(ending.key, opening.key) + energyScore(cueOut: cueOut, cueIn: cueIn, length: length, tempo: tempo)
                     if score > (best?.score ?? -Double.infinity) { best = (plan, bars, score) }
@@ -219,20 +222,22 @@ struct MixPlanner {
         return MixPlan(
             cueOut: cueOut, cueIn: start, length: length, shape: shape,
             bassSwap: shape == .bassSwap ? (handOver.at, 1.5) : nil,
-            fadeBias: handOver.bias, bassDepth: intensity.bassDepth
+            fadeBias: handOver.bias, bassDepth: intensity.bassDepth,
+            echoAmount: isAutomatic && shape != .holdOutgoing ? intensity.echo : 0,
+            echoSeconds: (oldGrid?.beat ?? 0.5) * 0.75
         )
     }
 
     private func fade(_ wanted: TimeInterval?) -> MixPlan {
         if let wanted {
-            return fade(over: wanted, shape: old.analysis?.ending == .cold ? .holdOutgoing : wanted >= 6 ? .bassSwap : .equalPower)
+            return fade(over: wanted, shape: old.analysis?.ending == .cold ? .holdOutgoing : wanted >= 5 ? .bassSwap : .equalPower)
         }
-        var length: TimeInterval = switch intensity { case .subtle: 5; case .balanced: 6; case .dj: 8 }
+        var length: TimeInterval = switch intensity { case .subtle: 6; case .balanced: 10; case .dj: 14 }
         var shape = MixPlan.Shape.equalPower
         switch old.analysis?.ending {
-        case nil: length = 8
+        case nil: length = switch intensity { case .subtle: 8; case .balanced: 12; case .dj: 16 }
         case .fadeOut(let from):
-            let cap: TimeInterval = switch intensity { case .subtle: 8; case .balanced: 12; case .dj: 16 }
+            let cap: TimeInterval = switch intensity { case .subtle: 10; case .balanced: 16; case .dj: 24 }
             length = min(max(end - from, 6), cap)
         case .cold:
             // The last hit stays audible, and the new song takes over as it stops.
@@ -255,9 +260,9 @@ struct MixPlanner {
         if let line = new.singing?.first(where: { $0.upperBound > start })?.lowerBound, line < start + length / 2 {
             length = min(max(3, (line - start) * 2), length)
         }
-        if length > 4, old.isSung(in: (end - length)...end), new.isSung(in: start...(start + length)) { length = 4 }
+        if length > 6, old.isSung(in: (end - length)...end), new.isSung(in: start...(start + length)) { length = 6 }
 
-        return fade(over: length, shape: shape == .equalPower && length >= 6 ? .bassSwap : shape)
+        return fade(over: length, shape: shape == .equalPower && length >= 5 ? .bassSwap : shape)
     }
 
     /// Even at another tempo, the first bar of the new song should land on one of the old song.

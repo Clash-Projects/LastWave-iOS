@@ -56,6 +56,8 @@ final class AppSettings {
     var matchesBeats: Bool { didSet { store.set(matchesBeats, forKey: "matchesBeats") } }
     /// How boldly Automix blends: subtle, balanced, or DJ.
     var automixIntensity: AutomixIntensity { didSet { store.set(automixIntensity.rawValue, forKey: "automixIntensity") } }
+    /// Spotify-style: order the queue by tempo/key/energy so transitions land.
+    var smartArrange: Bool { didSet { store.set(smartArrange, forKey: "smartArrange") } }
     var normalizeLoudness: Bool { didSet { store.set(normalizeLoudness, forKey: "normalizeLoudness") } }
     var showRomanizedLyrics: Bool { didSet { store.set(showRomanizedLyrics, forKey: "showRomanizedLyrics") } }
     var translatesLyrics: Bool { didSet { store.set(translatesLyrics, forKey: "translatesLyrics") } }
@@ -110,11 +112,20 @@ final class AppSettings {
         smartCacheEnabled = flag("smartCacheEnabled", false)
         smartCacheCapMB = max(128, (store.object(forKey: "smartCacheCapMB") as? Int) ?? 2048)
         autoplay = flag("autoplay", true)
-        transition = value("transition", .gapless)
+        transition = value("transition", .automix)
         crossfade = min(max((store.object(forKey: "crossfade") as? Double) ?? 6, 1), 12)
         automixLength = (store.object(forKey: "automixLength") as? Double).map { min(max($0, 4), 30) }
         matchesBeats = flag("matchesBeats", true)
-        automixIntensity = value("automixIntensity", .balanced)
+        automixIntensity = value("automixIntensity", .dj)
+        smartArrange = flag("smartArrange", true)
+        // One-time strengthening (2.0.0): Automix on, DJ intensity, for existing installs too.
+        // Runs once; whatever the listener picks afterwards sticks.
+        if !store.bool(forKey: "automixStrengthened") {
+            store.set(true, forKey: "automixStrengthened")
+            transition = .automix
+            automixIntensity = .dj
+            matchesBeats = true
+        }
         normalizeLoudness = flag("normalizeLoudness", true)
         showRomanizedLyrics = flag("showRomanizedLyrics", true)
         translatesLyrics = flag("translatesLyrics", false)

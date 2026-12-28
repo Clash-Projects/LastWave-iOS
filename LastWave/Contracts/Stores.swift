@@ -41,6 +41,8 @@ protocol PlayerControlling: AnyObject, Observable {
     var streamProvider: String? { get }
     /// The mix that is running, or else the last one.
     var lastMix: MixStatus? { get }
+    /// Shown in the queue when Smart Arrange has ordered what is coming next.
+    var smartArrangeNote: String? { get }
     /// False while others choose the music, whatever the setting says.
     var allowsAutoplay: Bool { get set }
     /// True in a room: iOS must not freeze the app in the background between two songs.

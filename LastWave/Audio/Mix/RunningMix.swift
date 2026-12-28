@@ -44,6 +44,11 @@ final class RunningMix {
                 old.song.equalizer.setBass(bass.outgoing, below: cutoff.outgoing)
                 new.song.equalizer.setBass(bass.incoming, below: cutoff.incoming)
             }
+            if plan.echoAmount > 0 {
+                // Echo-out builds over the last half of the blend.
+                let ramp = min(max((progress - 0.45) / 0.55, 0), 1)
+                old.song.equalizer.setEcho(amount: plan.echoAmount * ramp * ramp, seconds: plan.echoSeconds)
+            }
             guard progress >= 1 else { return false }
             silenceOld()
         }
@@ -60,6 +65,7 @@ final class RunningMix {
         old.player.removeAllItems()
         new.player.volume = 1
         new.song.equalizer.setBass(0)
+        old.song.equalizer.setEcho(amount: 0)
     }
 
     /// Leaves the new song alone and as it should be, wherever the mix is.

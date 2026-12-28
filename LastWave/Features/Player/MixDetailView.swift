@@ -59,6 +59,7 @@ struct MixDetail: View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !mix.isRunning)) { context in
             let now = mix.time(at: context.date).map { min(max($0, course.range.lowerBound), course.range.upperBound) }
             VStack(alignment: .leading, spacing: 12) {
+                diagnostics
                 SongRow(label: "Going out", track: mix.old, color: .mixOld, bpm: (now ?? 0) <= mix.plan.length ? course.oldBPM : nil)
                 SongRow(label: "Coming in", track: mix.new, color: .mixNew, bpm: now.map { course.newTempo(at: $0) } ?? course.newBPM)
                 if course.oldBPM != nil || course.newBPM != nil {
@@ -68,6 +69,46 @@ struct MixDetail: View {
                     .compactMap(\.self).joined(separator: " ")) { VolumeGraph(course: course, now: now).frame(height: 96) }
             }
         }
+    }
+
+    /// Why this mix is what it is, in plain numbers.
+    private var diagnostics: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            WaveSectionTitle("Diagnostics")
+            Text(outcomeLine).font(.subheadline.weight(.semibold))
+            if let confidence = confidenceLine { Text(confidence).font(.footnote).foregroundStyle(Color.waveSecondary) }
+            Text(detailLine).font(.footnote).foregroundStyle(Color.waveSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .waveCard()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var outcomeLine: String {
+        switch notes.outcome {
+        case .matched(let bars): "Beat-matched · \(bars) bars · \(number(mix.plan.length)) seconds"
+        case .crossfade: "Crossfade · \(number(mix.plan.length)) seconds"
+        case .beatsOff: "Fade · beat matching off"
+        case .noBeat: "Fade · no steady beat heard"
+        case .temposApart: "Fade · tempos too far apart"
+        case .noFit: "Fade · no clean fit"
+        case .unheard: "Fade · analysis did not finish in time"
+        }
+    }
+
+    private var confidenceLine: String? {
+        guard notes.oldConfidence != nil || notes.newConfidence != nil else { return nil }
+        func percent(_ value: Double?) -> String { value.map { "\(number($0 * 100, digits: 0))%" } ?? "–" }
+        return "Beat confidence \(percent(notes.oldConfidence)) → \(percent(notes.newConfidence))"
+    }
+
+    private var detailLine: String {
+        var parts: [String] = []
+        if mix.plan.tempo != 1 { parts.append("Tempo \(number(abs(mix.plan.tempo - 1) * 100))% \(mix.plan.tempo < 1 ? "slower" : "faster")") }
+        if let swap = mix.plan.bassSwap { parts.append("Bass swap at \(number(mix.plan.length * swap.at))s") }
+        if mix.plan.echoAmount > 0 { parts.append("Echo-out \(number(mix.plan.echoAmount * 100, digits: 0))%") }
+        if let old = notes.oldKey, let new = notes.newKey { parts.append("\(old.name) → \(new.name)") }
+        return parts.joined(separator: " · ")
     }
 
     private func graph(_ title: String, calculation: String, note: String, @ViewBuilder _ content: () -> some View) -> some View {

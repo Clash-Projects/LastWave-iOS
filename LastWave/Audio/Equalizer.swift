@@ -52,6 +52,9 @@ final class EqualizerControl: Sendable {
         var vocalCut = 0.0
         /// Stereo widening 0...1.
         var stereoWidth = 0.0
+        /// Automix echo-out: wet amount 0...1 and repeat spacing in seconds.
+        var echoAmount = 0.0
+        var echoSeconds = 0.375
         var version: UInt32 = 1
     }
 
@@ -91,6 +94,15 @@ final class EqualizerControl: Sendable {
         }
     }
 
+    /// Echo-out for a mix: repeats of the outgoing song smear its exit, DJ style.
+    func setEcho(amount: Double, seconds: Double = 0.375) {
+        state.withLock { state in
+            state.echoAmount = amount.isFinite ? min(max(amount, 0), 1) : 0
+            state.echoSeconds = seconds.isFinite ? min(max(seconds, 0.05), 1) : 0.375
+            state.version &+= 1
+        }
+    }
+
     private static func gain(_ gain: Double) -> Double { gain.isFinite ? min(max(gain, -24), 24) : 0 }
 }
 
@@ -110,6 +122,11 @@ struct EqualizerProcessor {
     private var isActive = false
     private var vocalCut = 0.0
     private var stereoWidth = 0.0
+    private var echoAmount = 0.0
+    private var echoSeconds = 0.375
+    /// One second of delay line per channel, allocated once.
+    private let echoLine: UnsafeMutablePointer<Float>
+    private var echoWrite = 0
     /// Low-passed mid signal, so vocal cut keeps the bass.
     private var midLow = 0.0
 
@@ -123,12 +140,15 @@ struct EqualizerProcessor {
         isBandActive.initialize(repeating: false, count: EqualizerControl.bands)
         memory = .allocate(capacity: EqualizerControl.bands * channels)
         memory.initialize(repeating: Memory(), count: EqualizerControl.bands * channels)
+        echoLine = .allocate(capacity: max(1, Int(sampleRate)) * max(1, channels))
+        echoLine.initialize(repeating: 0, count: max(1, Int(sampleRate)) * max(1, channels))
     }
 
     func deallocate() {
         filters.deallocate()
         isBandActive.deallocate()
         memory.deallocate()
+        echoLine.deallocate()
     }
 
     mutating func process(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int) {
@@ -152,9 +172,11 @@ struct EqualizerProcessor {
             let count = min(frames, Int(buffer.mDataByteSize) / (4 * stride))
             for lane in 0..<stride where channel < channels {
                 process(samples + lane, stride: stride, count: count, channel: channel)
+                if echoAmount > 0.001 { echo(samples + lane, stride: stride, count: count, channel: channel) }
                 lanes.append((samples + lane, stride, count))
                 channel += 1
             }
+            if echoAmount > 0.001 { echoWrite = (echoWrite + frames) % max(1, Int(sampleRate)) }
         }
         if lanes.count >= 2, vocalCut > 0.001 || stereoWidth > 0.001 {
             stereoTransform(left: lanes[0], right: lanes[1])
@@ -179,7 +201,9 @@ struct EqualizerProcessor {
         if gain != 0 { isActive = true }
         vocalCut = settings.vocalCut
         stereoWidth = settings.stereoWidth
-        if vocalCut > 0.001 || stereoWidth > 0.001 { isActive = true }
+        echoAmount = settings.echoAmount
+        echoSeconds = settings.echoSeconds
+        if vocalCut > 0.001 || stereoWidth > 0.001 || echoAmount > 0.001 { isActive = true }
     }
 
     private func process(_ samples: UnsafeMutablePointer<Float>, stride: Int, count: Int, channel: Int) {
@@ -201,6 +225,22 @@ struct EqualizerProcessor {
         let step = (targetLevel - level) / Float(count)
         for frame in 0..<count {
             samples[frame * stride] = Self.limit(samples[frame * stride] * (level + step * Float(frame + 1)))
+        }
+    }
+
+    /// Feedback delay: each repeat quieter and darker by construction (feedback below 1).
+    private func echo(_ samples: UnsafeMutablePointer<Float>, stride: Int, count: Int, channel: Int) {
+        let size = max(1, Int(sampleRate))
+        let delay = min(max(Int(echoSeconds * sampleRate), 1), size - 1)
+        let base = channel * size
+        let wet = Float(echoAmount) * 0.55
+        for frame in 0..<count {
+            let write = (echoWrite + frame) % size
+            let read = (write - delay + size) % size
+            let input = samples[frame * stride]
+            let repeatSample = echoLine[base + read]
+            echoLine[base + write] = input + repeatSample * 0.38
+            samples[frame * stride] = Self.limit(input + repeatSample * wet)
         }
     }
 

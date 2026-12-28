@@ -79,30 +79,30 @@ struct SongAnalyzerTests {
 
 struct MixPlannerTests {
     private func ending(bpm: Double, confidence: Double = 1) -> SongAnalysis {
-        SongAnalysis(range: 160...200, grid: BeatGrid(bpm: bpm, downbeat: 160, confidence: confidence), audible: 160...199)
+        SongAnalysis(range: 100...200, grid: BeatGrid(bpm: bpm, downbeat: 160, confidence: confidence), audible: 100...199)
     }
 
     private func opening(bpm: Double) -> SongAnalysis {
-        SongAnalysis(range: 0...40, grid: BeatGrid(bpm: bpm, downbeat: 0.5, confidence: 1), audible: 0.4...40)
+        SongAnalysis(range: 0...80, grid: BeatGrid(bpm: bpm, downbeat: 0.5, confidence: 1), audible: 0.4...80)
     }
 
     @Test func matchesBeatsWhenTheTemposAreClose() throws {
         let old = MixPlanner.Song(duration: 200, analysis: ending(bpm: 120)), new = MixPlanner.Song(duration: 180, analysis: opening(bpm: 124))
         let plan = try #require(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: true, intensity: .balanced)))
         #expect(abs(plan.tempo - 120.0 / 124) < 0.0001)
-        #expect(plan.length == 16)
+        #expect(plan.length == 24)
         // Bar starts in both songs.
         #expect((plan.cueOut - 160).truncatingRemainder(dividingBy: 2) == 0)
         #expect(abs(plan.cueIn - 0.5) < 0.0001)
         #expect(plan.cueOut + plan.length <= 199)
-        #expect(plan.notes.outcome == .matched(bars: 8) && plan.notes.oldBPM == 120 && plan.notes.newBPM == 124)
+        #expect(plan.notes.outcome == .matched(bars: 12) && plan.notes.oldBPM == 120 && plan.notes.newBPM == 124)
         #expect(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: false, intensity: .balanced))?.tempo == 1)
     }
 
     @Test func intensitySetsTheBlendLength() throws {
         // Tempos within 1%: an excellent fit earns the longest blend each intensity allows.
         let old = MixPlanner.Song(duration: 200, analysis: ending(bpm: 120)), new = MixPlanner.Song(duration: 180, analysis: opening(bpm: 121))
-        for (intensity, bars) in [(AutomixIntensity.subtle, 4), (.balanced, 12), (.dj, 16)] {
+        for (intensity, bars) in [(AutomixIntensity.subtle, 8), (.balanced, 16), (.dj, 32)] {
             let plan = try #require(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: true, intensity: intensity)))
             #expect(plan.notes.outcome == .matched(bars: bars))
             #expect(plan.bassDepth == intensity.bassDepth)
@@ -146,7 +146,7 @@ struct MixPlannerTests {
             if bpm == 100 { #expect(abs((plan.cueOut + 0.5 - plan.cueIn - 160).remainder(dividingBy: 2.4)) < 0.0001) }
         }
         let unknown = try #require(MixPlanner.plan(from: .init(duration: 200), to: .init(duration: 200), style: .automatic(length: nil, matchesBeats: true, intensity: .balanced)))
-        #expect(unknown.cueOut == 192)
+        #expect(unknown.cueOut == 188)
         #expect(MixPlanner.plan(from: .init(duration: 20), to: .init(duration: 200), style: .automatic(length: nil, matchesBeats: true, intensity: .balanced)) == nil)
     }
 
@@ -188,7 +188,7 @@ struct MixPlannerTests {
             #expect(plan.volumes(at: 0).outgoing == 1 && plan.volumes(at: 0).incoming == 0)
             #expect(plan.volumes(at: 1).outgoing < 0.0001 && plan.volumes(at: 1).incoming > 0.999)
             let cutoff = (plan.cutoff(at: 0), plan.cutoff(at: 1))
-            #expect(shape == .bassSwap ? cutoff.0 == (150, 600) && cutoff.1 == (1_200, 150) : cutoff.0 == (150, 150))
+            #expect(shape == .bassSwap ? cutoff.0 == (150, 1_200) && cutoff.1 == (2_400, 150) : cutoff.0 == (150, 150))
             #expect(plan.bass(at: 0) == (0, -24) && plan.bass(at: 1) == (-24, 0))
         }
         #expect(MixPlan.fade(12, from: 30, to: 15).length == 5)
@@ -217,6 +217,19 @@ struct MixPlannerTests {
         #expect(SongKey(tonic: 9, isMinor: true).name == "A minor" && SongKey(tonic: 0, isMinor: false).name == "C major")
         #expect(SongKey(tonic: 4, isMinor: true).name == "E minor" && SongKey(tonic: 7, isMinor: false).name == "G major")
         #expect(abs(MixPlanner.tempo(from: 86, to: 172) - 1) < 0.0001)
+    }
+}
+
+
+struct SmartArrangeTests {
+    @Test func chainsByTempo() {
+        let current = stubTrack("Now", by: "A")
+        let entries = [90.0, 121, 150].enumerated().map { index, _ in QueueEntry(track: stubTrack("T\(index)", by: "B\(index)")) }
+        var facts: [Track.ID: TrackFacts] = [:]
+        for (entry, bpm) in zip(entries, [90.0, 121, 150]) { facts[entry.track.id] = TrackFacts(bpm: bpm) }
+        let arranged = SmartArrange.order(current: current, currentFacts: TrackFacts(bpm: 120), upcoming: entries, facts: facts)
+        #expect(arranged.first?.track.id == entries[1].track.id)
+        #expect(arranged.count == 3)
     }
 }
 

@@ -38,7 +38,11 @@ private struct QueueModes: View {
     var body: some View {
         let player = services.player
         let settings = services.settings
+        VStack(spacing: 8) {
         HStack(spacing: Metrics.connectedGap) {
+            Button { settings.smartArrange.toggle() } label: { label("Smart Arrange", symbol: "wand.and.stars") }
+                .buttonStyle(PlayerButtonStyle(shape: .leading, height: 48, isOn: settings.smartArrange))
+                .accessibilityAddTraits(settings.smartArrange ? .isSelected : [])
             Button { settings.autoplay.toggle() } label: { label("Autoplay", symbol: "infinity") }
                 .buttonStyle(PlayerButtonStyle(shape: .leading, height: 48, isOn: settings.autoplay))
                 .accessibilityAddTraits(settings.autoplay ? .isSelected : [])
@@ -48,6 +52,14 @@ private struct QueueModes: View {
                 .accessibilityAddTraits(player.sleepTimer != nil ? .isSelected : [])
         }
         .padding(.horizontal, Metrics.margin)
+        if settings.smartArrange, let note = player.smartArrangeNote {
+            Text(note)
+                .font(.footnote)
+                .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Metrics.margin)
+        }
+        }
     }
 
     private func label(_ title: String, symbol: String) -> some View {

@@ -218,9 +218,9 @@ enum SongAnalyzer {
         guard loud > 0 else { return nil }
         let hits = Double(beats.count { peak(novelty, near: $0) > loud }) / Double(beats.count)
         // Even random hits meet some 30 % of any grid.
-        var confidence = min(max((hits - 0.3) / 0.6, 0), 1)
+        var confidence = min(max((hits - 0.25) / 0.55, 0), 1)
         let drift = (phase(novelty, period, 0..<count / 2).phase - phase(novelty, period, count / 2..<count).phase).remainder(dividingBy: period)
-        if abs(drift) > period * 0.08 { confidence /= 2 }
+        if abs(drift) > period * 0.08 { confidence /= 1.5 }
 
         // The beat with the most kick starts the bar.
         var kicks = [0.0, 0, 0, 0]

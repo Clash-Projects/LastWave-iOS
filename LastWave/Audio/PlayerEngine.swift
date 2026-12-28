@@ -11,6 +11,7 @@ final class PlayerEngine: PlayerControlling {
     private(set) var rate: Float = 1
     private(set) var sleepTimer: SleepTimer?
     private(set) var lastMix: MixStatus?
+    private(set) var smartArrangeNote: String?
     var allowsAutoplay = true
     var staysAwake = false { didSet { keepAwake() } }
     private var list = PlayQueue() { didSet { saveQueue() } }
@@ -37,6 +38,10 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private let covers: CoverStore?
     /// Entries whose cover was looked for.
     @ObservationIgnored private var coverSearches: Set<QueueEntry.ID> = []
+    /// Tempo/key/energy heard per song, for Smart Arrange.
+    @ObservationIgnored private var facts: [Track.ID: TrackFacts] = [:]
+    @ObservationIgnored private var arrangeTask: Task<Void, Never>?
+    @ObservationIgnored private var arrangeSignature = "" 
 
     @ObservationIgnored private var player = AVQueuePlayer()
     @ObservationIgnored private var playerObservers: [NSKeyValueObservation] = []
@@ -395,6 +400,7 @@ final class PlayerEngine: PlayerControlling {
 
     /// Keeps the player's second item equal to the song that will follow.
     private func prepareNext() {
+        arrangeIfNeeded()
         extendWithRadio()
         defer { publish() }
         guard song != nil else { return }
@@ -422,6 +428,72 @@ final class PlayerEngine: PlayerControlling {
             applySound()
             if mixes(into: target) { load(deckWith: prepared) } else { player.insert(prepared.item, after: nil) }
         })
+    }
+
+
+    // MARK: Smart Arrange
+
+    /// Spotify-style: listen to what is coming next (first dozen), then order the queue
+    /// as a tempo/key/energy chain from the current song so Automix can land its blends.
+    /// Albums played in order are left alone unless shuffled.
+    private func arrangeIfNeeded() {
+        guard settings.smartArrange, let index = list.index, let current = list.current else {
+            if !settings.smartArrange { smartArrangeNote = nil; arrangeSignature = "" }
+            return
+        }
+        let upcoming = Array(list.entries.dropFirst(index + 1))
+        guard upcoming.count >= 3, current.track.podcast == nil else { return }
+        if !list.isShuffled, let album = current.track.album?.id,
+           upcoming.prefix(6).filter({ $0.track.album?.id == album }).count >= 3 {
+            smartArrangeNote = nil
+            return
+        }
+        let signature = current.id.uuidString + "|" + upcoming.map { $0.id.uuidString }.joined(separator: ",")
+        guard signature != arrangeSignature, arrangeTask == nil else { return }
+        arrangeSignature = signature
+        let toHear = ([current] + Array(upcoming.prefix(12))).filter { facts[$0.track.id] == nil }
+        arrangeTask = Task(priority: .utility) { [weak self] in
+            guard let self else { return }
+            for entry in toHear {
+                if Task.isCancelled { break }
+                self.facts[entry.track.id] = await self.hear(entry) ?? TrackFacts()
+            }
+            self.arrangeTask = nil
+            guard !Task.isCancelled, self.settings.smartArrange,
+                  let nowIndex = self.list.index, self.list.current?.id == current.id else { return }
+            let nowUpcoming = Array(self.list.entries.dropFirst(nowIndex + 1))
+            guard nowUpcoming.map(\.id) == upcoming.map(\.id) else { self.arrangeSignature = ""; return }
+            let arranged = SmartArrange.order(
+                current: current.track, currentFacts: self.facts[current.track.id], upcoming: nowUpcoming, facts: self.facts
+            )
+            let gap = SmartArrange.meanTempoGap(currentFacts: self.facts[current.track.id], arranged: arranged, facts: self.facts)
+            self.smartArrangeNote = gap.map {
+                "Smart Arrange: ordered by tempo, key and energy · average tempo gap \($0.formatted(.number.precision(.fractionLength(0))))%"
+            } ?? "Smart Arrange: ordered for smoother transitions"
+            if arranged.map(\.id) != nowUpcoming.map(\.id) {
+                self.list.reorderUpcoming(arranged.map(\.id))
+                self.arrangeSignature = current.id.uuidString + "|" + arranged.map { $0.id.uuidString }.joined(separator: ",")
+                self.prepareNext()
+            }
+        }
+    }
+
+    /// Tempo, key and energy from the opening of a song (the end, for the current one).
+    private func hear(_ entry: QueueEntry) async -> TrackFacts? {
+        guard entry.track.podcast == nil, let prepared = try? await prepare(entry, fresh: false) else { return nil }
+        let duration = Self.duration(of: prepared.stream, track: entry.track, item: prepared.item.duration.seconds)
+        guard duration >= 30 else { return nil }
+        let isCurrent = list.current?.id == entry.id
+        let range = isCurrent ? max(0, duration - 45)...duration : 0...min(45, duration)
+        let song = SongListener.Song(track: entry.track, source: prepared.stream.source, media: prepared.media, duration: duration)
+        guard let samples = try? await SongListener.samples(of: song, in: range) else { return nil }
+        let start = range.lowerBound
+        guard let analysis = await Task.detached(priority: .utility) { SongAnalyzer.analyze(samples, from: start) }.value else { return nil }
+        return TrackFacts(
+            bpm: analysis.grid.map { $0.confidence >= 0.3 ? $0.bpm : nil } ?? nil,
+            key: analysis.key,
+            energy: analysis.meanEnergy(in: range)
+        )
     }
 
     // MARK: Mixing
@@ -480,10 +552,16 @@ final class PlayerEngine: PlayerControlling {
             track: new, source: upcoming.stream.source, media: upcoming.media,
             duration: Self.duration(of: upcoming.stream, track: new, item: upcoming.item.duration.seconds)
         )
-        planning = Task(priority: .utility) { [listener] in
+        planning = Task(priority: .userInitiated) { [listener] in
             let plan = await listener.plan(from: from, to: into, style: style)
             guard !Task.isCancelled else { return }
             self.plan = plan
+            if let plan {
+                self.facts[old.id] = TrackFacts(bpm: plan.notes.oldBPM, key: plan.notes.oldKey, energy: self.facts[old.id]?.energy)
+                self.facts[new.id] = TrackFacts(bpm: plan.notes.newBPM, key: plan.notes.newKey, energy: self.facts[new.id]?.energy)
+            }
+            // Clear even on failure, so a later tick can listen again instead of fading blind.
+            self.planning = nil
         }
     }
 
@@ -493,7 +571,9 @@ final class PlayerEngine: PlayerControlling {
         guard let deck, let upcoming, mix == nil, pendingSeek == nil, duration > 0, let now = currentTime else { return }
         if upcoming.item.status == .failed { return prepareNext() }
         let style = mixStyle
-        if duration - now < 90 { planMix(into: upcoming, style) }
+        // Listen as soon as the next song is loaded: a long blend cues out far from the end,
+        // and analysis that starts 90 seconds out often arrives after the cue.
+        planMix(into: upcoming, style)
         var plan = self.plan ?? .fade(style.plainLength, from: duration, to: nextTrack?.duration)
         guard upcoming.item.status == .readyToPlay, deck.status == .readyToPlay else { return }
         if now > plan.cueOut {
@@ -780,7 +860,7 @@ final class PlayerEngine: PlayerControlling {
 
     private func watch() {
         withObservationTracking {
-            _ = (settings.equalizer, settings.headphones, settings.normalizeLoudness, settings.autoplay, settings.transition, settings.vocalCut, settings.stereoWidth)
+            _ = (settings.equalizer, settings.headphones, settings.normalizeLoudness, settings.autoplay, settings.transition, settings.vocalCut, settings.stereoWidth, settings.smartArrange, settings.automixIntensity)
             _ = list.current.map { library.isLiked($0.track.id) }
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
