@@ -229,7 +229,7 @@ struct WrappedStoryView: View {
             StorySlide(spacing: 18 * fit) {
                 eyebrow("You listened for")
                 if stats.total.hasTime {
-                    CountUp(value: Int(stats.total.time / 60, size: 92 * fit))
+                    CountUp(value: Int(stats.total.time / 60), size: 92 * fit)
                     giant("minutes", fit: fit)
                     Text("That is \(listeningTime(stats.total.time)) of music.").font(.title3.weight(.semibold))
                 } else {
