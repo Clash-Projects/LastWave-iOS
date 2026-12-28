@@ -16,7 +16,7 @@ workflows:
         script: python3 scripts/embed_secrets.py
       - name: Generate project
         script: |
-          rm -rf LastWave/Resources/Icons/AppIcon*.icon
+          rm -rf LastWave/Resources/Icons/AppIconBlack.icon LastWave/Resources/Icons/AppIconWhite.icon LastWave/Resources/Icons/AppIconGreen.icon LastWave/Resources/Icons/AppIconRed.icon LastWave/Resources/Icons/AppIconBlue.icon LastWave/Resources/Icons/AppIconPurple.icon LastWave/Resources/Icons/AppIconOrange.icon LastWave/Resources/Icons/AppIconPink.icon LastWave/Resources/Icons/AppIconTeal.icon
           xcodegen generate
       - name: Build unsigned device app
         script: |
