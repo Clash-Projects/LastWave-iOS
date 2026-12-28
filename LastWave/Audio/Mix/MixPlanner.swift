@@ -101,7 +101,7 @@ struct MixPlanner {
         let clash = if let first = ending.key, let second = opening.key { first.clashes(with: second) } else { false }
         let excellent = abs(tempo - 1) <= 0.03 && oldGrid.confidence >= 0.55 && newGrid.confidence >= 0.55 && !clash
         var capBars = intensity.longestBars
-        if !excellent { capBars = min(capBars, switch intensity { case .subtle: 8; case .balanced: 12; case .dj: 24 }) }
+        if !excellent { let cap = switch intensity { case .subtle: 8; case .balanced: 12; case .dj: 24 }; capBars = min(capBars, cap) }
         if clash { capBars = min(capBars, intensity == .subtle ? 4 : 8) }
         let choices: [Int] = if let wanted {
             [[2, 4, 8, 12, 16, 24, 32].min { abs(Double($0) * bar - wanted) < abs(Double($1) * bar - wanted) } ?? 8]
