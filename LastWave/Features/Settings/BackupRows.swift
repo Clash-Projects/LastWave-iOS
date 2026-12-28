@@ -131,7 +131,7 @@ struct BackupEnvelope: Codable {
 enum SettingsSnapshot {
     static let keys = [
         "appearance", "wifiQuality", "cellularQuality", "downloadQuality", "downloadsOnCellular",
-        "smartCacheEnabled", "smartCacheCapMB", "autoplay", "transition", "crossfade",
+        "smartCacheEnabled", "smartCacheCapMB", "playCacheEnabled", "playCacheCapMB", "autoplay", "transition", "crossfade",
         "matchesBeats", "automixIntensity", "normalizeLoudness", "showRomanizedLyrics",
         "translatesLyrics", "lyricsLanguage", "showsCanvas", "canvasMotion", "gesturePlayer",
         "vocalCut", "stereoWidth", "liveActivities", "headphoneAutoApply",
@@ -139,7 +139,7 @@ enum SettingsSnapshot {
 
     static func capture(store: UserDefaults = .standard) -> [String: String] {
         var out: [String: String] = [:]
-        let bools: Set<String> = ["downloadsOnCellular", "smartCacheEnabled", "autoplay", "matchesBeats",
+        let bools: Set<String> = ["downloadsOnCellular", "smartCacheEnabled", "playCacheEnabled", "autoplay", "matchesBeats",
             "normalizeLoudness", "showRomanizedLyrics", "translatesLyrics", "showsCanvas", "canvasMotion",
             "gesturePlayer", "liveActivities", "headphoneAutoApply"]
         for key in keys where store.object(forKey: key) != nil {
@@ -151,7 +151,7 @@ enum SettingsSnapshot {
     static func restore(_ snapshot: [String: String], store: UserDefaults = .standard) {
         for (key, value) in snapshot where keys.contains(key) {
             if let bool = Bool(value) { store.set(bool, forKey: key) }
-            else if let int = Int(value), key == "smartCacheCapMB" { store.set(int, forKey: key) }
+            else if let int = Int(value), ["smartCacheCapMB", "playCacheCapMB"].contains(key) { store.set(int, forKey: key) }
             else if let double = Double(value), ["crossfade", "vocalCut", "stereoWidth"].contains(key) { store.set(double, forKey: key) }
             else { store.set(value, forKey: key) }
         }

@@ -11,6 +11,7 @@ final class AppServices {
     let player: any PlayerControlling
     let library: any LibraryStoring
     let downloads: any DownloadManaging
+    let playCache: PlayCache
     let addons: any AddonManaging
     let listens: any ListenHistoryProviding
     let scrobbler: any Scrobbling
@@ -37,6 +38,7 @@ final class AppServices {
         player: any PlayerControlling,
         library: any LibraryStoring,
         downloads: any DownloadManaging,
+        playCache: PlayCache,
         addons: any AddonManaging,
         listens: any ListenHistoryProviding,
         scrobbler: any Scrobbling,
@@ -59,6 +61,7 @@ final class AppServices {
         self.player = player
         self.library = library
         self.downloads = downloads
+        self.playCache = playCache
         self.addons = addons
         self.listens = listens
         self.scrobbler = scrobbler
@@ -92,17 +95,18 @@ final class AppServices {
             writer: HybridFileWriter(),
             settings: settings
         )
+        let playCache = PlayCache(settings: settings)
         let covers = CoverStore(finder: CoverFinder(catalog: catalog))
         let player = PlayerEngine(
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]), backup: youTube,
-            catalog: catalog, library: library, downloads: downloads, settings: settings, lyrics: lyrics,
+            catalog: catalog, library: library, downloads: downloads, settings: settings, playCache: playCache, lyrics: lyrics,
             podcasts: podcastStore, covers: covers
         )
         let scrobbler = Scrobbler()
         let listens = ListenStore(scrobbler: scrobbler)
         let historySync = HistorySync(accounts: accounts, library: library)
         let services = AppServices(
-            settings: settings, catalog: catalog, lyrics: lyrics, player: player, library: library, downloads: downloads, addons: addons,
+            settings: settings, catalog: catalog, lyrics: lyrics, player: player, library: library, downloads: downloads, playCache: playCache, addons: addons,
             listens: listens, scrobbler: scrobbler, accounts: accounts, sync: LibrarySync(accounts: accounts, library: library),
             historySync: historySync,
             importer: PlaylistImporter(catalog: catalog, library: library, accounts: accounts),

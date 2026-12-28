@@ -46,6 +46,9 @@ final class AppSettings {
     /// Keeps the most played songs downloaded, within `smartCacheCapMB`.
     var smartCacheEnabled: Bool { didSet { store.set(smartCacheEnabled, forKey: "smartCacheEnabled") } }
     var smartCacheCapMB: Int { didSet { store.set(smartCacheCapMB, forKey: "smartCacheCapMB") } }
+    /// Songs that were streamed are kept for offline replay, within `playCacheCapMB`.
+    var playCacheEnabled: Bool { didSet { store.set(playCacheEnabled, forKey: "playCacheEnabled") } }
+    var playCacheCapMB: Int { didSet { store.set(playCacheCapMB, forKey: "playCacheCapMB") } }
     /// Keeps playing similar songs when the queue ends.
     var autoplay: Bool { didSet { store.set(autoplay, forKey: "autoplay") } }
     var transition: SongTransition { didSet { store.set(transition.rawValue, forKey: "transition") } }
@@ -111,6 +114,8 @@ final class AppSettings {
         downloadsOnCellular = flag("downloadsOnCellular", false)
         smartCacheEnabled = flag("smartCacheEnabled", false)
         smartCacheCapMB = max(128, (store.object(forKey: "smartCacheCapMB") as? Int) ?? 2048)
+        playCacheEnabled = flag("playCacheEnabled", true)
+        playCacheCapMB = max(128, (store.object(forKey: "playCacheCapMB") as? Int) ?? 2048)
         autoplay = flag("autoplay", true)
         transition = value("transition", .automix)
         crossfade = min(max((store.object(forKey: "crossfade") as? Double) ?? 6, 1), 12)

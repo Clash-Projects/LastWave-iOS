@@ -31,6 +31,8 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private let catalog: any MusicCatalog
     @ObservationIgnored private let library: any LibraryStoring
     @ObservationIgnored private let downloads: any DownloadManaging
+    @ObservationIgnored private let playCache: PlayCache?
+    @ObservationIgnored private var cacheTask: Task<Void, Never>?
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let store: PlaybackStore
     @ObservationIgnored private let listener: SongListener
@@ -93,7 +95,7 @@ final class PlayerEngine: PlayerControlling {
 
     init(
         resolver: any StreamResolving, backup: (any StreamResolving)? = nil,
-        catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings,
+        catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings, playCache: PlayCache? = nil,
         lyrics: (any LyricsProviding)? = nil, podcasts: (any PodcastStoring)? = nil, covers: CoverStore? = nil,
         folder: URL = .applicationSupportDirectory.appending(path: "Player")
     ) {
@@ -102,6 +104,7 @@ final class PlayerEngine: PlayerControlling {
         self.catalog = catalog
         self.library = library
         self.downloads = downloads
+        self.playCache = playCache
         self.settings = settings
         store = PlaybackStore(folder: folder)
         listener = SongListener(lyrics: lyrics)
@@ -352,6 +355,9 @@ final class PlayerEngine: PlayerControlling {
         if !fresh, let local = downloads.localStream(for: entry.track.id) {
             return await PreparedSong(entry, stream: local, isFresh: false)
         }
+        if !fresh, let cached = playCache?.localStream(for: entry.track.id) {
+            return await PreparedSong(entry, stream: cached, isFresh: false)
+        }
         let quality = network.currentPath.usesInterfaceType(.cellular) ? settings.cellularQuality : settings.wifiQuality
         var isFresh = fresh
         var stream = try await resolver.stream(for: entry.track, quality: quality, fresh: fresh)
@@ -365,6 +371,7 @@ final class PlayerEngine: PlayerControlling {
 
     private func install(_ prepared: PreparedSong) {
         song = prepared
+        schedulePlayCache(prepared)
         applySound()
         if position > 0.5 {
             pendingSeek = position
@@ -382,6 +389,7 @@ final class PlayerEngine: PlayerControlling {
     /// Makes the preloaded song the current one; the player itself is already on it or about to be.
     private func take(_ prepared: PreparedSong) {
         song = prepared
+        schedulePlayCache(prepared)
         upcoming = nil
         forgetPlan()
         suspect = nil
@@ -396,6 +404,25 @@ final class PlayerEngine: PlayerControlling {
         observe(prepared.item)
         savePosition()
         prepareNext()
+    }
+
+    /// BitChord-style: a song that really plays is kept for offline replay.
+    /// Waits a little so a quick skip caches nothing, and never caches on a
+    /// Data Saver cellular quality or over cellular the listener has not allowed.
+    private func schedulePlayCache(_ prepared: PreparedSong) {
+        cacheTask?.cancel()
+        guard let playCache, settings.playCacheEnabled, let track = list.current?.track,
+              track.podcast == nil, downloads.state(for: track.id) == nil,
+              !playCache.isCached(track.id), prepared.media != nil else { return }
+        let cellular = network.currentPath.usesInterfaceType(.cellular)
+        if cellular, settings.cellularQuality == .low || !settings.downloadsOnCellular { return }
+        let entryID = prepared.entryID
+        cacheTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard let self, !Task.isCancelled, self.list.current?.id == entryID,
+                  self.song?.entryID == entryID, let song = self.song else { return }
+            playCache.cache(track, stream: song.stream, media: song.media)
+        }
     }
 
     /// Keeps the player's second item equal to the song that will follow.

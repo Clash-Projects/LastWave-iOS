@@ -14,6 +14,7 @@ extension AppServices {
             player: DemoPlayer(),
             library: DemoLibrary(),
             downloads: DemoDownloads(),
+            playCache: PlayCache(settings: settings, folder: .temporaryDirectory.appending(path: "DemoPlayCache")),
             addons: DemoAddons(),
             listens: DemoListens(),
             scrobbler: DemoScrobbler(),

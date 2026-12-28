@@ -130,6 +130,37 @@ struct SettingsFolderView: View {
         }
         .onChange(of: settings.smartCacheEnabled) { SmartCache.refresh(services: services) }
         .onChange(of: settings.smartCacheCapMB) { SmartCache.refresh(services: services) }
+        ConnectedGroup(
+            title: "Play Cache",
+            footer: "Songs you stream are kept on this device, so they play again offline without downloading them. Least recently played songs are removed past the size limit; downloads are never removed. Live (HLS) streams can't be cached, and nothing is cached on Data Saver cellular quality."
+        ) {
+            Toggle("Cache Played Songs", isOn: Binding(get: { settings.playCacheEnabled }, set: { settings.playCacheEnabled = $0 })).waveToggle()
+            if settings.playCacheEnabled {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Size Limit")
+                        Spacer()
+                        Text(Int64(settings.playCacheCapMB) * 1_000_000, format: .byteCount(style: .file))
+                            .foregroundStyle(Color.waveSecondary)
+                    }
+                    Slider(
+                        value: Binding(
+                            get: { Double(settings.playCacheCapMB) },
+                            set: { settings.playCacheCapMB = Int($0) }
+                        ),
+                        in: 256...10240, step: 256
+                    )
+                    .onChange(of: settings.playCacheCapMB) { services.playCache.prune() }
+                }
+            }
+            ValueRow(title: "Cached Songs") {
+                Text("\(services.playCache.count.formatted()) · \(services.playCache.totalBytes.formatted(.byteCount(style: .file)))")
+                    .foregroundStyle(Color.waveSecondary)
+            }
+            if services.playCache.count > 0 {
+                Button("Clear Play Cache", role: .destructive) { services.playCache.clear() }
+            }
+        }
         BackupGroup()
     }
 

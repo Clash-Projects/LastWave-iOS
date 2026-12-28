@@ -280,6 +280,23 @@ actor StreamedMedia {
 
     func layout() async throws -> MediaLayout { try await opening.value }
 
+    /// Writes the whole song as one clear file: the header, then every piece in
+    /// order. Pieces the player already fetched come from the piece cache, so a
+    /// song that played through is assembled without downloading it twice.
+    func assemble(to destination: URL) async throws {
+        let layout = try await self.layout()
+        guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let file = try FileHandle(forWritingTo: destination)
+        defer { try? file.close() }
+        try file.write(contentsOf: Data(layout.header))
+        for piece in layout.pieces.sorted(by: { $0.offset < $1.offset }) {
+            try Task.checkCancellation()
+            try file.write(contentsOf: try await layout.load(piece, over: http))
+        }
+    }
+
     /// Everything from `offset` to the end of the piece that holds it.
     func data(at offset: Int64) async throws -> Data {
         let layout = try await self.layout()

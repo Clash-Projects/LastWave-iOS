@@ -35,6 +35,10 @@ struct TrackRow: View {
                                 Image(systemName: "arrow.down.circle.fill")
                                     .imageScale(.small)
                                     .accessibilityLabel("Downloaded")
+                            } else if services.playCache.isCached(track.id) {
+                                Image(systemName: "bolt.circle.fill")
+                                    .imageScale(.small)
+                                    .accessibilityLabel("Cached for offline")
                             }
                             Text(track.artistLine).lineLimit(1)
                         }
