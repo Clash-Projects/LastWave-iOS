@@ -51,12 +51,19 @@ struct WrappedStoryView: View {
     }
 
     var body: some View {
+        GeometryReader { geo in
+        // Fit scale: design canvas 390x844; shrink type/artwork on smaller
+        // phones (SE 375x667 -> 0.79) so no slide overflows the viewport.
+        let fit = min(1, max(0.68, min(geo.size.width / 390, geo.size.height / 844)))
         ZStack {
             AnimatedBackdrop(seed: index, reduceMotion: reduceMotion)
             if slide == .finale || slide == .topSong { Confetti(reduceMotion: reduceMotion) }
-            slideView.id(index)
-                .padding(.horizontal, 26).padding(.top, 84).padding(.bottom, 54)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            slideView(fit: fit).id(index)
+                .padding(.horizontal, 22)
+                .padding(.top, 92 * fit + 8)
+                .padding(.bottom, 66 * fit + 8)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
             if slide != .finale && slide != .empty { tapZones }
             VStack(spacing: 12) {
                 segments
@@ -79,10 +86,11 @@ struct WrappedStoryView: View {
                 if let current = services.player.current, !muted {
                     HStack(spacing: 8) {
                         Image(systemName: "music.note").font(.caption.weight(.bold))
-                        Text(current.title).font(.caption.weight(.bold)).lineLimit(1)
+                        Text(current.title).font(.caption.weight(.bold)).lineLimit(1).truncationMode(.tail)
                         EqualizerBars()
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
+                    .frame(maxWidth: geo.size.width - 40)
                     .background(.black.opacity(0.28), in: .capsule)
                     .overlay { Capsule().stroke(.white.opacity(0.25), lineWidth: 1) }
                 }
@@ -100,6 +108,7 @@ struct WrappedStoryView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: index)
         .onAppear { startMusic() }
         .onDisappear { restoreMusic() }
+        }
     }
 
     // MARK: Music
@@ -196,40 +205,41 @@ struct WrappedStoryView: View {
 
     // MARK: Slides
 
-    @ViewBuilder private var slideView: some View {
+    @ViewBuilder private func slideView(fit: CGFloat) -> some View {
         switch slide {
         case .empty:
-            StorySlide {
-                Image(systemName: "music.note").font(.system(size: 72, weight: .black))
-                giant("Nothing\nyet")
+            StorySlide(spacing: 18 * fit, scrollable: true) {
+                Image(systemName: "music.note").font(.system(size: 66 * fit, weight: .black))
+                giant("Nothing\nyet", fit: fit)
                 Text("Play some songs and your Wrapped will write itself.").font(.title3)
                 doneButton
             }
         case .intro:
-            StorySlide {
+            StorySlide(spacing: 18 * fit) {
                 Marquee(text: "YOUR \(period.uppercased()) WRAPPED • LASTWAVE • ")
-                giant("Your\n\(period)\nWrapped")
+                giant("Your\n\(period)\nWrapped", fit: fit)
                 glassPill("\(counted(stats.total.plays, "play")) · \(counted(stats.songCount, "song")) · \(counted(stats.artistCount, "artist"))")
                 if !topTracks.isEmpty {
                     Label("Sound on — your top songs are playing", systemImage: "speaker.wave.2.fill")
-                        .font(.headline)
+                        .font(.headline).multilineTextAlignment(.center)
+                        .lineLimit(2).minimumScaleFactor(0.75)
                 }
             }
         case .minutes:
-            StorySlide {
+            StorySlide(spacing: 18 * fit) {
                 eyebrow("You listened for")
                 if stats.total.hasTime {
-                    CountUp(value: Int(stats.total.time / 60))
-                    giant("minutes")
+                    CountUp(value: Int(stats.total.time / 60, size: 92 * fit))
+                    giant("minutes", fit: fit)
                     Text("That is \(listeningTime(stats.total.time)) of music.").font(.title3.weight(.semibold))
                 } else {
-                    CountUp(value: stats.total.plays)
-                    giant("plays")
+                    CountUp(value: stats.total.plays, size: 92 * fit)
+                    giant("plays", fit: fit)
                 }
                 if let change = stats.changeText { glassPill(change) }
             }
         case .mosaic:
-            StorySlide {
+            StorySlide(spacing: 18 * fit) {
                 eyebrow("The covers of your \(period.lowercased())")
                 let songs = Array((stats.top[.songs] ?? []).prefix(9))
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
@@ -243,43 +253,43 @@ struct WrappedStoryView: View {
             }
         case .topSong:
             if let song = stats.top[.songs]?.first {
-                StorySlide {
+                StorySlide(spacing: 18 * fit) {
                     eyebrow("Your number one song")
-                    Artwork(url: song.artworkURL, side: 270, track: song.track)
+                    Artwork(url: song.artworkURL, side: 258 * fit, track: song.track)
                         .shadow(color: .black.opacity(0.45), radius: 30, y: 16)
-                    giant(song.title)
+                    giant(song.title, fit: fit)
                     if let subtitle = song.subtitle { Text(subtitle).font(.title2.weight(.semibold)) }
                     glassPill("Played \(counted(song.plays, "time")) — and playing right now")
                 }
             }
         case .vinyl:
             if let song = stats.top[.songs]?.first {
-                StorySlide {
+                StorySlide(spacing: 18 * fit) {
                     eyebrow("On repeat, on vinyl")
-                    VinylArtwork(url: song.artworkURL, track: song.track, spinning: !muted && !reduceMotion)
+                    VinylArtwork(url: song.artworkURL, track: song.track, spinning: !muted && !reduceMotion, diameter: 284 * fit)
                     Text(song.title).font(.title.weight(.black)).multilineTextAlignment(.center).lineLimit(2)
                     glassPill("Side A: your \(period.lowercased())")
                 }
             }
         case .topArtist:
             if let artist = stats.top[.artists]?.first {
-                StorySlide {
+                StorySlide(spacing: 18 * fit) {
                     eyebrow("Your top artist")
-                    Artwork(url: artist.artworkURL, side: 240, isCircle: true)
+                    Artwork(url: artist.artworkURL, side: 228 * fit, isCircle: true)
                         .overlay { Circle().stroke(.white.opacity(0.5), lineWidth: 3) }
                         .shadow(color: .black.opacity(0.45), radius: 30, y: 16)
-                    giant(artist.title)
+                    giant(artist.title, fit: fit)
                     glassPill("\(counted(artist.plays, "play")) this \(period.lowercased())")
                 }
             }
         case .countdown:
-            StorySlide(alignment: .leading) {
+            StorySlide(alignment: .leading, spacing: 14 * fit) {
                 eyebrow("The countdown")
-                giant("Top 5")
+                giant("Top 5", fit: fit)
                 let songs = Array((stats.top[.songs] ?? []).prefix(5))
                 ForEach(Array(songs.enumerated()), id: \.element.id) { rank, song in
                     if rank < revealed {
-                        rankRow(rank + 1, song)
+                        rankRow(rank + 1, song, fit: fit)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
@@ -289,10 +299,10 @@ struct WrappedStoryView: View {
             }
         case .persona:
             if let part = stats.dayParts.max(by: { $0.value < $1.value }) {
-                StorySlide {
-                    Image(systemName: part.key.symbol).font(.system(size: 84, weight: .black))
+                StorySlide(spacing: 18 * fit) {
+                    Image(systemName: part.key.symbol).font(.system(size: 76 * fit, weight: .black))
                     eyebrow("You are a")
-                    giant(part.key.listener)
+                    giant(part.key.listener, fit: fit)
                     glassPill("\(Int((part.value * 100).rounded()))% of plays in the \(part.key.title.lowercased())")
                     if let hour = stats.busiestHour {
                         Text("Busiest hour: \(hourName(hour))").font(.title3.weight(.semibold))
@@ -300,10 +310,10 @@ struct WrappedStoryView: View {
                 }
             }
         case .streak:
-            StorySlide {
-                Image(systemName: "flame.fill").font(.system(size: 72, weight: .black))
-                CountUp(value: stats.activeDays)
-                giant("active\ndays")
+            StorySlide(spacing: 18 * fit) {
+                Image(systemName: "flame.fill").font(.system(size: 66 * fit, weight: .black))
+                CountUp(value: stats.activeDays, size: 92 * fit)
+                giant("active\ndays", fit: fit)
                 if stats.longestStreak.days > 1 { glassPill("Longest streak: \(stats.longestStreak.days) days") }
                 if stats.currentStreak.days > 1 {
                     Text("Current streak: \(stats.currentStreak.days) days").font(.title3.weight(.semibold))
@@ -311,29 +321,31 @@ struct WrappedStoryView: View {
             }
         case .busiest:
             if let best = stats.bestDay {
-                StorySlide {
+                StorySlide(spacing: 18 * fit) {
                     eyebrow("Your biggest listening day")
-                    CountUp(value: best.totals.plays)
-                    giant("plays\nin a day")
+                    CountUp(value: best.totals.plays, size: 92 * fit)
+                    giant("plays\nin a day", fit: fit)
                     glassPill(best.start.formatted(date: .complete, time: .omitted))
                 }
             }
         case .finale:
-            StorySlide {
+            StorySlide(spacing: 18 * fit, scrollable: true) {
                 Marquee(text: "THAT'S A WRAP • SHARE IT • ")
-                giant("That's\na wrap")
+                giant("That's\na wrap", fit: fit)
                 WrappedCard(stats: stats)
                 doneButton
             }
         }
     }
 
-    private func giant(_ text: String) -> some View {
+    private func giant(_ text: String, fit: CGFloat = 1) -> some View {
         Text(text)
-            .font(.system(size: 58, weight: .black, design: .rounded))
+            .font(.system(size: 56 * fit, weight: .black, design: .rounded))
             .multilineTextAlignment(.center)
             .lineLimit(3)
-            .minimumScaleFactor(0.55)
+            .minimumScaleFactor(0.4)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
             .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
     }
 
@@ -341,13 +353,16 @@ struct WrappedStoryView: View {
         Text(text.uppercased())
             .font(.headline.weight(.black))
             .tracking(2)
+            .multilineTextAlignment(.center)
+            .lineLimit(2).minimumScaleFactor(0.65)
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(.white.opacity(0.88))
     }
 
-    private func rankRow(_ rank: Int, _ song: ListeningStats.TopItem) -> some View {
+    private func rankRow(_ rank: Int, _ song: ListeningStats.TopItem, fit: CGFloat = 1) -> some View {
         HStack(spacing: 12) {
-            Text("\(rank)").font(.system(size: 34, weight: .black, design: .rounded)).frame(width: 40)
-            Artwork(url: song.artworkURL, side: 52, track: song.track)
+            Text("\(rank)").font(.system(size: 32 * fit, weight: .black, design: .rounded)).frame(width: 36 * fit)
+            Artwork(url: song.artworkURL, side: 50 * fit, track: song.track)
             VStack(alignment: .leading, spacing: 1) {
                 Text(song.title).font(.headline).lineLimit(1)
                 if let subtitle = song.subtitle {
@@ -357,13 +372,15 @@ struct WrappedStoryView: View {
             Spacer(minLength: 0)
             Text(counted(song.plays, "play")).font(.subheadline.weight(.bold))
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 14).padding(.vertical, 8 * fit)
         .background(.white.opacity(0.16), in: .rect(cornerRadius: 20, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(.white.opacity(0.28), lineWidth: 1) }
     }
 
     private func glassPill(_ text: String) -> some View {
         Text(text).font(.headline).multilineTextAlignment(.center)
+            .lineLimit(3).minimumScaleFactor(0.7)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 18).padding(.vertical, 10)
             .background(.white.opacity(0.18), in: .capsule)
             .overlay { Capsule().stroke(.white.opacity(0.3), lineWidth: 1) }
@@ -449,13 +466,16 @@ private struct Marquee: View {
         TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30.0)) { timeline in
             let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
             let offset = -CGFloat((t * 55).truncatingRemainder(dividingBy: 320))
-            Text(String(repeating: text, count: 4))
-                .font(.headline.weight(.black)).tracking(2)
-                .lineLimit(1).fixedSize()
-                .offset(x: offset)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .clipped()
-                .opacity(0.85)
+            GeometryReader { geo in
+                Text(String(repeating: text, count: 4))
+                    .font(.headline.weight(.black)).tracking(2)
+                    .lineLimit(1).fixedSize()
+                    .offset(x: offset)
+                    .frame(width: geo.size.width, alignment: .leading)
+                    .clipped()
+                    .opacity(0.85)
+            }
+            .frame(height: 24)
         }
         .accessibilityHidden(true)
     }
@@ -465,15 +485,17 @@ private struct VinylArtwork: View {
     let url: URL?
     let track: Track?
     let spinning: Bool
+    var diameter: CGFloat = 284
     var body: some View {
         TimelineView(.animation(minimumInterval: spinning ? 1.0 / 30.0 : 1)) { timeline in
             let angle = spinning ? timeline.date.timeIntervalSinceReferenceDate * 28 : 0
             ZStack {
-                Circle().fill(.black).frame(width: 292, height: 292)
-                ForEach([268.0, 238.0, 208.0], id: \.self) { d in
+                Circle().fill(.black).frame(width: diameter, height: diameter)
+                ForEach([0.92, 0.82, 0.71], id: \.self) { f in
+                    let d = diameter * f
                     Circle().stroke(.white.opacity(0.14), lineWidth: 1).frame(width: d, height: d)
                 }
-                Artwork(url: url, side: 172, isCircle: true, track: track)
+                Artwork(url: url, side: diameter * 0.59, isCircle: true, track: track)
                 Circle().fill(.white).frame(width: 20, height: 20)
                 Circle().fill(.black).frame(width: 7, height: 7)
             }
@@ -501,13 +523,28 @@ private struct EqualizerBars: View {
 
 private struct StorySlide<Content: View>: View {
     var alignment: HorizontalAlignment = .center
+    var spacing: CGFloat = 18
+    var scrollable = false
     @ViewBuilder var content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
     var body: some View {
-        VStack(alignment: alignment, spacing: 20) { content }
-            .frame(maxWidth: .infinity, maxHeight: .infinity,
-                   alignment: alignment == .center ? .center : .leading)
+        Group {
+            if scrollable {
+                // Finale/empty can exceed small screens: scroll, never clip.
+                GeometryReader { geo in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: alignment, spacing: spacing) { content }
+                            .frame(maxWidth: .infinity, minHeight: geo.size.height,
+                                   alignment: alignment == .center ? .center : .leading)
+                    }
+                }
+            } else {
+                VStack(alignment: alignment, spacing: spacing) { content }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: alignment == .center ? .center : .leading)
+            }
+        }
             .opacity(shown ? 1 : 0)
             .scaleEffect(shown || reduceMotion ? 1 : 0.9)
             .offset(y: shown || reduceMotion ? 0 : 44)
@@ -519,11 +556,12 @@ private struct StorySlide<Content: View>: View {
 
 private struct CountUp: View {
     let value: Int
+    var size: CGFloat = 92
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = 0
     var body: some View {
         Text(shown.formatted())
-            .font(.system(size: 96, weight: .black, design: .rounded))
+            .font(.system(size: size, weight: .black, design: .rounded))
             .minimumScaleFactor(0.5).lineLimit(1)
             .contentTransition(.numericText(value: Double(shown)))
             .shadow(color: .black.opacity(0.25), radius: 12, y: 6)

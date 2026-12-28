@@ -14,6 +14,11 @@ struct HomeView: View {
                 let seeds = InfiniteRadio.seeds(liked: services.library.liked, history: services.library.history, on: .now)
                 if !seeds.isEmpty { InfiniteRadio(seeds: seeds).padding(.horizontal, Metrics.margin) }
                 QuickAccess()
+                HomePills()
+                ContinueListening()
+                TopArtistsRow()
+                WrappedTeaser()
+                AddonStrip()
                 if let model { shelves(model) } else { loader }
             }
             .padding(.top, Metrics.gridGap)
@@ -92,6 +97,12 @@ private struct Greeting: View {
                 }
             }
         }
+        .padding(Metrics.margin)
+        .background(
+            LinearGradient(colors: [Color.waveAccent.opacity(0.85), Color.waveAccent.opacity(0.35), Color.waveCard],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: .rect(cornerRadius: 28, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 1) }
         .padding(.horizontal, Metrics.margin)
     }
 
@@ -311,5 +322,139 @@ final class HomeModel {
         shelves += page.shelves.filter { !$0.items.isEmpty && seen.insert($0.id).inserted }
         // A token seen before would load the same pages forever.
         continuation = page.continuation.flatMap { usedTokens.insert($0).inserted ? $0 : nil }
+    }
+}
+
+// MARK: - Home 1.5 sections
+
+private struct HomePills: View {
+    @Environment(Navigator.self) private var navigator
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 10) {
+                pill("Liked", "heart.fill", .likedSongs)
+                pill("Downloads", "arrow.down.circle.fill", .downloads)
+                pill("Addons", "puzzlepiece.extension.fill", .addons)
+                Button { navigator.tab = .stats } label: { Label("Wrapped", systemImage: "sparkles") }
+                    .buttonStyle(ChipStyle(isOn: true))
+                pill("History", "clock.fill", .history)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .safeAreaPadding(.horizontal, Metrics.margin)
+    }
+    private func pill(_ title: String, _ symbol: String, _ route: Route) -> some View {
+        NavigationLink(value: route) { Label(title, systemImage: symbol) }.buttonStyle(ChipStyle())
+    }
+}
+
+private struct ContinueListening: View {
+    @Environment(AppServices.self) private var services
+    var body: some View {
+        let tracks = Array(Dictionary(grouping: services.library.history, by: { $0.track.id }).values
+            .compactMap { $0.max(by: { $0.playedAt < $1.playedAt })?.track }
+            .sorted { a, b in
+                (services.library.history.first { $0.track.id == a.id }?.playedAt ?? .distantPast) >
+                (services.library.history.first { $0.track.id == b.id }?.playedAt ?? .distantPast)
+            }.prefix(12))
+        if !tracks.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                WaveSectionTitle("Continue Listening").padding(.horizontal, Metrics.margin)
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 14) {
+                        ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                            Button { services.player.play(tracks, startingAt: index) } label: {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Artwork(url: track.artworkURL, side: 132, track: track)
+                                        .overlay(alignment: .bottomTrailing) {
+                                            Image(systemName: "play.fill").font(.caption.weight(.bold))
+                                                .foregroundStyle(Color.waveOnAccent)
+                                                .frame(width: 34, height: 34)
+                                                .background(Color.waveAccent, in: .circle).padding(8)
+                                        }
+                                    Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text(track.artistLine).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                                }.frame(width: 132)
+                            }.buttonStyle(WaveCardStyle())
+                        }
+                    }
+                }.scrollIndicators(.hidden).safeAreaPadding(.horizontal, Metrics.margin)
+            }
+        }
+    }
+}
+
+private struct TopArtistsRow: View {
+    @Environment(AppServices.self) private var services
+    var body: some View {
+        let artists = Array(services.library.savedArtists.prefix(12))
+        if !artists.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                WaveSectionTitle("Your Artists").padding(.horizontal, Metrics.margin)
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 14) {
+                        ForEach(artists) { artist in
+                            NavigationLink(value: Route.artist(artist)) {
+                                VStack(spacing: 8) {
+                                    Artwork(url: artist.artworkURL, side: 76, isCircle: true)
+                                        .overlay { Circle().strokeBorder(Color.waveAccent.opacity(0.5), lineWidth: 2) }
+                                    Text(artist.name).font(.footnote.weight(.medium)).lineLimit(1).frame(width: 84)
+                                }
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }.scrollIndicators(.hidden).safeAreaPadding(.horizontal, Metrics.margin)
+            }
+        }
+    }
+}
+
+private struct WrappedTeaser: View {
+    @Environment(Navigator.self) private var navigator
+    var body: some View {
+        Button { navigator.tab = .stats } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "sparkles").font(.title2.weight(.bold))
+                    .foregroundStyle(Color.waveOnAccent)
+                    .frame(width: 52, height: 52).background(.white.opacity(0.22), in: .circle)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Your Wrapped is ready").font(.headline)
+                    Text("Top songs, minutes, persona — with music.").font(.subheadline).opacity(0.85)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.headline.weight(.bold))
+            }
+            .foregroundStyle(Color.waveOnAccent)
+            .padding(Metrics.margin)
+            .background(LinearGradient(colors: [Color.waveAccent, Color.waveAccent.opacity(0.55)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: .rect(cornerRadius: 24, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 1) }
+        }
+        .buttonStyle(WaveCardStyle())
+        .padding(.horizontal, Metrics.margin)
+    }
+}
+
+private struct AddonStrip: View {
+    @Environment(AppServices.self) private var services
+    var body: some View {
+        let enabled = services.addons.addons.filter(\.isEnabled)
+        let healthy = enabled.filter { if case .ok = services.addons.health(of: $0.id) { true } else { false } }.count
+        NavigationLink(value: Route.addons) {
+            HStack(spacing: 12) {
+                Image(systemName: "waveform").font(.headline.weight(.bold)).foregroundStyle(Color.waveAccent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(enabled.isEmpty ? "No addons enabled" : "\(enabled.count) addon\(enabled.count == 1 ? "" : "s") enabled")
+                        .font(.subheadline.weight(.semibold))
+                    Text(enabled.isEmpty ? "Add one for Hi-Res FLAC playback" : "\(healthy) healthy · tap for Addon Health")
+                        .font(.footnote).foregroundStyle(Color.waveSecondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Color.waveSecondary)
+            }.waveCard(padding: 14)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, Metrics.margin)
     }
 }
