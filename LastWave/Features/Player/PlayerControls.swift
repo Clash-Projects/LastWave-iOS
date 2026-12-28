@@ -420,15 +420,25 @@ private struct QualityLabel: View {
         .sheet(isPresented: $showsMix) { MixSheet() }
     }
 
+    /// BitChord-style quality badge: outlined rounded rect, bold letterspaced
+    /// uppercase label (for example "HI-RES 96k"), no fill — matching the
+    /// BitChord player's `.badge` (11pt/700, 0.04em tracking, 6pt radius,
+    /// hairline border, secondary ink). Fixed slot, so no layout shift.
     private func chip(@ViewBuilder _ text: () -> some View) -> some View {
         text()
-            .font(.caption2.weight(.semibold))
+            .font(.system(size: 11, weight: .bold))
+            .tracking(0.44)
+            .textCase(.uppercase)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(width: Self.slotWidth - 12, height: 16)
-            .padding(.horizontal, 6)
+            .minimumScaleFactor(0.75)
+            .frame(width: Self.slotWidth - 18, height: 14)
+            .padding(.horizontal, 8)
             .padding(.vertical, 2)
-            .background(.primary.opacity(0.14), in: .rect(cornerRadius: 5, style: .continuous))
+            .background(.primary.opacity(0.04), in: .rect(cornerRadius: 6, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(.primary.opacity(0.35), lineWidth: 1)
+            }
             .contentShape(Rectangle().inset(by: -13))
     }
 
@@ -436,7 +446,7 @@ private struct QualityLabel: View {
     private var quality: some View {
         if let quality = services.player.streamQuality {
             Button { showsDetail = true } label: {
-                chip { Text(quality.badge) }
+                chip { Text(quality.bitChordBadge) }
             }
             .buttonStyle(.plain)
             .accessibilityHint("Shows the quality passport")
@@ -453,6 +463,18 @@ private struct QualityLabel: View {
 extension StreamQuality {
     /// For large text, for example "Hi-Res".
     var shortLabel: String { badge == "Hi-Res Lossless" ? "Hi-Res" : badge }
+
+    /// BitChord player badge text: short uppercase tier plus sample rate,
+    /// for example "HI-RES 96k", "LOSSLESS 48k", "AAC".
+    var bitChordBadge: String {
+        let tier: String
+        if isAtmos { tier = "ATMOS" }
+        else if badge == "Hi-Res Lossless" { tier = "HI-RES" }
+        else { tier = badge.uppercased() }
+        guard isLossless, let sampleRate, sampleRate > 0 else { return tier }
+        let khz = (sampleRate / 100).rounded() / 10
+        return tier + " " + khz.formatted(.number.precision(.fractionLength(0...1))) + "k"
+    }
 }
 
 // MARK: - Menus
