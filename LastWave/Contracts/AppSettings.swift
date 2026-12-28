@@ -61,6 +61,8 @@ final class AppSettings {
     var lyricsLanguage: String { didSet { store.set(lyricsLanguage, forKey: "lyricsLanguage") } }
     /// Loops from Spotify or Apple Music in place of covers.
     var showsCanvas: Bool { didSet { store.set(showsCanvas, forKey: "showsCanvas") } }
+    /// Swipe cover for next/previous, double-tap or pinch for lyrics, shake for shuffle.
+    var gesturePlayer: Bool { didSet { store.set(gesturePlayer, forKey: "gesturePlayer") } }
     /// What others in a Jam see.
     var jamName: String { didSet { store.set(jamName, forKey: "jamName") } }
     var profileSource: ProfileSource { didSet { store.set(profileSource.rawValue, forKey: "profileSource") } }
@@ -109,6 +111,7 @@ final class AppSettings {
         translatesLyrics = flag("translatesLyrics", false)
         lyricsLanguage = store.string(forKey: "lyricsLanguage") ?? ""
         showsCanvas = flag("showsCanvas", true)
+        gesturePlayer = flag("gesturePlayer", true)
         jamName = store.string(forKey: "jamName") ?? ""
         profileSource = value("profileSource", .youTube)
         profileName = store.string(forKey: "profileName") ?? ""

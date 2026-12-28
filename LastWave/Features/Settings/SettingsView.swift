@@ -54,7 +54,8 @@ struct SettingsView: View {
             }
             .onChange(of: settings.smartCacheEnabled) { SmartCache.refresh(services: services) }
             .onChange(of: settings.smartCacheCapMB) { SmartCache.refresh(services: services) }
-            ConnectedGroup(title: "Player", footer: "Short loops from Spotify when you're signed in there, otherwise from Apple Music.") {
+            ConnectedGroup(title: "Player", footer: "Gesture Player: swipe the cover for next or previous, double-tap or pinch it for lyrics, shake to toggle shuffle. Moving covers are short loops from Spotify when you're signed in there, otherwise from Apple Music.") {
+                Toggle("Gesture Player", isOn: $settings.gesturePlayer).waveToggle()
                 Toggle("Moving Covers", isOn: $settings.showsCanvas).waveToggle()
             }
             ConnectedGroup(title: "Lyrics", footer: LyricsReadingRows.footer) { LyricsReadingRows(settings: settings) }

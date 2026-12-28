@@ -1,3 +1,4 @@
+import CoreMotion
 import SwiftUI
 
 struct NowPlayingView: View {
@@ -12,6 +13,11 @@ struct NowPlayingView: View {
     @State private var canvas: CanvasLoop?
     /// The loop shows its first picture.
     @State private var isCanvasReady = false
+    /// Brief pill naming the gesture that just fired.
+    @State private var gestureNote: String?
+    @State private var gestureCount = 0
+    @State private var motion = CMMotionManager()
+    @State private var lastShake = Date.distantPast
 
     /// Room the controls need under a cover as wide as the screen; with less, the cover becomes a card.
     private static let controlsHeight: CGFloat = 330
@@ -64,9 +70,55 @@ struct NowPlayingView: View {
             if !Task.isCancelled { canvas = found }
         }
         .loadPalette(of: track?.artworkURL, into: $palette)
+        .overlay(alignment: .top) {
+            if let gestureNote {
+                Label(gestureNote, systemImage: "hand.tap.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: .capsule)
+                    .padding(.top, 64)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .accessibilityHidden(true)
+            }
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: gestureCount)
+        .onAppear { startShakeWatch() }
+        .onDisappear { motion.stopAccelerometerUpdates() }
         .accessibilityAction(.escape) { navigator.isNowPlayingOpen = false }
         .onChange(of: track == nil) { _, isEmpty in
             if isEmpty { navigator.isNowPlayingOpen = false }
+        }
+    }
+
+    private func toggleLyrics() {
+        guard services.settings.gesturePlayer else { return }
+        let shows = navigator.nowPlayingPanel == .lyrics
+        withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = shows ? nil : .lyrics }
+        note(shows ? "Lyrics off" : "Lyrics")
+    }
+
+    private func note(_ text: String) {
+        gestureCount += 1
+        withAnimation(reduceMotion ? nil : .smooth) { gestureNote = text }
+        Task {
+            try? await Task.sleep(for: .seconds(1.4))
+            if gestureNote == text { withAnimation(reduceMotion ? nil : .smooth) { gestureNote = nil } }
+        }
+    }
+
+    /// Shake toggles shuffle. Accelerometer only; no motion permission needed.
+    private func startShakeWatch() {
+        guard motion.isAccelerometerAvailable, !motion.isAccelerometerActive else { return }
+        motion.accelerometerUpdateInterval = 0.1
+        motion.startAccelerometerUpdates(to: .main) { data, _ in
+            guard let a = data?.acceleration, services.settings.gesturePlayer else { return }
+            let force = (a.x * a.x + a.y * a.y + a.z * a.z).squareRoot()
+            guard force > 2.4, Date.now.timeIntervalSince(lastShake) > 1.5 else { return }
+            lastShake = .now
+            let on = !services.player.isShuffled
+            services.player.setShuffled(on)
+            note(on ? "Shuffle on" : "Shuffle off")
         }
     }
 
@@ -113,6 +165,30 @@ struct NowPlayingView: View {
                     if canvas?.isTall == false, !isCompact { canvasView }
                 }
                 .opacity(hidesCover ? 0 : 1)
+                .contentShape(.rect)
+                .onTapGesture(count: 2) { toggleLyrics() }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 48)
+                        .onEnded { value in
+                            guard services.settings.gesturePlayer,
+                                  abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                            if value.translation.width < 0 {
+                                services.player.next()
+                                note("Next")
+                            } else {
+                                services.player.previous()
+                                note("Previous")
+                            }
+                        }
+                )
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .onEnded { value in
+                            guard services.settings.gesturePlayer,
+                                  value.magnification < 0.8 || value.magnification > 1.25 else { return }
+                            toggleLyrics()
+                        }
+                )
                 TrackHeading(track: track, isCompact: isCompact)
             }
             .padding(.horizontal, Metrics.margin)

@@ -106,6 +106,8 @@ struct ListeningStats: Sendable {
     private(set) var days: [Bar] = []
     /// Plays by hour of the day, 24 entries.
     private(set) var hours = Array(repeating: 0, count: 24)
+    /// Plays by weekday (Monday first, 7 rows) and hour of the day (24 columns), this period only.
+    private(set) var weekdayHours = Array(repeating: Array(repeating: 0, count: 24), count: 7)
     private(set) var bestDay: Bar?
     /// The longest one that touches the period.
     private(set) var longestStreak = Streak()
@@ -154,7 +156,10 @@ struct ListeningStats: Sendable {
                 let sinceMidnight = Int(time.timeIntervalSince(day.start)) / 3_600
                 total.add(listen)
                 timeline[range == .today ? min(sinceMidnight, timeline.count - 1) : dayBar].totals.add(listen)
-                hours[day.duration == 86_400 ? sinceMidnight : calendar.component(.hour, from: time)] += 1
+                let hour = day.duration == 86_400 ? sinceMidnight : calendar.component(.hour, from: time)
+                hours[hour] += 1
+                // Calendar weekdays run Sunday=1...Saturday=7; rows here run Monday first.
+                weekdayHours[(calendar.component(.weekday, from: day.start) + 5) % 7][min(max(hour, 0), 23)] += 1
                 tallies[RawSong(listen), default: Tally(listen)].add(listen)
             } else if time >= previousStart, time <= previousEnd {
                 previous.add(listen)

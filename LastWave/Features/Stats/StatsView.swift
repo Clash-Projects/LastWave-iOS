@@ -161,6 +161,7 @@ private struct StatsContent: View {
                 TopSection(stats: stats, tint: tint.accent).padding(.vertical, Metrics.sectionGap - 12)
                 TimelineCard(stats: stats, tint: tint.accent)
                 ClockCard(stats: stats, tint: tint.accent)
+                ListeningHeatmapCard(stats: stats)
                 StreakCard(stats: stats, tint: tint.accent)
                 RecordsSection(stats: stats)
             }
