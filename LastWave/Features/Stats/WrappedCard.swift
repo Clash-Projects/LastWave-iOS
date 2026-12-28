@@ -7,6 +7,7 @@ struct WrappedCard: View {
     let stats: ListeningStats
     @Environment(\.colorScheme) private var scheme
     @State private var picture: UIImage?
+    @State private var showingStory = false
 
     private var title: String {
         switch stats.range {
@@ -22,6 +23,7 @@ struct WrappedCard: View {
             HStack {
                 Label(title, systemImage: "sparkles").waveFont(.section)
                 Spacer(minLength: 0)
+                Button { showingStory = true } label: { Label("Play Wrapped", systemImage: "play.fill") }.foregroundStyle(Color.waveAccent)
                 if let picture {
                     let image = Image(uiImage: picture)
                     ShareLink(item: image, preview: SharePreview(title, image: image)) {
@@ -32,8 +34,10 @@ struct WrappedCard: View {
             }
             card
                 .clipShape(.rect(cornerRadius: Metrics.cardRadius, style: .continuous))
+                .onTapGesture { showingStory = true }
         }
         .task(id: stats.total.plays) { draw() }
+        .fullScreenCover(isPresented: $showingStory) { WrappedStoryView(stats: stats) }
     }
 
     private var card: some View {
