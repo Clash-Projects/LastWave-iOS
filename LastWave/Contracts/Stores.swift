@@ -152,6 +152,15 @@ protocol DownloadManaging: AnyObject, Observable {
     func remove(_ trackID: Track.ID)
     func removeAll()
     func localStream(for trackID: Track.ID) -> AudioStream?
+    /// The downloaded file on disk, for sharing or export.
+    func fileURL(for trackID: Track.ID) -> URL?
+    /// Deletes oldest finished downloads (never `keeping`) until the total fits the cap.
+    func prune(toCapBytes cap: Int64, keeping: Set<Track.ID>)
+}
+
+extension DownloadManaging {
+    func fileURL(for trackID: Track.ID) -> URL? { nil }
+    func prune(toCapBytes cap: Int64, keeping: Set<Track.ID>) {}
 }
 
 struct InstalledAddon: Codable, Hashable, Identifiable, Sendable {
@@ -163,6 +172,13 @@ struct InstalledAddon: Codable, Hashable, Identifiable, Sendable {
     var isEnabled: Bool
 
     var host: String { baseURL.host() ?? "Addon" }
+}
+
+/// The last health check of one addon: how long the manifest took and what it said.
+struct AddonCheck: Hashable, Sendable {
+    var latencyMilliseconds: Int?
+    var checkedAt: Date
+    var detail: String
 }
 
 enum AddonHealth: Hashable, Sendable {
@@ -184,4 +200,9 @@ protocol AddonManaging: AnyObject, Observable {
     func setEnabled(_ id: InstalledAddon.ID, _ enabled: Bool)
     func move(fromOffsets source: IndexSet, toOffset destination: Int)
     func checkHealth(of id: InstalledAddon.ID) async
+    func lastCheck(of id: InstalledAddon.ID) -> AddonCheck?
+}
+
+extension AddonManaging {
+    func lastCheck(of id: InstalledAddon.ID) -> AddonCheck? { nil }
 }

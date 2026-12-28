@@ -19,6 +19,12 @@ struct AddonsView: View {
                 }
             } else {
                 List {
+                    NavigationLink {
+                        AddonHealthView()
+                    } label: {
+                        Label("Addon Health", systemImage: "waveform.path.ecg")
+                    }
+                    .cardRow(index: 0, count: 1)
                     ForEach(Array(addons.enumerated()), id: \.element.id) { index, addon in
                         AddonRow(addon: addon).cardRow(index: index, count: addons.count)
                     }

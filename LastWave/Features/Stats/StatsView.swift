@@ -152,6 +152,7 @@ private struct StatsContent: View {
             // Lazy, so that each card grows when it comes into view.
             LazyVStack(alignment: .leading, spacing: 12) {
                 HeroCard(stats: stats, isComplete: snapshot.isComplete, poster: tint.poster)
+                if stats.range != .today { WrappedCard(stats: stats) }
                 StatTiles {
                     StatTile(stats.songCount.formatted(), label: "Songs")
                     StatTile(stats.artistCount.formatted(), label: "Artists")

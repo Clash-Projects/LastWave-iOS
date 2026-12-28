@@ -27,10 +27,33 @@ struct SettingsView: View {
                 Toggle("Normalize Volume", isOn: $settings.normalizeLoudness).waveToggle()
                 Toggle("Autoplay", isOn: $settings.autoplay).waveToggle()
             }
-            ConnectedGroup(title: "Downloads") {
+            ConnectedGroup(
+                title: "Downloads",
+                footer: "Smart Cache keeps your most played songs downloaded for offline listening, removing the oldest downloads past the size limit."
+            ) {
                 QualityRow(title: "Download Quality", quality: $settings.downloadQuality)
                 Toggle("Download over Cellular", isOn: $settings.downloadsOnCellular).waveToggle()
+                Toggle("Smart Cache", isOn: $settings.smartCacheEnabled).waveToggle()
+                if settings.smartCacheEnabled {
+                    ValueRow(title: "Cache Size Limit") {
+                        Menu {
+                            Picker("Cache Size Limit", selection: $settings.smartCacheCapMB) {
+                                ForEach([512, 1024, 2048, 5120, 10240], id: \.self) { cap in
+                                    Text(Int64(cap) * 1_000_000, format: .byteCount(style: .file)).tag(cap)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(Int64(settings.smartCacheCapMB) * 1_000_000, format: .byteCount(style: .file))
+                                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                            }
+                            .foregroundStyle(Color.waveSecondary)
+                        }
+                    }
+                }
             }
+            .onChange(of: settings.smartCacheEnabled) { SmartCache.refresh(services: services) }
+            .onChange(of: settings.smartCacheCapMB) { SmartCache.refresh(services: services) }
             ConnectedGroup(title: "Player", footer: "Short loops from Spotify when you're signed in there, otherwise from Apple Music.") {
                 Toggle("Moving Covers", isOn: $settings.showsCanvas).waveToggle()
             }

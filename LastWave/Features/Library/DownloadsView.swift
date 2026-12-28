@@ -18,6 +18,7 @@ struct DownloadsView: View {
             }
         }
         .wavePage()
+        .task { SmartCache.refresh(services: services) }
         .navigationTitle("Downloads")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -32,6 +33,11 @@ struct DownloadsView: View {
                     Text("\(songCount(groups.finished.count)) on this device")
                         .font(.subheadline)
                         .foregroundStyle(Color.waveSecondary)
+                    if services.settings.smartCacheEnabled {
+                        Text("Smart Cache on · limit \(Int64(services.settings.smartCacheCapMB) * 1_000_000, format: .byteCount(style: .file))")
+                            .font(.footnote)
+                            .foregroundStyle(Color.waveAccent)
+                    }
                 }
                 .accessibilityElement(children: .combine)
                 .waveCard()
@@ -57,6 +63,18 @@ struct DownloadsView: View {
         .toolbar {
             Menu("More", systemImage: "ellipsis") {
                 SongSortPicker(sort: $sort, originalName: "Download Order")
+                if services.settings.smartCacheEnabled {
+                    Button("Refresh Smart Cache", systemImage: "arrow.triangle.2.circlepath") {
+                        SmartCache.refresh(services: services)
+                    }
+                }
+                Menu("Share Downloaded File", systemImage: "square.and.arrow.up") {
+                    ForEach(groups.finished) { track in
+                        if let url = services.downloads.fileURL(for: track.id) {
+                            ShareLink(item: url) { Text(track.title) }
+                        }
+                    }
+                }
                 Button("Remove All Downloads…", systemImage: "trash", role: .destructive) { isRemovingAll = true }
             }
             .confirmationDialog("Remove all downloads?", isPresented: $isRemovingAll, titleVisibility: .visible) {

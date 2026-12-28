@@ -353,19 +353,8 @@ private struct QualityLabel: View {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Shows audio details")
-            .popover(isPresented: $showsDetail) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(quality.badge).waveFont(.section)
-                    Text(quality.detail).font(.subheadline)
-                    if let provider = services.player.streamProvider {
-                        Text("From \(provider)").font(.footnote).foregroundStyle(Color.secondary)
-                    }
-                }
-                .foregroundStyle(Color.primary)
-                .padding()
-                .presentationCompactAdaptation(.popover)
-            }
+            .accessibilityHint("Shows the quality passport")
+            .sheet(isPresented: $showsDetail) { QualityPassportView() }
         }
     }
 }

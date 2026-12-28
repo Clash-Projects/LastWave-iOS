@@ -117,6 +117,23 @@ final class DownloadManager: DownloadManaging {
         return AudioStream(source: .file(url), quality: file.quality, provider: file.provider, duration: file.duration)
     }
 
+    func fileURL(for trackID: Track.ID) -> URL? {
+        guard let file = finished[trackID] else { return nil }
+        let url = songURL(file.fileName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Oldest finished first (items are in download order); protected songs are never removed.
+    func prune(toCapBytes cap: Int64, keeping: Set<Track.ID>) {
+        guard cap > 0 else { return }
+        var total = totalBytes
+        for item in items where total > cap {
+            guard case .done(let bytes) = item.state, !keeping.contains(item.id) else { continue }
+            remove(item.id)
+            total -= bytes
+        }
+    }
+
     // MARK: Queue
 
     /// Downloads wait, rather than fail, while there is no connection they may use.
