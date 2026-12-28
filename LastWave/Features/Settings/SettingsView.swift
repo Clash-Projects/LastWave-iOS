@@ -1,16 +1,13 @@
 import SwiftUI
 
 struct SettingsView: View {
-    private static let source = URL(string: "https://github.com/Clash-Projects/LastWave-iOS")
-    private static let license = URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")
-    private static let fontLicense = URL(string: "https://openfontlicense.org")
-
     @Environment(AppServices.self) private var services
 
     var body: some View {
         @Bindable var settings = services.settings
         WaveScrollPage {
             ProfileCard()
+            UpdateBanner()
             VStack(alignment: .leading, spacing: 12) {
                 WaveSectionTitle("Appearance")
                 WaveSegments(options: AppearanceMode.allCases, selection: $settings.appearance) { $0.rawValue.capitalized }
@@ -76,22 +73,10 @@ struct SettingsView: View {
                 Toggle("Show on Lock Screen", isOn: $settings.liveActivities).waveToggle()
             }
             AppIconPicker()
-            ConnectedGroup(
-                title: "About",
-                footer: "LastWave is free software under the GNU General Public License, version 3. It comes with no warranty."
-            ) {
-                ValueRow(title: "Version") { Text(version).foregroundStyle(Color.waveSecondary) }
-                if let source = Self.source { LinkRow(title: "Source Code", url: source) }
-                if let license = Self.license { LinkRow(title: "License", url: license) }
-                if let fontLicense = Self.fontLicense { LinkRow(title: "Google Sans Flex License", url: fontLicense) }
-            }
+            AboutSection()
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
     private var connectedServices: String { list(services.scrobbler.accounts.map(\.service.title)) }
@@ -120,20 +105,6 @@ struct RouteRow: View {
                     Image(systemName: "chevron.right").font(.footnote.bold()).accessibilityHidden(true)
                 }
                 .foregroundStyle(Color.waveSecondary)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct LinkRow: View {
-    let title: String
-    let url: URL
-
-    var body: some View {
-        Link(destination: url) {
-            ValueRow(title: title) {
-                Image(systemName: "arrow.up.right").font(.footnote.bold()).foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
             }
         }
         .buttonStyle(.plain)

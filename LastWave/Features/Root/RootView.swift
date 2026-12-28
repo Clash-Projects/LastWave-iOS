@@ -26,6 +26,7 @@ struct RootView: View {
             }
         }
         .onOpenURL { navigator.open($0, hasSong: services.player.current != nil) }
+        .task { await UpdateChecker.shared.checkIfDue() }
     }
 
     private var shell: some View {
