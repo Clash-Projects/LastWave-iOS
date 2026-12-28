@@ -36,7 +36,7 @@ struct NowPlayingView: View {
                 if let track {
                     HStack(spacing: Metrics.margin) {
                         column(
-                            for: track, panel: panel, isWide: isWide,
+                            for: track, panel: panel, isWide: isWide, size: proxy.size,
                             bleed: isBleeding ? CGSize(width: proxy.size.width, height: top + TopButtons.height) : nil,
                             hidesCover: fillsScreen && isCanvasReady
                         )
@@ -166,17 +166,24 @@ struct NowPlayingView: View {
 
     /// `bleed` is the width of a cover that fills the top of the screen and how far up it reaches; nil shows it as a card, which shrinks to make room.
     private func column(
-        for track: Track, panel: Navigator.NowPlayingPanel?, isWide: Bool, bleed: CGSize?, hidesCover: Bool
+        for track: Track, panel: Navigator.NowPlayingPanel?, isWide: Bool, size: CGSize, bleed: CGSize?, hidesCover: Bool
     ) -> some View {
         let isCompact = panel != nil
         // One cover and one title in both layouts, so they glide between them.
         let layout = isCompact ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 28))
-        let gap = Spacer(minLength: 12).frame(maxHeight: isWide ? 40 : .infinity)
+        // Fixed artwork side for this screen: reserved up front so loading
+        // (quality chip, canvas, failure text) can never resize the cover
+        // and shove the controls up or down. Controls block below is
+        // 20 + 38 + 8 + 72 + 4 + 28 + 8 + 44 + 12 bottom = 234, heading 64,
+        // spacing 28, top buttons 48.
+        let columnWidth = isWide ? min(560, size.height * 0.55) : size.width
+        let artworkSide = max(160, min(columnWidth - Metrics.margin * 2, size.height - 48 - 234 - 64 - 28))
         return VStack(spacing: 0) {
             layout {
                 Cover(url: track.artworkURL, isCompact: isCompact, bleed: bleed) {
                     if canvas?.isTall == false, !isCompact { canvasView }
                 }
+                .frame(width: isCompact ? 64 : artworkSide, height: isCompact ? 64 : artworkSide)
                 .opacity(hidesCover ? 0 : 1)
                 .contentShape(.rect)
                 .onTapGesture(count: 2) { toggleLyrics() }
@@ -203,8 +210,10 @@ struct NowPlayingView: View {
                         }
                 )
                 TrackHeading(track: track, isCompact: isCompact)
+                    .frame(height: 64)
             }
             .padding(.horizontal, Metrics.margin)
+            .frame(height: isCompact ? 64 : artworkSide + 28 + 64)
             .layoutPriority(1)
             if let panel {
                 PlayerPanel(panel: panel, track: track)
@@ -214,13 +223,18 @@ struct NowPlayingView: View {
                     .transition(.opacity)
             }
             Group {
-                Spacer(minLength: 8).frame(maxHeight: isWide ? 20 : 28)
-                SeekBar()
+                // Fixed, not flexible: a flexible spacer absorbed every
+                // height change while loading and moved the whole player.
+                Spacer().frame(height: 20)
+                SeekBar().frame(height: 38)
                 TransportRow()
+                    .frame(height: 72)
                     .padding(.top, 8)
                 VolumeRow()
+                    .frame(height: 28)
                     .padding(.top, 4)
                 BottomRow()
+                    .frame(height: 44)
                     .padding(.top, 8)
             }
             .padding(.horizontal, Metrics.margin)
@@ -313,7 +327,6 @@ private struct Cover<Moving: View>: View {
         Artwork(url: url, side: isCompact ? 64 : nil, hasCorners: bleed == nil)
             .overlay { moving.clipShape(.rect(cornerRadius: bleed == nil ? Metrics.artworkRadius(for: 420) : 0, style: .continuous)) }
             .frame(width: bleed?.width, height: bleed?.width)
-            .frame(minHeight: isCompact ? nil : 120)
             .overlay(alignment: .top) {
                 if let bleed {
                     // Keeps the clock readable on any cover.
@@ -362,6 +375,8 @@ private struct TrackHeading: View {
                     .font(.body)
                     .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(height: 24, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

@@ -104,7 +104,13 @@ struct HapticButton: View {
                     .contentTransition(.symbolEffect(.replace))
                     .animation(.snappy, value: symbol)
                     .opacity(isBusy ? 0 : 1)
-                    .overlay { if isBusy { ProgressView() } }
+                    .overlay {
+                        if isBusy {
+                            ProgressView()
+                                .controlSize(.regular)
+                                .frame(width: 28, height: 28)
+                        }
+                    }
             }
         }
         .accessibilityLabel(title)
@@ -156,6 +162,7 @@ struct TransportRow: View {
             .buttonStyle(TransportStyle(size: 36))
         }
         // Within reach of one thumb, and not spread over the whole width.
+        // Fixed height: loading spinner swaps in as an overlay, never resizes the row.
         .frame(maxWidth: 320)
         .frame(height: 72)
     }
@@ -250,6 +257,7 @@ struct VolumeRow: View {
                 .font(.system(size: 15))
                 .foregroundStyle(Color.primary.opacity(0.6))
         }
+        .frame(height: 28)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Volume")
     }
@@ -330,7 +338,11 @@ struct SeekBar: View {
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
+            .frame(height: 20)
         }
+        // Bar (12) + spacing (6) + times/quality row (20): reserved whether or
+        // not the quality chip has loaded yet, so controls never shift.
+        .frame(height: 38)
         .onChange(of: drag) { old, new in
             guard new == nil, let old, old.target != old.origin else { return }
             player.seek(to: old.target)
@@ -387,11 +399,14 @@ private struct QualityLabel: View {
     @State private var showsDetail = false
     @State private var showsMix = LaunchOptions().screen == .mixDetail
 
+    /// Fixed slot, loaded or not: the chip appearing must not grow the seek row.
+    static let slotWidth: CGFloat = 104
+
     var body: some View {
         let mix = services.player.runningMix
         Group {
             if let mix {
-                Button { showsMix = true } label: { chip { Text(mix.name).fixedSize() }.modifier(SlowPulse(isOn: services.player.isPlaying)) }
+                Button { showsMix = true } label: { chip { Text(mix.name) }.modifier(SlowPulse(isOn: services.player.isPlaying)) }
                     .buttonStyle(.plain)
                     .accessibilityHint("Shows how the songs are mixed")
                     .transition(.opacity)
@@ -399,6 +414,7 @@ private struct QualityLabel: View {
                 quality.transition(.opacity)
             }
         }
+        .frame(width: Self.slotWidth, height: 20)
         .animation(.smooth, value: mix == nil)
         // Outside, so that it stays open when the mix is over.
         .sheet(isPresented: $showsMix) { MixSheet() }
@@ -407,6 +423,9 @@ private struct QualityLabel: View {
     private func chip(@ViewBuilder _ text: () -> some View) -> some View {
         text()
             .font(.caption2.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(width: Self.slotWidth - 12, height: 16)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(.primary.opacity(0.14), in: .rect(cornerRadius: 5, style: .continuous))
@@ -417,16 +436,16 @@ private struct QualityLabel: View {
     private var quality: some View {
         if let quality = services.player.streamQuality {
             Button { showsDetail = true } label: {
-                chip {
-                    ViewThatFits(in: .horizontal) {
-                        Text(quality.badge).fixedSize()
-                        Text(quality.shortLabel).fixedSize()
-                    }
-                }
+                chip { Text(quality.badge) }
             }
             .buttonStyle(.plain)
             .accessibilityHint("Shows the quality passport")
             .sheet(isPresented: $showsDetail) { QualityPassportView() }
+        } else {
+            // Placeholder in the exact chip slot while the stream resolves.
+            chip { Text("···") }
+                .foregroundStyle(Color.primary.opacity(0.45))
+                .accessibilityHidden(true)
         }
     }
 }
