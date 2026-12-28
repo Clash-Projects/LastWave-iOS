@@ -41,7 +41,7 @@ workflows:
           for key in ['CFBundleIcons','CFBundleIcons~ipad']:
               alt=d.setdefault(key,{}).setdefault('CFBundleAlternateIcons',{})
               for name in icons:
-                  alt[name]={'CFBundleIconName':name,'CFBundleIconFiles':[name+'60x60',name+'76x76',name+'83.5x83.5']}
+                  alt[name]={'CFBundleIconFiles':[name+'60x60',name+'76x76',name+'83.5x83.5'],'UIPrerenderedIcon':True}
           plistlib.dump(d,open(p,'wb'))
           print('icon fallbacks added')
           PYEOF
