@@ -49,7 +49,10 @@ struct ListeningStats: Sendable {
 
         mutating func add(_ listen: Listen) {
             plays += 1
-            if listen.duration > 0 { time += listen.duration } else { playsWithoutLength += 1 }
+            if let heard = listen.heardSeconds {
+                // Unique seconds actually heard, never more than the song.
+                time += listen.duration > 0 ? min(heard, listen.duration) : heard
+            } else if listen.duration > 0 { time += listen.duration } else { playsWithoutLength += 1 }
         }
     }
 

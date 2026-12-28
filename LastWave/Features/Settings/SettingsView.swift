@@ -167,8 +167,88 @@ struct SettingsFolderView: View {
     @ViewBuilder
     private func appearance(settings: AppSettings) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            WaveSectionTitle("Appearance")
+            WaveSectionTitle("Theme")
             WaveSegments(options: AppearanceMode.allCases, selection: Binding(get: { settings.appearance }, set: { settings.appearance = $0 })) { $0.rawValue.capitalized }
+        }
+        ConnectedGroup(title: "Accent", footer: "Accent colours are curated per icon colour. Turn off the link to pick an accent independently of the app icon.") {
+            Toggle("Link Accent to App Icon", isOn: Binding(get: { settings.iconThemeLinked }, set: { settings.iconThemeLinked = $0 })).waveToggle()
+            if !settings.iconThemeLinked {
+                ValueRow(title: "Accent Colour") {
+                    Menu {
+                        Picker("Accent Colour", selection: Binding(
+                            get: { AccentTheme.current },
+                            set: { UserDefaults.standard.set($0.rawValue, forKey: AccentTheme.defaultsKey) }
+                        )) {
+                            ForEach(AccentTheme.allCases) { Text($0.title).tag($0) }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(AccentTheme.current.title)
+                            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                        }
+                        .foregroundStyle(Color.waveSecondary)
+                    }
+                }
+            }
+            ValueRow(title: "Accent Intensity") {
+                Menu {
+                    Picker("Accent Intensity", selection: Binding(get: { settings.accentIntensity }, set: { settings.accentIntensity = $0 })) {
+                        ForEach(AccentIntensity.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(settings.accentIntensity.title)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .foregroundStyle(Color.waveSecondary)
+                }
+            }
+        }
+        ConnectedGroup(title: "Player", footer: "Cover Motion drifts the artwork slowly when no real Canvas loop exists.") {
+            ValueRow(title: "Player Background") {
+                Menu {
+                    Picker("Player Background", selection: Binding(get: { settings.playerBackground }, set: { settings.playerBackground = $0 })) {
+                        ForEach(PlayerBackground.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(settings.playerBackground.title)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .foregroundStyle(Color.waveSecondary)
+                }
+            }
+            Toggle("Moving Covers (Canvas)", isOn: Binding(get: { settings.showsCanvas }, set: { settings.showsCanvas = $0 })).waveToggle()
+            Toggle("Cover Motion Without Canvas", isOn: Binding(get: { settings.canvasMotion }, set: { settings.canvasMotion = $0 })).waveToggle()
+        }
+        ConnectedGroup(title: "Layout", footer: "Tab labels apply to the in-app dock; the system tab bar keeps its own labels.") {
+            ValueRow(title: "Artwork Corners") {
+                Menu {
+                    Picker("Artwork Corners", selection: Binding(get: { settings.artworkCorner }, set: { settings.artworkCorner = $0 })) {
+                        ForEach(ArtworkCorner.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(settings.artworkCorner.title)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .foregroundStyle(Color.waveSecondary)
+                }
+            }
+            ValueRow(title: "Tab Bar Labels") {
+                Menu {
+                    Picker("Tab Bar Labels", selection: Binding(get: { settings.tabBarLabels }, set: { settings.tabBarLabels = $0 })) {
+                        ForEach(TabBarLabels.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(settings.tabBarLabels.title)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .foregroundStyle(Color.waveSecondary)
+                }
+            }
+            Toggle("Reduce Transparency", isOn: Binding(get: { settings.reduceTransparency }, set: { settings.reduceTransparency = $0 })).waveToggle()
         }
         AppIconPicker()
     }

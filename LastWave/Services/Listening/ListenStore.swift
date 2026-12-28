@@ -95,7 +95,11 @@ actor ListenLog {
         let first = Self.month(of: start)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
             .filter { $0.hasSuffix(".month") }.map { String($0.dropLast(6)) }.filter { $0 >= first }
-        return try names.flatMap { try month($0) }.filter { $0.startedAt >= start }.sorted { $0.startedAt > $1.startedAt }
+        let all = try names.flatMap { try month($0) }.filter { $0.startedAt >= start }
+        // A play may appear twice: once when it counted, once with final heard seconds. Last wins.
+        var byID: [UUID: Listen] = [:]
+        for listen in all { byID[listen.id] = listen }
+        return byID.values.sorted { $0.startedAt > $1.startedAt }
     }
 
     private func month(_ name: String) throws -> [Listen] {

@@ -12,6 +12,11 @@ final class DemoListens: ListenHistoryProviding {
         localRevision += 1
     }
 
+    func update(_ listen: Listen) {
+        if let index = listens.firstIndex(where: { $0.id == listen.id }) { listens[index] = listen }
+        localRevision += 1
+    }
+
     func clearLocal() {
         listens = []
         localRevision += 1

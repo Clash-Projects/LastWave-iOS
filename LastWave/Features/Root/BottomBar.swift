@@ -94,6 +94,7 @@ struct BottomBar: View {
 private struct Dock: View {
     static let height: CGFloat = 60
 
+    @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var pill
@@ -106,10 +107,10 @@ private struct Dock: View {
                     HStack(spacing: 8) {
                         Image(systemName: tab.symbol)
                             .font(.system(size: 19, weight: .semibold))
-                        if isOn { Text(tab.title).waveFont(.button).lineLimit(1).fixedSize() }
+                        if services.settings.tabBarLabels == .always || (isOn && services.settings.tabBarLabels == .selected) { Text(tab.title).waveFont(.button).lineLimit(1).fixedSize() }
                     }
                     .foregroundStyle(isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                    .padding(.horizontal, isOn ? 18 : 0)
+                    .padding(.horizontal, isOn || services.settings.tabBarLabels == .always ? 12 : 0)
                     .frame(minWidth: 56, minHeight: Self.height - 12)
                     .background {
                         if isOn { Capsule().fill(.primary.opacity(0.1)).matchedGeometryEffect(id: "selection", in: pill) }

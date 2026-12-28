@@ -38,6 +38,7 @@ enum AppIcon: String, CaseIterable, Identifiable {
 }
 
 struct AppIconPicker: View {
+    @Environment(AppServices.self) private var services
     private static let side: CGFloat = 64
 
     /// Nil until the user has chosen one.
@@ -85,8 +86,10 @@ struct AppIconPicker: View {
     }
 
     private func choose(_ icon: AppIcon) {
-        // The accent theme applies even if the icon itself cannot switch.
-        UserDefaults.standard.set(icon.theme.rawValue, forKey: AccentTheme.defaultsKey)
+        // The accent theme applies even if the icon itself cannot switch, when linked.
+        if services.settings.iconThemeLinked {
+            UserDefaults.standard.set(icon.theme.rawValue, forKey: AccentTheme.defaultsKey)
+        }
         guard icon.alternateName != current else { return }
         guard UIApplication.shared.supportsAlternateIcons else {
             problem = "This build does not include alternate icons."

@@ -159,14 +159,66 @@ struct TransportRow: View {
     }
 }
 
+/// One segment of the bottom bar: dark glass, white outline symbol, clear active state.
+private struct BottomSegmentStyle: ButtonStyle {
+    enum Shape { case leading, middle, trailing }
+    var shape: Shape = .middle
+    var isOn = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.iconOnly)
+            .font(.system(size: 20, weight: .medium))
+            .foregroundStyle(isOn ? Color.waveAccent : Color.primary)
+            .frame(maxWidth: .infinity)
+            .frame(height: BottomRow.height)
+            .background {
+                if isOn {
+                    // Active: accent-tinted inset pill, readable on the dark glass.
+                    Capsule(style: .continuous).fill(Color.waveAccent.opacity(0.18))
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if isOn { Circle().fill(Color.waveAccent).frame(width: 5, height: 5).padding(.bottom, 7) }
+            }
+            .contentShape(.rect)
+            .modifier(PressEffect(isPressed: configuration.isPressed))
+            .animation(.snappy, value: isOn)
+    }
+}
+
+private extension View {
+    /// Dark segmented glass surface for one bottom-bar group.
+    @ViewBuilder
+    func bottomGroupSurface(shape: BottomSegmentStyle.Shape, reduceTransparency: Bool) -> some View {
+        let radii: (leading: CGFloat, trailing: CGFloat) = switch shape {
+        case .leading: (BottomRow.height / 2, 14)
+        case .middle: (14, 14)
+        case .trailing: (14, BottomRow.height / 2)
+        }
+        let outline = UnevenRoundedRectangle(
+            topLeadingRadius: radii.leading, bottomLeadingRadius: radii.leading,
+            bottomTrailingRadius: radii.trailing, topTrailingRadius: radii.trailing, style: .continuous)
+        if #available(iOS 26, *), !reduceTransparency {
+            glassEffect(.regular.interactive(), in: outline)
+                .background(Color.black.opacity(0.28), in: outline)
+        } else {
+            background(reduceTransparency ? Color.waveCard : Color.primary.opacity(0.12), in: outline)
+                .overlay { outline.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+        }
+    }
+}
+
 private struct ShuffleButton: View {
     @Environment(AppServices.self) private var services
 
     var body: some View {
         let isOn = services.player.isShuffled
         Button("Shuffle", systemImage: "shuffle") { services.player.setShuffled(!isOn) }
-            .buttonStyle(PlayerButtonStyle(shape: .leading, height: BottomRow.height, isOn: isOn))
+            .buttonStyle(BottomSegmentStyle(shape: .leading, isOn: isOn))
             .accessibilityAddTraits(isOn ? .isSelected : [])
+            .accessibilityValue(isOn ? "On" : "Off")
     }
 }
 
@@ -182,36 +234,44 @@ private struct RepeatButton: View {
             case .one: services.player.setRepeatMode(.off)
             }
         }
-        .buttonStyle(PlayerButtonStyle(shape: .trailing, height: BottomRow.height, isOn: mode != .off))
+        .buttonStyle(BottomSegmentStyle(shape: .trailing, isOn: mode != .off))
+        .accessibilityAddTraits(mode != .off ? .isSelected : [])
         .accessibilityValue(mode == .off ? "Off" : mode == .all ? "All Songs" : "This Song")
     }
 }
 
-/// Three connected pills; AirPlay and the queue share the middle one.
+/// Three dark glass groups like Apple's player: Shuffle | AirPlay + Queue | Repeat.
 struct BottomRow: View {
-    fileprivate static let height: CGFloat = 52
+    fileprivate static let height: CGFloat = 64
 
+    @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
 
     var body: some View {
         let isQueueOpen = navigator.nowPlayingPanel == .queue
-        HStack(spacing: Metrics.connectedGap) {
+        let reduceTransparency = systemReduceTransparency || services.settings.reduceTransparency
+        HStack(spacing: 6) {
             ShuffleButton()
+                .bottomGroupSurface(shape: .leading, reduceTransparency: reduceTransparency)
             HStack(spacing: 0) {
-                // The symbol grows with the view; at this size it matches its neighbours.
                 AirPlayButton()
-                    .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
                     .frame(maxWidth: .infinity)
+                    .frame(height: Self.height)
+                    .accessibilityLabel("AirPlay")
                 Button("Queue", systemImage: "list.bullet") {
                     withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = isQueueOpen ? nil : .queue }
                 }
-                .buttonStyle(PlayerButtonStyle(height: Self.height, isOn: isQueueOpen, isClear: true))
+                .buttonStyle(BottomSegmentStyle(shape: .middle, isOn: isQueueOpen))
                 .accessibilityAddTraits(isQueueOpen ? .isSelected : [])
             }
-            .background(Color.primary.opacity(0.1), in: .rect(cornerRadius: Metrics.innerRadius, style: .continuous))
+            .bottomGroupSurface(shape: .middle, reduceTransparency: reduceTransparency)
+            .layoutPriority(1)
             RepeatButton()
+                .bottomGroupSurface(shape: .trailing, reduceTransparency: reduceTransparency)
         }
+        .glassGroup()
     }
 }
 

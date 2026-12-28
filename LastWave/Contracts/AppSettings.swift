@@ -30,6 +30,32 @@ enum SongTransition: String, CaseIterable, Sendable {
     case gapless, crossfade, automix
 }
 
+enum AccentIntensity: String, CaseIterable, Identifiable, Sendable {
+    case subtle, balanced, vivid
+    var id: Self { self }
+    var saturation: Double { switch self { case .subtle: 0.6; case .balanced: 1; case .vivid: 1.4 } }
+    var title: String { rawValue.capitalized }
+}
+
+enum ArtworkCorner: String, CaseIterable, Identifiable, Sendable {
+    case square, rounded, round
+    var id: Self { self }
+    var factor: Double { switch self { case .square: 0.25; case .rounded: 1; case .round: 1.9 } }
+    var title: String { rawValue.capitalized }
+}
+
+enum PlayerBackground: String, CaseIterable, Identifiable, Sendable {
+    case artwork, gradient, black
+    var id: Self { self }
+    var title: String { switch self { case .artwork: "Artwork Blur"; case .gradient: "Gradient"; case .black: "Pure Black" } }
+}
+
+enum TabBarLabels: String, CaseIterable, Identifiable, Sendable {
+    case selected, always, icons
+    var id: Self { self }
+    var title: String { switch self { case .selected: "Selected"; case .always: "Always"; case .icons: "Icons Only" } }
+}
+
 /// Where the listener's name and photo come from.
 enum ProfileSource: String, CaseIterable, Sendable {
     case youTube, device
@@ -39,6 +65,14 @@ enum ProfileSource: String, CaseIterable, Sendable {
 @Observable
 final class AppSettings {
     var appearance: AppearanceMode { didSet { store.set(appearance.rawValue, forKey: "appearance") } }
+    var accentIntensity: AccentIntensity { didSet { store.set(accentIntensity.rawValue, forKey: "accentIntensity") } }
+    /// Picking an app icon also sets the accent theme.
+    var iconThemeLinked: Bool { didSet { store.set(iconThemeLinked, forKey: "iconThemeLinked") } }
+    var artworkCorner: ArtworkCorner { didSet { store.set(artworkCorner.rawValue, forKey: "artworkCorner") } }
+    var playerBackground: PlayerBackground { didSet { store.set(playerBackground.rawValue, forKey: "playerBackground") } }
+    var tabBarLabels: TabBarLabels { didSet { store.set(tabBarLabels.rawValue, forKey: "tabBarLabels") } }
+    /// Solid surfaces instead of glass/blur, on top of the system setting.
+    var reduceTransparency: Bool { didSet { store.set(reduceTransparency, forKey: "reduceTransparency") } }
     var wifiQuality: AudioQuality { didSet { store.set(wifiQuality.rawValue, forKey: "wifiQuality") } }
     var cellularQuality: AudioQuality { didSet { store.set(cellularQuality.rawValue, forKey: "cellularQuality") } }
     var downloadQuality: AudioQuality { didSet { store.set(downloadQuality.rawValue, forKey: "downloadQuality") } }
@@ -108,6 +142,12 @@ final class AppSettings {
         func flag(_ key: String, _ fallback: Bool) -> Bool { store.object(forKey: key) as? Bool ?? fallback }
 
         appearance = value("appearance", .system)
+        accentIntensity = value("accentIntensity", .balanced)
+        iconThemeLinked = flag("iconThemeLinked", true)
+        artworkCorner = value("artworkCorner", .rounded)
+        playerBackground = value("playerBackground", .artwork)
+        tabBarLabels = value("tabBarLabels", .selected)
+        reduceTransparency = flag("reduceTransparency", false)
         wifiQuality = value("wifiQuality", .lossless)
         cellularQuality = value("cellularQuality", .high)
         downloadQuality = value("downloadQuality", .lossless)

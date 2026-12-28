@@ -818,12 +818,14 @@ final class PlayerEngine: PlayerControlling {
         failures = 0
         progress.advance(
             track, from: before, to: position, elapsed: (now - lastTick) / .seconds(1), duration: duration,
-            library: library, observer: observer
+            rate: Double(rate), library: library, observer: observer
         )
         if abs(position - lastSavedPosition) >= 5 { savePosition() }
     }
 
     private func resetListening() {
+        // Close out the outgoing play so Stats gets its final heard seconds.
+        progress.finish(observer: observer)
         progress = PlayProgress()
         retriedAt = 0
         lastTick = .now

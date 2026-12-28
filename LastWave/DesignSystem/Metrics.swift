@@ -18,10 +18,12 @@ enum Metrics {
 
     /// Artwork corners grow with size.
     static func artworkRadius(for side: CGFloat) -> CGFloat {
-        switch side {
+        let base: CGFloat = switch side {
         case ..<60: 12
         case ..<200: 20
         default: 28
         }
+        let corner = ArtworkCorner(rawValue: UserDefaults.standard.string(forKey: "artworkCorner") ?? "") ?? .rounded
+        return min(base * corner.factor, side / 2)
     }
 }

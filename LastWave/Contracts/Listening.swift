@@ -13,13 +13,15 @@ struct Listen: Codable, Hashable, Identifiable, Sendable {
     var startedAt: Date
     /// Length of the song in seconds; 0 when a service does not say.
     var duration: TimeInterval
+    /// Unique seconds actually heard in this app; nil for service/old plays.
+    var heardSeconds: TimeInterval?
 }
 
 extension Listen {
-    init(_ track: Track, startedAt: Date, duration: TimeInterval) {
+    init(_ track: Track, startedAt: Date, duration: TimeInterval, heardSeconds: TimeInterval? = nil, id: UUID = UUID()) {
         self.init(
-            title: track.title, artist: track.artistLine, album: track.album?.title, artworkURL: track.artworkURL,
-            trackID: track.id, startedAt: startedAt, duration: duration
+            id: id, title: track.title, artist: track.artistLine, album: track.album?.title, artworkURL: track.artworkURL,
+            trackID: track.id, startedAt: startedAt, duration: duration, heardSeconds: heardSeconds
         )
     }
 }
@@ -84,6 +86,8 @@ protocol ListenHistoryProviding: AnyObject, Observable {
     /// Goes up with every play on this device, so Stats knows when to read again.
     var localRevision: Int { get }
     func add(_ listen: Listen)
+    /// Same play, final heard seconds. Stores dedupe by `id`, last write wins.
+    func update(_ listen: Listen)
     func clearLocal()
     /// `refresh` asks the service again instead of using a recent answer.
     func history(from source: StatsSource, since start: Date, refresh: Bool) async throws -> ListenHistory
@@ -116,9 +120,19 @@ extension Listen {
     }
 }
 
+extension ListenHistoryProviding {
+    func update(_ listen: Listen) { add(listen) }
+}
+
 /// Told by the player.
 @MainActor
 protocol PlayObserving: AnyObject {
     func songStarted(_ track: Track)
     func songCounted(_ listen: Listen)
+    /// The counted play ended; carries final unique heard seconds (local Stats only).
+    func songFinished(_ listen: Listen)
+}
+
+extension PlayObserving {
+    func songFinished(_ listen: Listen) {}
 }

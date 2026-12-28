@@ -55,12 +55,19 @@ struct NowPlayingView: View {
         }
         .background {
             let colors = palette.background(for: scheme).map { Color($0) }
-            LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
-                .overlay { FrostedCover(url: track?.artworkURL) }
+            let style = services.settings.playerBackground
+            Group {
+                if style == .black {
+                    (scheme == .dark ? Color.black : Color.white)
+                } else {
+                    LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+                }
+            }
+                .overlay { if style == .artwork { FrostedCover(url: track?.artworkURL) } }
                 .overlay { if navigator.nowPlayingPanel == .lyrics { LyricsGlow(colors: colors).transition(.opacity) } }
                 .overlay { if fillsScreen { tallCanvas(over: palette) } }
                 .overlay {
-                    if canvas == nil, services.settings.showsCanvas, services.settings.canvasMotion, !reduceMotion {
+                    if canvas == nil, style == .artwork, services.settings.showsCanvas, services.settings.canvasMotion, !reduceMotion {
                         CoverMotion(url: track?.artworkURL)
                     }
                 }
@@ -261,6 +268,8 @@ private struct TopButtons: View {
 private struct FrostedCover: View {
     let url: URL?
 
+    @Environment(AppServices.self) private var services
+
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -268,7 +277,7 @@ private struct FrostedCover: View {
     private static let side: CGFloat = 120
 
     var body: some View {
-        if !reduceTransparency {
+        if !reduceTransparency, !services.settings.reduceTransparency {
             GeometryReader { proxy in
                 Artwork(url: url, hasCorners: false)
                     .frame(width: Self.side, height: Self.side)

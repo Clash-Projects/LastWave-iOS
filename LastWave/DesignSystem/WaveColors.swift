@@ -3,7 +3,9 @@ import UIKit
 
 /// The accent theme chosen with the app icon. Persisted so it survives relaunch;
 /// `.neutral` is the original look and the default.
-enum AccentTheme: String, CaseIterable {
+enum AccentTheme: String, CaseIterable, Identifiable {
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
     case neutral, green, red, blue, purple, orange, pink, teal
 
     static let defaultsKey = "accentTheme"
@@ -81,14 +83,14 @@ extension Color {
     /// The themed accent: near black/white by default, the icon colour when themed.
     static var waveAccent: Color {
         let accent = AccentTheme.current.accent
-        return Color(light: accent.light, dark: accent.dark)
+        return Color(light: accent.light, dark: accent.dark, saturation: AccentIntensity.current.saturation)
     }
     /// Accent gradient for prominent fills and hero surfaces.
     static var waveAccentGradient: LinearGradient {
         let theme = AccentTheme.current
         return LinearGradient(
-            colors: [Color(light: theme.accent.light, dark: theme.accent.dark),
-                     Color(light: theme.gradientEnd.light, dark: theme.gradientEnd.dark)],
+            colors: [Color(light: theme.accent.light, dark: theme.accent.dark, saturation: AccentIntensity.current.saturation),
+                     Color(light: theme.gradientEnd.light, dark: theme.gradientEnd.dark, saturation: AccentIntensity.current.saturation)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
     }
     /// Soft themed tint behind glass cards and banners.
@@ -105,9 +107,28 @@ extension Color {
     init(light: UInt32, dark: UInt32) {
         self.init(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? dark : light) })
     }
+
+    init(light: UInt32, dark: UInt32, saturation: Double) {
+        self.init(uiColor: UIColor {
+            UIColor(hex: $0.userInterfaceStyle == .dark ? dark : light).withSaturation(saturation)
+        })
+    }
+}
+
+extension AccentIntensity {
+    static var current: AccentIntensity {
+        AccentIntensity(rawValue: UserDefaults.standard.string(forKey: "accentIntensity") ?? "") ?? .balanced
+    }
 }
 
 private extension UIColor {
+    func withSaturation(_ factor: Double) -> UIColor {
+        guard factor != 1 else { return self }
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return self }
+        return UIColor(hue: h, saturation: min(1, s * factor), brightness: b, alpha: a)
+    }
+
     convenience init(hex: UInt32) {
         self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }

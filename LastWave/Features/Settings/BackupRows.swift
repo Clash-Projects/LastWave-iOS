@@ -135,13 +135,14 @@ enum SettingsSnapshot {
         "matchesBeats", "automixIntensity", "normalizeLoudness", "showRomanizedLyrics",
         "translatesLyrics", "lyricsLanguage", "showsCanvas", "canvasMotion", "gesturePlayer",
         "vocalCut", "stereoWidth", "liveActivities", "headphoneAutoApply",
+        "accentIntensity", "iconThemeLinked", "artworkCorner", "playerBackground", "tabBarLabels", "reduceTransparency",
     ]
 
     static func capture(store: UserDefaults = .standard) -> [String: String] {
         var out: [String: String] = [:]
         let bools: Set<String> = ["downloadsOnCellular", "smartCacheEnabled", "playCacheEnabled", "autoplay", "matchesBeats",
             "normalizeLoudness", "showRomanizedLyrics", "translatesLyrics", "showsCanvas", "canvasMotion",
-            "gesturePlayer", "liveActivities", "headphoneAutoApply"]
+            "gesturePlayer", "liveActivities", "headphoneAutoApply", "iconThemeLinked", "reduceTransparency"]
         for key in keys where store.object(forKey: key) != nil {
             out[key] = bools.contains(key) ? "\(store.bool(forKey: key))" : "\(store.object(forKey: key)!)"
         }
