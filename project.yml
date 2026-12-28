@@ -62,10 +62,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: in.clashprojects.lastwave
         PRODUCT_NAME: LastWave
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIconBlack AppIconWhite AppIconGreen AppIconRed AppIconBlue AppIconPurple AppIconOrange AppIconPink AppIconTeal
-        # Without this, actool can leave the alternate .icon assets out of Assets.car:
-        # the names reach Info.plist but setAlternateIconName then fails on device.
-        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "YES"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     dependencies:
       - target: LastWaveWidgets

@@ -15,7 +15,9 @@ workflows:
       - name: Embed secrets (optional)
         script: python3 scripts/embed_secrets.py
       - name: Generate project
-        script: xcodegen generate
+        script: |
+          rm -rf LastWave/Resources/Icons/AppIcon*.icon
+          xcodegen generate
       - name: Build unsigned device app
         script: |
           xcodebuild build -project LastWave.xcodeproj -scheme LastWave -configuration Release \
@@ -48,8 +50,17 @@ workflows:
       - name: Package unsigned IPA
         script: |
           APP=build/device/Build/Products/Release-iphoneos/LastWave.app
-          codesign --force --sign - --entitlements LastWaveWidgets/LastWaveWidgets.entitlements "$APP/PlugIns/LastWaveWidgets.appex"
-          codesign --force --sign - --entitlements LastWave/LastWave.entitlements "$APP"
+          python3 - <<'PYEOF'
+          import plistlib
+          for src,dst,bid in [('LastWaveWidgets/LastWaveWidgets.entitlements','/tmp/widgets.entitlements','in.clashprojects.lastwave.widgets'),('LastWave/LastWave.entitlements','/tmp/app.entitlements','in.clashprojects.lastwave')]:
+              try: d=plistlib.load(open(src,'rb'))
+              except Exception: d={}
+              d['application-identifier']='ABCDE12345.'+bid
+              d['com.apple.developer.team-identifier']='ABCDE12345'
+              plistlib.dump(d,open(dst,'wb'))
+          PYEOF
+          codesign --force --sign - --entitlements /tmp/widgets.entitlements "$APP/PlugIns/LastWaveWidgets.appex"
+          codesign --force --sign - --entitlements /tmp/app.entitlements "$APP"
           mkdir -p Payload && ditto "$APP" Payload/LastWave.app
           zip -9 -qry LastWave.ipa Payload
           ls -lh LastWave.ipa
