@@ -11,17 +11,20 @@ struct LibraryView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var filter = ""
+    @AppStorage("pinnedPlaylistIDs") private var pinnedIDs = ""
 
     var body: some View {
         let library = services.library
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
+            LazyVStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 14) {
                     header(library)
                     filterField
                 }
                 if filter.isEmpty {
                     categories(library)
+                    recentlyAdded(library)
+                    pinnedPlaylists(library)
                     continueListening(library)
                     playlists(library)
                     savedAlbums(library)
@@ -114,7 +117,7 @@ struct LibraryView: View {
             if !isFirst { hairline.padding(.leading, Metrics.margin + 42) }
             HStack(spacing: 14) {
                 Image(systemName: symbol)
-                    .font(.system(size: 20))
+                    .font(.system(size: 18))
                     .foregroundStyle(Color.waveAccent)
                     .frame(width: 28)
                     .accessibilityHidden(true)
@@ -123,9 +126,10 @@ struct LibraryView: View {
                 if !typeSize.isAccessibilitySize {
                     Text(detail).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
                 }
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Color.waveSecondary.opacity(0.6)).accessibilityHidden(true)
             }
             .padding(.horizontal, Metrics.margin)
-            .frame(minHeight: 50)
+            .frame(minHeight: 44)
             .contentShape(.rect)
         }
 
@@ -162,6 +166,69 @@ struct LibraryView: View {
     private func seeAll(_ title: String, route: Route) -> some View {
         NavigationLink(value: route) { Text(title).font(.subheadline) }
             .foregroundStyle(Color.waveAccent)
+    }
+
+
+    // MARK: Recently Added + Pinned
+
+    private var pinnedSet: Set<String> { Set(pinnedIDs.split(separator: ",").map(String.init)) }
+
+    @ViewBuilder
+    private func recentlyAdded(_ library: any LibraryStoring) -> some View {
+        let albums = Array(library.savedAlbums.prefix(4))
+        let playlists = Array(library.playlists.prefix(2))
+        let liked = Array(library.liked.prefix(2))
+        if !albums.isEmpty || !playlists.isEmpty || !liked.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader("Recently Added")
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: sizeClass == .regular ? 4 : 2), spacing: 20) {
+                    ForEach(albums) { album in
+                        Button { navigator.open(.album(album)) } label: {
+                            recentCard(url: album.artworkURL, title: album.title, detail: album.artists.first?.name ?? "Album")
+                        }.buttonStyle(.plain)
+                    }
+                    ForEach(playlists) { playlist in PlaylistCard(playlist: playlist) }
+                    ForEach(Array(liked.enumerated()), id: \.element.id) { index, track in
+                        Button { services.player.play(liked, startingAt: index) } label: {
+                            recentCard(url: track.artworkURL, title: track.title, detail: track.artistLine)
+                        }.buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, Metrics.margin)
+            }
+        }
+    }
+
+    private func recentCard(url: URL?, title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Artwork(url: url)
+                .clipShape(.rect(cornerRadius: 8, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5) }
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(detail).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
+            }
+        }
+        .contentShape(.rect)
+    }
+
+    @ViewBuilder
+    private func pinnedPlaylists(_ library: any LibraryStoring) -> some View {
+        let pinned = library.playlists.filter { pinnedSet.contains($0.id.uuidString) }
+        let shown = pinned.isEmpty ? Array(library.playlists.prefix(4)) : pinned
+        if !shown.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader(pinned.isEmpty ? "Playlists" : "Pinned Playlists")
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 16) {
+                        ForEach(shown) { playlist in
+                            PlaylistCard(playlist: playlist).frame(width: 148)
+                        }
+                    }
+                }.scrollIndicators(.hidden).safeAreaPadding(.horizontal, Metrics.margin)
+            }
+        }
     }
 
     // MARK: Continue
@@ -462,6 +529,8 @@ private struct PlaylistCard: View {
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
     @State private var isDeleting = false
+    @AppStorage("pinnedPlaylistIDs") private var pinnedIDs = ""
+    private var isPinned: Bool { pinnedIDs.split(separator: ",").contains(Substring(playlist.id.uuidString)) }
 
     var body: some View {
         Button { navigator.open(.userPlaylist(playlist.id)) } label: {
@@ -511,6 +580,11 @@ private struct PlaylistCard: View {
             if !playlist.tracks.isEmpty {
                 Button("Play", systemImage: "play.fill") { services.player.play(playlist.tracks, startingAt: 0) }
                 Button("Shuffle", systemImage: "shuffle") { services.player.play(playlist.tracks.shuffled(), startingAt: 0) }
+            }
+            Button(isPinned ? "Unpin Playlist" : "Pin Playlist", systemImage: isPinned ? "pin.slash" : "pin") {
+                var ids = pinnedIDs.split(separator: ",").map(String.init)
+                if isPinned { ids.removeAll { $0 == playlist.id.uuidString } } else { ids.append(playlist.id.uuidString) }
+                pinnedIDs = ids.joined(separator: ",")
             }
             Button("Delete Playlist", systemImage: "trash", role: .destructive) { isDeleting = true }
         }

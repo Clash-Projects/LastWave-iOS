@@ -12,7 +12,7 @@ struct MiniPlayer: View {
         case besideTabs
     }
 
-    static let height: CGFloat = 64
+    static let height: CGFloat = 72
     static let zoomID = "player"
 
     let zoom: Namespace.ID
@@ -31,19 +31,39 @@ struct MiniPlayer: View {
         let surface = Color((palette ?? ArtworkPalette.cached(track?.artworkURL) ?? .neutral).surface(for: scheme))
         HStack(spacing: 2) {
             Button(action: open) {
-                HStack(spacing: 10) {
-                    Artwork(url: track?.artworkURL, side: place == .pill ? 44 : 32)
-                        .clipShape(.rect(cornerRadius: 8, style: .continuous))
+                HStack(spacing: 12) {
+                    Artwork(url: track?.artworkURL, side: place == .pill ? 50 : 36, track: track)
+                        .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
                         .overlay {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                         }
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(track?.title ?? "")
-                            .font(.subheadline.weight(.semibold))
-                        Text(player.failureMessage ?? track?.artistLine ?? "")
-                            .font(.footnote)
-                            .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
+                            .font(.system(size: 15, weight: .semibold))
+                            .truncationMode(.tail)
+                        HStack(spacing: 5) {
+                            if let track, case .done = services.downloads.state(for: track.id) {
+                                Image(systemName: "arrow.down.circle.fill").font(.caption2).foregroundStyle(Color.waveAccent)
+                                    .accessibilityLabel("Downloaded")
+                            } else if let track, services.playCache.isCached(track.id) {
+                                Image(systemName: "bolt.circle.fill").font(.caption2).foregroundStyle(Color.waveAccent)
+                                    .accessibilityLabel("Cached for offline")
+                            }
+                            Text(player.failureMessage ?? track?.artistLine ?? "")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
+                                .truncationMode(.tail)
+                            if player.failureMessage == nil, let quality = player.streamQuality {
+                                Text(quality.bitChordBadge)
+                                    .font(.system(size: 9, weight: .bold)).tracking(0.4)
+                                    .foregroundStyle(Color.primary.opacity(0.55))
+                                    .padding(.horizontal, 5).padding(.vertical, 2)
+                                    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.25), lineWidth: 0.5) }
+                                    .fixedSize()
+                            }
+                        }
                     }
                     .lineLimit(1)
                 }
@@ -55,18 +75,19 @@ struct MiniPlayer: View {
             .accessibilityHint("Opens the player")
             .accessibilityShowsLargeContentViewer { Label(track?.title ?? "", systemImage: "music.note") }
 
-            PlayPauseButton(size: 24).frame(width: Metrics.minTapTarget)
+            PlayPauseButton(size: 27).frame(width: Metrics.minTapTarget)
             if place != .besideTabs {
                 HapticButton(title: "Next", symbol: "forward.fill") { player.next() }
-                    .buttonStyle(TransportStyle(size: 22))
+                    .buttonStyle(TransportStyle(size: 24))
                     .frame(width: Metrics.minTapTarget)
             }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 4)
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.bottom, place == .pill ? 8 : 0)
         .frame(height: place == .pill ? Self.height : nil)
         .frame(maxHeight: place == .pill ? nil : .infinity)
-        .overlay(alignment: .bottom) { ProgressLine().padding(.horizontal, 16).padding(.bottom, 5) }
+        .overlay(alignment: .bottom) { ProgressLine().padding(.horizontal, 20).padding(.bottom, 7) }
         .bar(surface, zoom: zoom, hasGlass: place == .pill)
         .contentShape(.rect(cornerRadius: 16, style: .continuous))
         // The bar has a fixed height; larger sizes use the large content viewer, as a system tab bar does.
@@ -103,14 +124,14 @@ private struct ProgressLine: View {
     var body: some View {
         let player = services.player
         Capsule()
-            .fill(.primary.opacity(0.12))
+            .fill(.primary.opacity(0.16))
             .overlay {
                 Rectangle()
                     .fill(Color.waveAccent)
                     .scaleEffect(x: player.duration > 0 ? min(1, max(0, player.position / player.duration)) : 0, anchor: .leading)
             }
             .clipShape(.capsule)
-            .frame(height: 2)
+            .frame(height: 3)
             .accessibilityHidden(true)
     }
 }
@@ -123,7 +144,7 @@ private extension View {
         if #available(iOS 26, *) {
             let source = matchedTransitionSource(id: MiniPlayer.zoomID, in: zoom) { $0.clipShape(.rect(cornerRadius: 16, style: .continuous)) }
             // The system's bar brings its own glass.
-            if hasGlass { source.liquidGlass(or: surface) } else { source }
+            if hasGlass { source.background(surface.opacity(0.35), in: .capsule).liquidGlass(or: surface).overlay { Capsule().strokeBorder(.primary.opacity(0.10), lineWidth: 0.5) }.shadow(color: .black.opacity(0.18), radius: 18, y: 7) } else { source }
         } else {
             background(surface, in: .rect(cornerRadius: 16, style: .continuous))
                 .overlay {
