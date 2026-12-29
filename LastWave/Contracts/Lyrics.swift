@@ -55,6 +55,73 @@ enum LyricsSource: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum LyricsProviderMode: String, CaseIterable, Identifiable, Sendable {
+    case auto, custom
+    var id: Self { self }
+    var title: String { self == .auto ? "Auto" : "Custom Order" }
+}
+
+enum LyricsStyle: String, CaseIterable, Identifiable, Sendable {
+    case wave, old, halo
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
+}
+
+enum LyricsAlignment: String, CaseIterable, Identifiable, Sendable {
+    case auto, center
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
+}
+
+enum MiniLyricFont: String, CaseIterable, Identifiable, Sendable {
+    case cursive, rounded, serif
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
+}
+
+/// Provider choice as the repository needs it, read without touching the
+/// main-actor settings object. Auto prioritises LastWave, then looks for
+/// word timing; Custom asks enabled providers strictly in the saved order.
+struct LyricsPreferences: Equatable, Sendable {
+    var mode: LyricsProviderMode = .auto
+    var order: [LyricsSource] = LyricsSource.allCases
+    var disabled: Set<LyricsSource> = []
+    /// The live app may ask YouTube Music last in Auto; tests and other
+    /// callers opt in explicitly so a stubbed fetch stays hermetic.
+    var includeYouTubeInAuto = false
+
+    static let auto = LyricsPreferences()
+    static let autoOrder: [LyricsSource] = [
+        .lastWave, .appleMusic, .syllableSync, .betterLyrics, .lyricsPlus,
+        .unison, .qqMusic, .kugou, .netEase, .lrclib, .youTubeMusic,
+    ]
+
+    var resolvedOrder: [LyricsSource] {
+        mode == .auto ? Self.autoOrder : order.filter { !disabled.contains($0) }
+    }
+
+    var fingerprint: String {
+        mode.rawValue + "|" + order.map(\.rawValue).joined(separator: ",")
+            + "|" + order.filter { disabled.contains($0) }.map(\.rawValue).joined(separator: ",")
+    }
+
+    static func current(store: UserDefaults = .standard) -> LyricsPreferences {
+        func sources(_ key: String) -> [LyricsSource] {
+            var seen: Set<LyricsSource> = []
+            return (store.stringArray(forKey: key) ?? []).compactMap(LyricsSource.init(rawValue:))
+                .filter { seen.insert($0).inserted }
+        }
+        var order = sources("lyricsProviderOrder")
+        order += LyricsSource.allCases.filter { !order.contains($0) }
+        return LyricsPreferences(
+            mode: store.string(forKey: "lyricsProviderMode").flatMap(LyricsProviderMode.init(rawValue:)) ?? .auto,
+            order: order,
+            disabled: Set(sources("lyricsDisabledProviders")),
+            includeYouTubeInAuto: true
+        )
+    }
+}
+
 /// A language lyrics can be translated to, by Google's code for it.
 struct LyricsLanguage: Identifiable, Sendable {
     var id: String

@@ -85,7 +85,7 @@ final class AppServices {
         let settings = AppSettings()
         let accounts = AccountStore()
         let catalog = YouTubeCatalog(listener: accounts.session)
-        let lyrics = LyricsRepository()
+        let lyrics = LyricsRepository(preferences: { LyricsPreferences.current() })
         let library = LibraryStore()
         let podcastStore = PodcastStore()
         let addons = AddonStore()
@@ -96,6 +96,7 @@ final class AppServices {
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons, forDownloads: true), youTube]),
             writer: HybridFileWriter(),
             settings: settings,
+            lyrics: lyrics,
             canvases: canvases,
             covers: covers
         )

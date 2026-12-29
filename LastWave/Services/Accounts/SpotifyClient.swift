@@ -166,12 +166,12 @@ actor SpotifyClient {
         }
         var songs: [RecommendedSong] = []
         var seen = Set<String>()
-        for playlist in mine.prefix(3) {
-            guard let list = try? await playlist(id: playlist.id) else { continue }
+        for summary in mine.prefix(3) {
+            guard let list = try? await playlist(id: summary.id) else { continue }
             for row in list.rows where seen.insert("\(row.title)-\(row.artist)").inserted {
                 songs.append(RecommendedSong(
                     title: row.title, artist: row.artist, album: row.album,
-                    duration: row.duration, artworkURL: playlist.artworkURL))
+                    duration: row.duration, artworkURL: summary.artworkURL))
             }
             if songs.count >= 30 { break }
         }

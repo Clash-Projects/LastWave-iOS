@@ -137,6 +137,8 @@ enum SettingsSnapshot {
         "vocalCut", "stereoWidth", "liveActivities", "headphoneAutoApply",
         "accentIntensity", "iconThemeLinked", "colorTheme", "accentTheme", "artworkCorner", "playerBackground", "tabBarLabels", "reduceTransparency",
         "framelessPlayer", "hideStatusBarInPlayer",
+        "lyricsProviderMode", "lyricsProviderOrder", "lyricsDisabledProviders", "lyricsStyle", "lyricsAlignment",
+        "miniLyricFont", "lyricsTranslationTogether", "contributeLyrics", "saveEnhancedLyricsWithDownloads",
     ]
 
     static func capture(store: UserDefaults = .standard) -> [String: String] {
@@ -144,9 +146,12 @@ enum SettingsSnapshot {
         let bools: Set<String> = ["downloadsOnCellular", "smartCacheEnabled", "playCacheEnabled", "autoplay", "matchesBeats",
             "normalizeLoudness", "showRomanizedLyrics", "translatesLyrics", "showsLyricLine", "showsCanvas", "canvasMotion",
             "gesturePlayer", "liveActivities", "headphoneAutoApply", "iconThemeLinked", "reduceTransparency",
-            "framelessPlayer", "hideStatusBarInPlayer"]
+            "framelessPlayer", "hideStatusBarInPlayer", "lyricsTranslationTogether", "contributeLyrics",
+            "saveEnhancedLyricsWithDownloads"]
         for key in keys where store.object(forKey: key) != nil {
-            out[key] = bools.contains(key) ? "\(store.bool(forKey: key))" : "\(store.object(forKey: key)!)"
+            if bools.contains(key) { out[key] = "\(store.bool(forKey: key))" }
+            else if let list = store.stringArray(forKey: key) { out[key] = list.joined(separator: ",") }
+            else { out[key] = "\(store.object(forKey: key)!)" }
         }
         return out
     }
@@ -156,6 +161,9 @@ enum SettingsSnapshot {
             if let bool = Bool(value) { store.set(bool, forKey: key) }
             else if let int = Int(value), ["smartCacheCapMB", "playCacheCapMB"].contains(key) { store.set(int, forKey: key) }
             else if let double = Double(value), ["crossfade", "vocalCut", "stereoWidth"].contains(key) { store.set(double, forKey: key) }
+            else if ["lyricsProviderOrder", "lyricsDisabledProviders"].contains(key) {
+                store.set(value.isEmpty ? [] : value.split(separator: ",").map(String.init), forKey: key)
+            }
             else { store.set(value, forKey: key) }
         }
         WaveTheme.reload()

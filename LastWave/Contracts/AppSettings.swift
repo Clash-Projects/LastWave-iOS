@@ -141,6 +141,19 @@ final class AppSettings {
     var showsLyricLine: Bool { didSet { store.set(showsLyricLine, forKey: "showsLyricLine") } }
     /// A `LyricsLanguage`; empty for the language of the device.
     var lyricsLanguage: String { didSet { store.set(lyricsLanguage, forKey: "lyricsLanguage") } }
+    /// Auto finds the best-timed lyrics; Custom follows `lyricsProviderOrder`.
+    var lyricsProviderMode: LyricsProviderMode { didSet { store.set(lyricsProviderMode.rawValue, forKey: "lyricsProviderMode") } }
+    var lyricsProviderOrder: [LyricsSource] { didSet { store.set(lyricsProviderOrder.map(\.rawValue), forKey: "lyricsProviderOrder") } }
+    var lyricsDisabledProviders: [LyricsSource] { didSet { store.set(lyricsDisabledProviders.map(\.rawValue), forKey: "lyricsDisabledProviders") } }
+    var lyricsStyle: LyricsStyle { didSet { store.set(lyricsStyle.rawValue, forKey: "lyricsStyle") } }
+    var lyricsAlignment: LyricsAlignment { didSet { store.set(lyricsAlignment.rawValue, forKey: "lyricsAlignment") } }
+    var miniLyricFont: MiniLyricFont { didSet { store.set(miniLyricFont.rawValue, forKey: "miniLyricFont") } }
+    /// Original, romanization and translation together; off shows translation alone.
+    var lyricsTranslationTogether: Bool { didSet { store.set(lyricsTranslationTogether, forKey: "lyricsTranslationTogether") } }
+    /// Allows preparing an enhanced LRC to contribute from Lyrics Options.
+    /// Nothing is uploaded automatically.
+    var contributeLyrics: Bool { didSet { store.set(contributeLyrics, forKey: "contributeLyrics") } }
+    var saveEnhancedLyricsWithDownloads: Bool { didSet { store.set(saveEnhancedLyricsWithDownloads, forKey: "saveEnhancedLyricsWithDownloads") } }
     /// Loops from Spotify or Apple Music in place of covers.
     var showsCanvas: Bool { didSet { store.set(showsCanvas, forKey: "showsCanvas") } }
     /// Swipe cover for next/previous, double-tap or pinch for lyrics, shake for shuffle.
@@ -222,6 +235,19 @@ final class AppSettings {
         translatesLyrics = flag("translatesLyrics", false)
         showsLyricLine = flag("showsLyricLine", true)
         lyricsLanguage = store.string(forKey: "lyricsLanguage") ?? ""
+        lyricsProviderMode = value("lyricsProviderMode", .auto)
+        var providerOrder: [LyricsSource] = []
+        for source in (store.stringArray(forKey: "lyricsProviderOrder") ?? []).compactMap(LyricsSource.init(rawValue:))
+        where !providerOrder.contains(source) { providerOrder.append(source) }
+        lyricsProviderOrder = providerOrder + LyricsSource.allCases.filter { !providerOrder.contains($0) }
+        lyricsDisabledProviders = (store.stringArray(forKey: "lyricsDisabledProviders") ?? [])
+            .compactMap(LyricsSource.init(rawValue:))
+        lyricsStyle = value("lyricsStyle", .wave)
+        lyricsAlignment = value("lyricsAlignment", .auto)
+        miniLyricFont = value("miniLyricFont", .cursive)
+        lyricsTranslationTogether = flag("lyricsTranslationTogether", true)
+        contributeLyrics = flag("contributeLyrics", true)
+        saveEnhancedLyricsWithDownloads = flag("saveEnhancedLyricsWithDownloads", true)
         showsCanvas = flag("showsCanvas", true)
         gesturePlayer = flag("gesturePlayer", true)
         canvasMotion = flag("canvasMotion", true)

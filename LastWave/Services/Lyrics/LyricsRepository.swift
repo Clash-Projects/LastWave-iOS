@@ -1,18 +1,37 @@
 import CryptoKit
 import Foundation
 
-/// Lyrics from the LastWave Lyrics API, then LRCLIB, or from the source chosen for a song. Kept on disk.
+/// Lyrics by the listener's provider settings (Auto or a custom order),
+/// or from the source chosen for a song. Kept on disk.
 actor LyricsRepository: LyricsProviding {
     private struct Saved: Codable {
         /// Nil when no provider had any.
         var lyrics: Lyrics?
         var expiresAt: Date
+        /// Provider settings these were found under; a hand-picked source
+        /// ignores it, automatic ones are looked up again when it changes.
+        var preferenceKey: String?
+    }
+
+    private struct LookupFailure: Error, Sendable {
+        var message: String
+        var httpStatus: Int?
+
+        init(_ error: any Error) {
+            message = error.localizedDescription
+            if case LastWaveError.http(let status) = error { httpStatus = status } else { httpStatus = nil }
+        }
+
+        var thrown: any Error {
+            httpStatus.map { LastWaveError.http(status: $0) } ?? LastWaveError.badResponse(message)
+        }
     }
 
     private let fetch: ServiceFetch
     private let tube: InnerTube
     private let folder: URL
     private let sizeLimit: Int
+    private let preferences: @Sendable () -> LyricsPreferences
     private let requests = SharedRequests<Lyrics?>(lifetime: .seconds(300))
     /// Translations and romanizations.
     private let readings = SharedRequests<[LyricLine.ID: String]>(lifetime: .seconds(3_600))
@@ -23,20 +42,26 @@ actor LyricsRepository: LyricsProviding {
         fetch: @escaping ServiceFetch = ServiceHTTP.live(idleTimeout: 8, totalTimeout: 10),
         tube: InnerTube = .shared,
         folder: URL = .cachesDirectory.appending(path: "Lyrics"),
-        sizeLimit: Int = 20_000_000
+        sizeLimit: Int = 20_000_000,
+        preferences: @escaping @Sendable () -> LyricsPreferences = { .auto }
     ) {
         self.fetch = fetch
         self.tube = tube
         self.folder = folder
         self.sizeLimit = sizeLimit
+        self.preferences = preferences
     }
 
     func lyrics(for track: Track) async throws -> Lyrics? {
         guard track.podcast == nil else { return nil }
         let saved = load(track)
-        if let saved, saved.expiresAt > .now { return saved.lyrics }
+        let key = preferences().fingerprint
+        if let saved, saved.expiresAt > .now,
+           saved.lyrics?.isChosen == true || saved.preferenceKey == key {
+            return saved.lyrics
+        }
         do {
-            return try await requests.value(for: track.id) { try await self.look(for: track) }
+            return try await requests.value(for: "\(key)|\(track.id)") { try await self.look(for: track) }
         } catch {
             // Old lyrics beat none while offline.
             if let lyrics = saved?.lyrics { return lyrics }
@@ -76,24 +101,111 @@ actor LyricsRepository: LyricsProviding {
     }
 
     private func look(for track: Track) async throws -> Lyrics? {
-        var failure: (any Error)?
+        let choice = preferences()
+        switch choice.mode {
+        case .custom:
+            return try await lookInOrder(choice.resolvedOrder, for: track, key: choice.fingerprint)
+        case .auto:
+            return try await lookAutomatically(choice, for: track)
+        }
+    }
+
+    /// Custom order is strict: the first enabled provider with lyrics wins,
+    /// even when a later one timed the words.
+    private func lookInOrder(_ sources: [LyricsSource], for track: Track, key: String) async throws -> Lyrics? {
+        var failure: LookupFailure?
         var answered = 0
-        for source in [LyricsSource.lastWave, .lrclib] {
-            do {
-                if let lyrics = try await source.find(track, fetch, tube) {
-                    // Word times are as good as it gets; otherwise look again later for something better.
-                    let days: Double = lyrics.sync == .word ? 180 : 7
-                    save(lyrics, for: track, keepingFor: lyrics.sync == .word || failure == nil ? days * 86_400 : 3_600)
+        for source in sources {
+            switch await ask(source, for: track) {
+            case .success(let lyrics):
+                answered += 1
+                if let lyrics {
+                    save(lyrics, for: track, keepingFor: (lyrics.sync == .word ? 180 : 7) * 86_400, preferenceKey: key)
                     return lyrics
                 }
-                answered += 1
-            } catch {
+            case .failure(let error):
                 failure = error
             }
         }
-        if answered == 0, let failure { throw failure }
-        if failure == nil { save(nil, for: track, keepingFor: 3_600) }
+        if answered == 0, let failure { throw failure.thrown }
+        if failure == nil { save(nil, for: track, keepingFor: 3_600, preferenceKey: key) }
         return nil
+    }
+
+    /// Auto: LastWave first (word timing there ends the search), then the
+    /// other word-capable providers together, best timing winning with the
+    /// auto order breaking ties. YouTube Music is the last resort.
+    private func lookAutomatically(_ choice: LyricsPreferences, for track: Track) async throws -> Lyrics? {
+        let key = choice.fingerprint
+        var failure: LookupFailure?
+        var answered = 0
+        var best: (priority: Int, lyrics: Lyrics)?
+
+        func consider(_ priority: Int, _ result: Result<Lyrics?, LookupFailure>) {
+            switch result {
+            case .success(let lyrics):
+                answered += 1
+                guard let lyrics else { return }
+                if let current = best {
+                    let better = rank(lyrics) > rank(current.lyrics)
+                        || (rank(lyrics) == rank(current.lyrics) && priority < current.priority)
+                    if better { best = (priority, lyrics) }
+                } else {
+                    best = (priority, lyrics)
+                }
+            case .failure(let error):
+                failure = error
+            }
+        }
+
+        consider(0, await ask(.lastWave, for: track))
+        if best?.lyrics.sync != .word {
+            let rest = LyricsPreferences.autoOrder.dropFirst().filter { $0 != .youTubeMusic }
+            let (fetch, tube) = (fetch, tube)
+            await withTaskGroup(of: (Int, Result<Lyrics?, LookupFailure>).self) { group in
+                for (offset, source) in rest.enumerated() {
+                    group.addTask {
+                        do {
+                            let lyrics = try await ServiceHTTP.withDeadline(.seconds(12)) {
+                                try await source.find(track, fetch, tube)
+                            }
+                            return (offset + 1, .success(lyrics))
+                        } catch {
+                            return (offset + 1, .failure(LookupFailure(error)))
+                        }
+                    }
+                }
+                for await (priority, result) in group { consider(priority, result) }
+            }
+        }
+        if best == nil, choice.includeYouTubeInAuto {
+            consider(LyricsPreferences.autoOrder.count - 1, await ask(.youTubeMusic, for: track))
+        }
+        if let best {
+            let days: Double = best.lyrics.sync == .word ? 180 : 7
+            save(best.lyrics, for: track, keepingFor: best.lyrics.sync == .word || failure == nil ? days * 86_400 : 3_600, preferenceKey: key)
+            return best.lyrics
+        }
+        if answered == 0, let failure { throw failure.thrown }
+        if failure == nil { save(nil, for: track, keepingFor: 3_600, preferenceKey: key) }
+        return nil
+    }
+
+    private func rank(_ lyrics: Lyrics) -> Int {
+        switch lyrics.sync {
+        case .word: 2
+        case .line: 1
+        case .none: 0
+        }
+    }
+
+    private func ask(_ source: LyricsSource, for track: Track) async -> Result<Lyrics?, LookupFailure> {
+        let (fetch, tube) = (fetch, tube)
+        do {
+            return .success(try await ServiceHTTP.withDeadline(.seconds(12)) { try await source.find(track, fetch, tube) })
+        } catch {
+            return .failure(LookupFailure(error))
+        }
     }
 
     // MARK: Disk
@@ -107,8 +219,11 @@ actor LyricsRepository: LyricsProviding {
         (try? Data(contentsOf: file(for: track))).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
     }
 
-    private func save(_ lyrics: Lyrics?, for track: Track, keepingFor seconds: TimeInterval) {
-        let saved = Saved(lyrics: lyrics, expiresAt: Date(timeIntervalSinceNow: seconds))
+    private func save(_ lyrics: Lyrics?, for track: Track, keepingFor seconds: TimeInterval, preferenceKey: String? = nil) {
+        let saved = Saved(
+            lyrics: lyrics, expiresAt: Date(timeIntervalSinceNow: seconds),
+            preferenceKey: preferenceKey ?? preferences().fingerprint
+        )
         guard let data = try? JSONEncoder().encode(saved) else { return }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

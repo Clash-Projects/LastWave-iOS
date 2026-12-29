@@ -10,6 +10,17 @@ private struct StubResolver: StreamResolving {
     }
 }
 
+private struct StubLyrics: LyricsProviding {
+    func lyrics(for track: Track) async throws -> Lyrics? {
+        Lyrics(lines: [LyricLine(id: 0, text: "Hello", start: 1, end: 2, words: [LyricWord(text: "Hello", start: 1, end: 2)])],
+               sync: .word, source: "Test")
+    }
+    func lyrics(for track: Track, from source: LyricsSource) async throws -> Lyrics? { try await lyrics(for: track) }
+    func choose(_ lyrics: Lyrics?, for track: Track) async {}
+    func translate(_ lines: [LyricLine], to language: String) async throws -> [LyricLine.ID: String] { [:] }
+    func romanize(_ lines: [LyricLine]) async throws -> [LyricLine.ID: String] { [:] }
+}
+
 private let flacFile = Data("fLaC".utf8) + Data(repeating: 0, count: 96)
 
 private struct StubWriter: HybridFileWriting {
@@ -32,12 +43,14 @@ struct DownloadManagerTests {
     private func makeManager(
         resolve: @escaping @Sendable (Track, Bool) async throws -> StreamSource = { _, _ in DownloadManagerTests.remote },
         transfer: @escaping @Sendable () async throws -> Data = { flacFile },
-        artwork: ArtworkLoader? = nil
+        artwork: ArtworkLoader? = nil,
+        lyrics: (any LyricsProviding)? = nil
     ) -> DownloadManager {
         DownloadManager(
             resolver: StubResolver(answer: resolve),
             writer: StubWriter(),
             settings: settings,
+            lyrics: lyrics,
             artwork: artwork,
             folder: folder,
             transfer: MediaTransfer { _, _, destination, _, _ in try await transfer().write(to: destination) },
@@ -175,6 +188,21 @@ struct DownloadManagerTests {
         #expect(fetches.withLock { $0 } == 1)
         manager.remove("a")
         #expect(!loader.hasOfflineArtwork(for: cover))
+    }
+
+    @Test func enhancedLRCComeWithTheDownloadAndLeavesWithIt() async throws {
+        let manager = makeManager(lyrics: StubLyrics())
+        manager.download([track("a")])
+        let lyricsFolder = folder.appending(path: "Lyrics")
+        #expect(await becomesTrue {
+            isDone(manager, "a")
+                && ((try? FileManager.default.contentsOfDirectory(atPath: lyricsFolder.path)) ?? []).count == 1
+        })
+        let file = try #require(FileManager.default.contentsOfDirectory(at: lyricsFolder, includingPropertiesForKeys: nil).first)
+        #expect(file.pathExtension == "lrc")
+        #expect(try String(contentsOf: file, encoding: .utf8).contains("[00:01.00]<00:01.00>Hello"))
+        manager.remove("a")
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: lyricsFolder.path)) ?? []).isEmpty)
     }
 }
 

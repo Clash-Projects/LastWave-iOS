@@ -30,7 +30,7 @@ struct LyricsPanel: View {
             }
             .onAppear { shown = lyrics }
         }
-        .id("\(track.id)|\(revision)")
+        .id("\(track.id)|\(revision)|\(services.settings.lyricsProviderMode.rawValue)|\(services.settings.lyricsProviderOrder.map(\.rawValue).joined(separator: ","))|\(services.settings.lyricsDisabledProviders.map(\.rawValue).joined(separator: ","))")
         .onChange(of: track.id) { clear() }
         .sheet(isPresented: Binding { navigator.showsLyricsOptions } set: { navigator.showsLyricsOptions = $0 }) {
             LyricsOptionsView(track: track, shown: shown, reading: reading) { lyrics in
@@ -81,7 +81,7 @@ private struct LyricsList: View {
         GeometryReader { proxy in
             ScrollViewReader { scroller in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: services.settings.lyricsAlignment == .center ? .center : .leading, spacing: 0) {
                         ForEach(lines) { line in
                             row(for: line, scroller: scroller).id(line.id)
                         }
@@ -92,7 +92,7 @@ private struct LyricsList: View {
                                 .padding(.top, 24)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: services.settings.lyricsAlignment == .center ? .center : .leading)
                     .padding(.horizontal, Metrics.margin)
                     // Room for the first and last lines to rest where every other line does.
                     .padding(.top, isTimed ? proxy.size.height * 0.3 : 12)
@@ -173,16 +173,19 @@ private struct LyricsList: View {
     }
 
     private func row(for line: LyricLine, scroller: ScrollViewProxy) -> some View {
-        let distance = isTimed && isFollowing && contrast == .standard ? abs(line.id - (current.focus ?? 0)) : 0
+        let style = services.settings.lyricsStyle
+        let distance = style != .old && isTimed && isFollowing && contrast == .standard ? abs(line.id - (current.focus ?? 0)) : 0
         return LyricRow(
             line: line, romanized: services.settings.showRomanizedLyrics ? line.romanized ?? reading.romanized[line.id] : nil,
-            translation: reading.translated[line.id], isTimed: isTimed, isLit: !isTimed || current.lit.contains(line.id)
+            translation: reading.translated[line.id], isTimed: isTimed, isLit: !isTimed || current.lit.contains(line.id),
+            style: style, alignment: services.settings.lyricsAlignment,
+            translationTogether: services.settings.lyricsTranslationTogether
         ) {
             services.player.seek(to: line.start)
             resume(with: scroller)
         }
         .blur(radius: min(3, max(0, Double(distance - 1)) * 0.8))
-        .modifier(TrailingBehind(focus: current.focus, lines: isTimed && isFollowing && !reduceMotion ? line.id - (current.focus ?? 0) : 0))
+        .modifier(TrailingBehind(focus: current.focus, lines: style != .old && isTimed && isFollowing && !reduceMotion ? line.id - (current.focus ?? 0) : 0))
     }
 
     private func resume(with scroller: ScrollViewProxy) {
@@ -241,6 +244,9 @@ private struct LyricRow: View {
     let translation: String?
     let isTimed: Bool
     let isLit: Bool
+    var style: LyricsStyle = .wave
+    var alignment: LyricsAlignment = .auto
+    var translationTogether = true
     let action: () -> Void
 
     var body: some View {
@@ -261,23 +267,35 @@ private struct LyricRow: View {
     }
 
     private func content(isDuet: Bool) -> some View {
-        VStack(alignment: isDuet ? .trailing : .leading, spacing: 4) {
-            LyricText(line: line, isLit: isLit)
-                .waveFont(line.role == .background ? .section : isTimed ? .display : .title)
-            if let romanized, !romanized.isEmpty {
-                Text(romanized)
-                    .font(.body)
-                    .foregroundStyle(Color.primary.opacity(isLit ? PlayerInk.secondary : PlayerInk.otherLyric))
-            }
-            if let translation {
+        let centered = alignment == .center
+        let side: HorizontalAlignment = centered ? .center : isDuet ? .trailing : .leading
+        let frame: Alignment = centered ? .center : isDuet ? .trailing : .leading
+        // Translation alone replaces the original (and its word sweep);
+        // together keeps original, romanization and translation stacked.
+        let translationOnly = !translationTogether && translation != nil
+        return VStack(alignment: side, spacing: 4) {
+            if translationOnly, let translation {
                 Text(translation)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Color.primary.opacity(isLit ? PlayerInk.secondary : PlayerInk.otherLyric))
+                    .waveFont(line.role == .background ? .section : isTimed ? .display : .title)
+                    .foregroundStyle(Color.primary.opacity(isLit ? 1 : PlayerInk.otherLyric))
+            } else {
+                LyricText(line: line, isLit: isLit, style: style)
+                    .waveFont(line.role == .background ? .section : isTimed ? .display : .title)
+                if let romanized, !romanized.isEmpty {
+                    Text(romanized)
+                        .font(.body)
+                        .foregroundStyle(Color.primary.opacity(isLit ? PlayerInk.secondary : PlayerInk.otherLyric))
+                }
+                if let translation {
+                    Text(translation)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.primary.opacity(isLit ? PlayerInk.secondary : PlayerInk.otherLyric))
+                }
             }
         }
-        .multilineTextAlignment(isDuet ? .trailing : .leading)
-        .frame(maxWidth: .infinity, alignment: isDuet ? .trailing : .leading)
-        .scaleEffect(isLit ? 1 : 0.88, anchor: isDuet ? .trailing : .leading)
+        .multilineTextAlignment(centered ? .center : isDuet ? .trailing : .leading)
+        .frame(maxWidth: .infinity, alignment: frame)
+        .scaleEffect(style == .old || isLit ? 1 : 0.88, anchor: centered ? .center : isDuet ? .trailing : .leading)
         // Half of the 24 pt between lines on each side, so that the gaps are tappable too.
         .padding(.vertical, 12)
         .contentShape(.rect)
@@ -288,15 +306,17 @@ private struct LyricRow: View {
 private struct LyricText: View {
     let line: LyricLine
     let isLit: Bool
+    var style: LyricsStyle = .wave
 
     @Environment(AppServices.self) private var services
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title) private var lift: CGFloat = 4
 
-    init(line: LyricLine, isLit: Bool) {
+    init(line: LyricLine, isLit: Bool, style: LyricsStyle = .wave) {
         self.line = line
         self.isLit = isLit
+        self.style = style
         words = LyricsTiming.sweep(of: line)
         movesLetters = LyricsTiming.lettersStandAlone(in: line.text)
     }
@@ -313,8 +333,10 @@ private struct LyricText: View {
             if #available(iOS 18, *) {
                 text { $0.customAttribute(LyricWordIndex(value: $1)) }
                     .textRenderer(LyricRenderer(
-                        fills: fills, swells: sweeps && !reduceMotion ? words.map { LyricsTiming.swell(from: $0.start, to: $0.end, at: time) } : [],
-                        lift: movesLetters ? lift : 0, glow: scheme == .dark ? 0.7 : 0.25,
+                        fills: fills,
+                        swells: sweeps && !reduceMotion && style != .old ? words.map { LyricsTiming.swell(from: $0.start, to: $0.end, at: time) } : [],
+                        lift: style == .wave && movesLetters ? lift : style == .halo && movesLetters ? lift / 2 : 0,
+                        glow: style == .old ? 0 : style == .halo ? (scheme == .dark ? 1.4 : 0.6) : (scheme == .dark ? 0.7 : 0.25),
                         unsung: isLit ? PlayerInk.unsungWord : PlayerInk.otherLyric, sung: isLit ? 1 : 0
                     ))
             } else {
@@ -542,11 +564,19 @@ struct CurrentLyricLine: View {
             guard !lines.isEmpty else { return }
             withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = .lyrics }
         }
-        .task(id: track.id) { await load() }
+        .task(id: "\(track.id)|\(services.settings.lyricsProviderMode.rawValue)|\(services.settings.lyricsProviderOrder.map(\.rawValue).joined(separator: ","))|\(services.settings.lyricsDisabledProviders.map(\.rawValue).joined(separator: ","))") { await load() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(lines.isEmpty ? "" : "Lyrics")
         .accessibilityHint("Opens the full lyrics")
         .accessibilityHidden(lines.isEmpty)
+    }
+
+    private var miniFont: Font {
+        switch services.settings.miniLyricFont {
+        case .cursive: .custom("SnellRoundhand-Bold", size: 19)
+        case .rounded: .system(size: 15, weight: .semibold, design: .rounded)
+        case .serif: .system(size: 16, weight: .semibold, design: .serif)
+        }
     }
 
     private var line: some View {
@@ -559,7 +589,7 @@ struct CurrentLyricLine: View {
             let current = focus.flatMap { id in lines.first { $0.id == id } } ?? lines.first
             if let current {
                 words(of: current, at: time, upcoming: focus == nil)
-                    .font(.custom("SnellRoundhand-Bold", size: 19))
+                    .font(miniFont)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -632,7 +662,9 @@ struct CurrentLyricLine: View {
         // hand, ask the word-timed sources and upgrade in place; the
         // line-timed fallback above keeps tracking (words spread over
         // each line) if none of them know the song.
-        guard !chosen else { return }
+        // A hand-picked source, or a custom provider order, is the
+        // listener's word: no hunting past it for word timing.
+        guard !chosen, services.settings.lyricsProviderMode == .auto else { return }
         for source in [LyricsSource.appleMusic, .betterLyrics, .lyricsPlus, .syllableSync, .youTubeMusic] {
             if Task.isCancelled { return }
             if let found = try? await services.lyrics.lyrics(for: track, from: source), !found.lines.isEmpty {

@@ -118,3 +118,38 @@ struct LyricsRepositoryTests {
         #expect(!files.isEmpty && size <= 5_000)
     }
 }
+
+struct EnhancedLRCTests {
+    @Test func wordTagsAndMetadataAreWritten() {
+        let track = stubTrack("Song Name", by: "Artist", album: "Album", duration: 200)
+        let lyrics = Lyrics(lines: [
+            LyricLine(id: 0, text: "Hello world", start: 5.5, end: 8, words: [
+                LyricWord(text: "Hello", start: 5.5, end: 6.25),
+                LyricWord(text: "world", start: 6.25, end: 8),
+            ]),
+            LyricLine(id: 1, text: "Next line", start: 65.43, end: 70),
+        ], sync: .word, source: "LastWave Lyrics")
+        let text = EnhancedLRC.text(for: track, lyrics: lyrics)
+        #expect(text.contains("[ti:Song Name]"))
+        #expect(text.contains("[ar:Artist]"))
+        #expect(text.contains("[05.50]") == false)
+        #expect(text.contains("[00:05.50]<00:05.50>Hello <00:06.25>world"))
+        #expect(text.contains("[01:05.43]Next line"))
+    }
+
+    @Test func customOrderIsStrict() async throws {
+        let track = stubTrack("Song Name", by: "Artist", album: "Album", duration: 200)
+        let server = ServiceStub { request in
+            switch request.url?.path() {
+            case "/api/get": .init(body: #"{"syncedLyrics":"[00:01.00]From LRCLIB"}"#)
+            case "/v1/lyrics": .init(body: #"{"lines":[{"start":1000,"end":2000,"text":"From LastWave","words":[{"text":"From","start":1000}]}]}"#)
+            default: .init(status: 404)
+            }
+        }
+        let preferences = LyricsPreferences(mode: .custom, order: [.lrclib, .lastWave])
+        let repository = LyricsRepository(fetch: server.fetch, folder: temporaryFolder(), preferences: { preferences })
+        let lyrics = try await repository.lyrics(for: track)
+        #expect(lyrics?.source == "LRCLIB")
+        #expect(server.requests(to: "/v1/lyrics").isEmpty)
+    }
+}

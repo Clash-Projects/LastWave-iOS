@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Network
 import Observation
@@ -40,6 +41,7 @@ final class DownloadManager: DownloadManaging {
     @ObservationIgnored private var isCellular = false
 
     @ObservationIgnored private let resolver: any StreamResolving
+    @ObservationIgnored private let lyrics: (any LyricsProviding)?
     @ObservationIgnored private let canvases: (any CanvasProviding)?
     @ObservationIgnored private let covers: CoverStore?
     @ObservationIgnored private let artwork: ArtworkLoader
@@ -53,6 +55,7 @@ final class DownloadManager: DownloadManaging {
         resolver: any StreamResolving,
         writer: any HybridFileWriting,
         settings: AppSettings,
+        lyrics: (any LyricsProviding)? = nil,
         canvases: (any CanvasProviding)? = nil,
         covers: CoverStore? = nil,
         artwork: ArtworkLoader? = nil,
@@ -64,6 +67,7 @@ final class DownloadManager: DownloadManaging {
         self.resolver = resolver
         self.writer = writer
         self.settings = settings
+        self.lyrics = lyrics
         self.canvases = canvases
         self.covers = covers
         self.artwork = artwork ?? .shared
@@ -109,6 +113,7 @@ final class DownloadManager: DownloadManaging {
     func remove(_ trackID: Track.ID) {
         running.removeValue(forKey: trackID)?.cancel()
         companionTasks.removeValue(forKey: trackID)?.cancel()
+        try? FileManager.default.removeItem(at: lyricsURL(for: trackID))
         if let canvases { Task { await canvases.removeCanvas(for: trackID) } }
         removeArtwork(of: trackID)
         if let file = finished.removeValue(forKey: trackID) { try? FileManager.default.removeItem(at: songURL(file.fileName)) }
@@ -122,7 +127,10 @@ final class DownloadManager: DownloadManaging {
         running = [:]
         for task in companionTasks.values { task.cancel() }
         companionTasks = [:]
-        for item in items { removeArtwork(of: item.id, keeping: []) }
+        for item in items {
+            removeArtwork(of: item.id, keeping: [])
+            try? FileManager.default.removeItem(at: lyricsURL(for: item.id))
+        }
         if let canvases {
             let ids = Array(finished.keys)
             Task { for id in ids { await canvases.removeCanvas(for: id) } }
@@ -305,10 +313,33 @@ final class DownloadManager: DownloadManaging {
         companionTasks[track.id] = Task { [weak self] in
             guard let self else { return }
             async let canvas: Void = fetchCanvas(for: track, allowsCellular: allowsCellular)
+            async let songLyrics: Void = fetchLyrics(for: track)
             await fetchArtwork(for: track, allowsCellular: allowsCellular)
             await canvas
+            await songLyrics
             companionTasks[track.id] = nil
         }
+    }
+
+    /// Enhanced LRC beside the download (word tags included), fetched
+    /// with the other companions and removed with the song.
+    private func fetchLyrics(for track: Track) async {
+        guard settings.saveEnhancedLyricsWithDownloads, let lyrics else { return }
+        let url = lyricsURL(for: track.id)
+        guard !FileManager.default.fileExists(atPath: url.path),
+              let found = try? await lyrics.lyrics(for: track), !found.lines.isEmpty,
+              finished[track.id] != nil
+        else { return }
+        try? FileManager.default.createDirectory(at: lyricsFolder, withIntermediateDirectories: true)
+        try? Data(EnhancedLRC.text(for: track, lyrics: found).utf8).write(to: url, options: .atomic)
+        if finished[track.id] == nil { try? FileManager.default.removeItem(at: url) }
+    }
+
+    private var lyricsFolder: URL { folder.appending(path: "Lyrics") }
+
+    private func lyricsURL(for trackID: Track.ID) -> URL {
+        let name = SHA256.hash(data: Data(trackID.utf8)).map { String(format: "%02x", $0) }.joined()
+        return lyricsFolder.appending(path: "\(name).lrc")
     }
 
     private func fetchCanvas(for track: Track, allowsCellular: Bool) async {
