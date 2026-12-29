@@ -9,7 +9,7 @@ struct HTTPTransport: Sendable {
     var reset: @Sendable () -> Void = {}
 
     static let live: HTTPTransport = {
-        func makeSession() -> URLSession {
+        @Sendable func makeSession() -> URLSession {
             let configuration = URLSessionConfiguration.ephemeral
             // Requests carry their own consent cookie; stored ones would replace it.
             configuration.httpCookieStorage = nil
