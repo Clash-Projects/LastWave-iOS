@@ -542,7 +542,7 @@ private struct TrackHeading: View {
 private struct PlayerMoreMenu: View, Equatable {
     let track: Track
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.track.id == rhs.track.id }
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.track.id == rhs.track.id }
 
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
