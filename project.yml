@@ -10,8 +10,8 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: "2.2.2"
-    CURRENT_PROJECT_VERSION: "28"
+    MARKETING_VERSION: "2.3.0"
+    CURRENT_PROJECT_VERSION: "29"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
@@ -41,7 +41,10 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: LastWave listens for a few seconds to find out which song is playing.
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers:
+          - in.clashprojects.lastwave.refresh
+          - in.clashprojects.lastwave.maintenance
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

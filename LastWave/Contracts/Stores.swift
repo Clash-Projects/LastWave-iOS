@@ -10,6 +10,16 @@ enum PlaybackState: Hashable, Sendable {
 
 enum RepeatMode: String, Codable, CaseIterable, Sendable { case off, all, one }
 
+/// Where the current song's stream was forced to come from, when the
+/// listener overrode the automatic addon-then-YouTube ladder for it.
+enum QualitySource: Hashable, Sendable {
+    case automatic
+    /// Re-resolved through an addon at lossless-or-better.
+    case addonLossless
+    /// Re-resolved from YouTube, the original provider.
+    case youTube
+}
+
 enum SleepTimer: Hashable, Sendable {
     case at(Date)
     case endOfTrack
@@ -39,6 +49,12 @@ protocol PlayerControlling: AnyObject, Observable {
     var sleepTimer: SleepTimer? { get }
     var streamQuality: StreamQuality? { get }
     var streamProvider: String? { get }
+    /// A manual quality override for the current song, if one is in force.
+    var qualitySource: QualitySource { get }
+    /// True while an upgrade/restore re-resolve is in flight.
+    var isSwitchingQuality: Bool { get }
+    /// Why the last quality switch failed, for an alert; nil when it worked.
+    var qualityMessage: String? { get }
     /// The mix that is running, or else the last one.
     var lastMix: MixStatus? { get }
     /// Shown in the queue when Smart Arrange has ordered what is coming next.
@@ -70,9 +86,24 @@ protocol PlayerControlling: AnyObject, Observable {
     func setRepeatMode(_ mode: RepeatMode)
     func setRate(_ rate: Float)
     func setSleepTimer(_ timer: SleepTimer?)
+
+    /// Re-resolves the current song through an addon at lossless-or-better,
+    /// keeping the queue and the playback position. The current stream keeps
+    /// playing until the better one is ready; on failure it is left alone.
+    func upgradeToLossless()
+    /// Re-resolves the current song from YouTube, keeping queue and position.
+    func restoreYouTubeQuality()
+    func clearQualityMessage()
 }
 
 extension PlayerControlling {
+    var qualitySource: QualitySource { .automatic }
+    var isSwitchingQuality: Bool { false }
+    var qualityMessage: String? { nil }
+    func upgradeToLossless() {}
+    func restoreYouTubeQuality() {}
+    func clearQualityMessage() {}
+
     var current: Track? { currentEntry?.track }
     var currentEntry: QueueEntry? {
         guard let currentIndex, queue.indices.contains(currentIndex) else { return nil }

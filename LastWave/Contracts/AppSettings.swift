@@ -73,6 +73,11 @@ final class AppSettings {
     var tabBarLabels: TabBarLabels { didSet { store.set(tabBarLabels.rawValue, forKey: "tabBarLabels") } }
     /// Solid surfaces instead of glass/blur, on top of the system setting.
     var reduceTransparency: Bool { didSet { store.set(reduceTransparency, forKey: "reduceTransparency") } }
+    /// Player artwork fills the whole screen edge to edge, no rounded frame;
+    /// the controls float over it on glass.
+    var framelessPlayer: Bool { didSet { store.set(framelessPlayer, forKey: "framelessPlayer") } }
+    /// Hides the iOS status bar (clock, signal, battery) in the player.
+    var hideStatusBarInPlayer: Bool { didSet { store.set(hideStatusBarInPlayer, forKey: "hideStatusBarInPlayer") } }
     var wifiQuality: AudioQuality { didSet { store.set(wifiQuality.rawValue, forKey: "wifiQuality") } }
     var cellularQuality: AudioQuality { didSet { store.set(cellularQuality.rawValue, forKey: "cellularQuality") } }
     var downloadQuality: AudioQuality { didSet { store.set(downloadQuality.rawValue, forKey: "downloadQuality") } }
@@ -148,6 +153,8 @@ final class AppSettings {
         playerBackground = value("playerBackground", .artwork)
         tabBarLabels = value("tabBarLabels", .selected)
         reduceTransparency = flag("reduceTransparency", false)
+        framelessPlayer = flag("framelessPlayer", false)
+        hideStatusBarInPlayer = flag("hideStatusBarInPlayer", false)
         wifiQuality = value("wifiQuality", .lossless)
         cellularQuality = value("cellularQuality", .high)
         downloadQuality = value("downloadQuality", .lossless)

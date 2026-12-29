@@ -99,6 +99,7 @@ final class AppServices {
         let covers = CoverStore(finder: CoverFinder(catalog: catalog))
         let player = PlayerEngine(
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]), backup: youTube,
+            addon: AddonStreamResolver(store: addons),
             catalog: catalog, library: library, downloads: downloads, settings: settings, playCache: playCache, lyrics: lyrics,
             podcasts: podcastStore, covers: covers
         )

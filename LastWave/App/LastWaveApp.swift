@@ -9,7 +9,11 @@ struct LastWaveApp: App {
     init() {
         let options = LaunchOptions()
         self.options = options
-        _services = State(initialValue: AppServices.make(for: options))
+        let services = AppServices.make(for: options)
+        _services = State(initialValue: services)
+        // Background task handlers must be registered before launch ends.
+        BackgroundRefresh.register(services: services)
+        BackgroundRefresh.schedule()
     }
 
     var body: some Scene {

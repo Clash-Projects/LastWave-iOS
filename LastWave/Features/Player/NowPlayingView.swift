@@ -31,9 +31,12 @@ struct NowPlayingView: View {
             let panel = isWide ? nil : navigator.nowPlayingPanel
             let top = proxy.safeAreaInsets.top
             let isBleeding = false
+            let isFrameless = services.settings.framelessPlayer && panel == nil && !isWide && track != nil
             VStack(spacing: 0) {
                 TopButtons(track: track).zIndex(1)
-                if let track {
+                if let track, isFrameless {
+                    framelessColumn(for: track)
+                } else if let track {
                     HStack(spacing: Metrics.margin) {
                         column(
                             for: track, panel: panel, isWide: isWide, size: proxy.size,
@@ -56,14 +59,16 @@ struct NowPlayingView: View {
             let colors = palette.background(for: scheme).map { Color($0) }
             let style = services.settings.playerBackground
             Group {
-                if style == .black {
+                if services.settings.framelessPlayer, navigator.nowPlayingPanel == nil, let track {
+                    FramelessArtwork(url: track.artworkURL)
+                } else if style == .black {
                     (scheme == .dark ? Color.black : Color.white)
                 } else {
                     LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
                 }
             }
                 .overlay {
-                    if style == .artwork {
+                    if style == .artwork, !services.settings.framelessPlayer {
                         FrostedCover(
                             url: track?.artworkURL,
                             animated: canvas == nil && services.settings.showsCanvas && services.settings.canvasMotion && !reduceMotion
@@ -75,6 +80,8 @@ struct NowPlayingView: View {
                 .ignoresSafeArea()
                 .animation(.smooth(duration: 0.8), value: palette)
         }
+        .statusBarHidden(services.settings.hideStatusBarInPlayer)
+        .persistentSystemOverlays(services.settings.hideStatusBarInPlayer ? .hidden : .automatic)
         .task(id: canvasKey(for: track)) {
             canvas = nil
             isCanvasReady = false
@@ -243,6 +250,92 @@ struct NowPlayingView: View {
     }
 }
 
+extension NowPlayingView {
+    /// Frameless: the artwork is the whole screen (see `FramelessArtwork`
+    /// in the background) and every control floats over it on one glass
+    /// card pinned to the bottom.
+    fileprivate func framelessColumn(for track: Track) -> some View {
+        ZStack {
+            // Gestures live on this clear layer behind the glass card, so
+            // scrubbing the seek bar can never read as a swipe to skip.
+            Color.clear
+                .contentShape(.rect)
+                .onTapGesture(count: 2) { toggleLyrics() }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 48)
+                        .onEnded { value in
+                            guard services.settings.gesturePlayer,
+                                  abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                            if value.translation.width < 0 {
+                                services.player.next()
+                                note("Next")
+                            } else {
+                                services.player.previous()
+                                note("Previous")
+                            }
+                        }
+                )
+            VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                TrackHeading(track: track, isCompact: false)
+                    .frame(height: 64)
+                Spacer().frame(height: 12)
+                SeekBar().frame(height: 38)
+                TransportRow()
+                    .frame(height: 72)
+                    .padding(.top, 8)
+                VolumeRow()
+                    .frame(height: 28)
+                    .padding(.top, 4)
+                BottomRow()
+                    .frame(height: 44)
+                    .padding(.top, 8)
+            }
+            .padding(.horizontal, Metrics.margin)
+            .padding(.vertical, 16)
+            .background(.ultraThinMaterial, in: .rect(cornerRadius: 28, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(.primary.opacity(0.12), lineWidth: 0.5)
+            }
+            .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 12)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The cover at full screen, edge to edge with square corners, cropped to
+/// fill rather than squeezed, under a shade that keeps glass controls and
+/// the top buttons readable on any artwork.
+private struct FramelessArtwork: View {
+    let url: URL?
+
+    var body: some View {
+        GeometryReader { proxy in
+            Artwork(url: url, side: max(proxy.size.width, proxy.size.height), hasCorners: false)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.35), location: 0),
+                            .init(color: .clear, location: 0.25),
+                            .init(color: .clear, location: 0.55),
+                            .init(color: .black.opacity(0.55), location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
 /// Over the cover's top corners, or above the header of a panel.
 private struct TopButtons: View {
     static let height: CGFloat = 48
@@ -362,6 +455,8 @@ private struct TrackHeading: View {
     @State private var likes = 0
     @State private var showingDNA = false
     @State private var showingKaraoke = false
+    @State private var askingEnableAddon = false
+    @State private var askingInstallAddon = false
 
     var body: some View {
         let isLiked = services.library.isLiked(track.id)
@@ -391,6 +486,17 @@ private struct TrackHeading: View {
             .sensoryFeedback(.success, trigger: likes)
 
             Menu("More", systemImage: "ellipsis") {
+                qualitySection
+                Section("Player") {
+                    Toggle("Frameless", systemImage: "rectangle.inset.filled", isOn: Binding(
+                        get: { services.settings.framelessPlayer },
+                        set: { services.settings.framelessPlayer = $0 }
+                    ))
+                    Toggle("Hide Status Bar", systemImage: "eye.slash", isOn: Binding(
+                        get: { services.settings.hideStatusBarInPlayer },
+                        set: { services.settings.hideStatusBarInPlayer = $0 }
+                    ))
+                }
                 TrackMenu(track: track)
                 Button("Song DNA", systemImage: "waveform.path.ecg") { showingDNA = true }
                 Button("Karaoke / Vocal Cut", systemImage: "mic.fill") { showingKaraoke = true }
@@ -405,6 +511,72 @@ private struct TrackHeading: View {
             .buttonStyle(PlayerButtonStyle(width: 44, height: 44))
             .sheet(isPresented: $showingDNA) { SongDNAView(track: track) }
             .sheet(isPresented: $showingKaraoke) { KaraokeSheet() }
+            .alert("Addon Is Off", isPresented: $askingEnableAddon) {
+                Button("Turn On & Upgrade") {
+                    for addon in services.addons.addons where !addon.isEnabled {
+                        services.addons.setEnabled(addon.id, true)
+                    }
+                    services.player.upgradeToLossless()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Lossless comes from your addons, and they are all turned off. Turn them on and upgrade this song now?")
+            }
+            .alert("No Addon Installed", isPresented: $askingInstallAddon) {
+                Button("Open Addons") {
+                    navigator.isNowPlayingOpen = false
+                    navigator.open(.addons)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Lossless comes from an addon. Install one first, then upgrade this song from here.")
+            }
+            .alert("Audio Quality", isPresented: Binding(
+                get: { services.player.qualityMessage != nil },
+                set: { if !$0 { services.player.clearQualityMessage() } }
+            )) {
+                Button("OK", role: .cancel) { services.player.clearQualityMessage() }
+            } message: {
+                Text(services.player.qualityMessage ?? "")
+            }
+        }
+    }
+
+    /// Current source, plus Upgrade to Lossless / Restore YouTube Quality
+    /// for this song only. Position and queue survive the switch.
+    @ViewBuilder
+    private var qualitySection: some View {
+        let player = services.player
+        if track.podcast == nil {
+            Section("Audio Quality") {
+                if let provider = player.streamProvider {
+                    Label(
+                        player.qualitySource == .addonLossless ? "\(provider) · Lossless"
+                            : player.qualitySource == .youTube ? "YouTube" : provider,
+                        systemImage: player.streamQuality?.isLossless == true ? "waveform" : "music.note"
+                    )
+                }
+                if player.isSwitchingQuality {
+                    Label("Switching quality…", systemImage: "arrow.triangle.2.circlepath")
+                } else {
+                    if player.qualitySource != .addonLossless, player.streamQuality?.isLossless != true {
+                        Button("Upgrade to Lossless", systemImage: "arrow.up.circle") {
+                            if services.addons.addons.isEmpty {
+                                askingInstallAddon = true
+                            } else if !services.addons.addons.contains(where: \.isEnabled) {
+                                askingEnableAddon = true
+                            } else {
+                                player.upgradeToLossless()
+                            }
+                        }
+                    }
+                    if player.qualitySource != .youTube {
+                        Button("Restore YouTube Quality", systemImage: "play.rectangle") {
+                            player.restoreYouTubeQuality()
+                        }
+                    }
+                }
+            }
         }
     }
 

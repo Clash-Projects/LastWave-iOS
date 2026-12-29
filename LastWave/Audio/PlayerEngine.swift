@@ -11,6 +11,9 @@ final class PlayerEngine: PlayerControlling {
     private(set) var rate: Float = 1
     private(set) var sleepTimer: SleepTimer?
     private(set) var lastMix: MixStatus?
+    private(set) var qualitySource: QualitySource = .automatic
+    private(set) var isSwitchingQuality = false
+    private(set) var qualityMessage: String?
     private(set) var smartArrangeNote: String?
     var allowsAutoplay = true
     var staysAwake = false { didSet { keepAwake() } }
@@ -28,6 +31,11 @@ final class PlayerEngine: PlayerControlling {
     /// Asked when a song was found, but its file doesn't play.
     @ObservationIgnored private let backup: (any StreamResolving)?
     @ObservationIgnored private var usesBackup = false
+    /// Addons only, for a manual lossless upgrade of the current song.
+    @ObservationIgnored private let addonResolver: (any StreamResolving)?
+    /// The queue entry a quality override belongs to; the next song is automatic again.
+    @ObservationIgnored private var qualityOverrideEntry: QueueEntry.ID?
+    @ObservationIgnored private var switchTask: Task<Void, Never>?
     @ObservationIgnored private let catalog: any MusicCatalog
     @ObservationIgnored private let library: any LibraryStoring
     @ObservationIgnored private let downloads: any DownloadManaging
@@ -94,13 +102,14 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private var lastSavedPosition: TimeInterval = 0
 
     init(
-        resolver: any StreamResolving, backup: (any StreamResolving)? = nil,
+        resolver: any StreamResolving, backup: (any StreamResolving)? = nil, addon: (any StreamResolving)? = nil,
         catalog: any MusicCatalog, library: any LibraryStoring, downloads: any DownloadManaging, settings: AppSettings, playCache: PlayCache? = nil,
         lyrics: (any LyricsProviding)? = nil, podcasts: (any PodcastStoring)? = nil, covers: CoverStore? = nil,
         folder: URL = .applicationSupportDirectory.appending(path: "Player")
     ) {
         self.resolver = resolver
         self.backup = backup
+        self.addonResolver = addon
         self.catalog = catalog
         self.library = library
         self.downloads = downloads
@@ -274,6 +283,71 @@ final class PlayerEngine: PlayerControlling {
         prepareNext()
     }
 
+    // MARK: Quality upgrade / restore
+
+    func upgradeToLossless() { switchQuality(to: .addonLossless) }
+    func restoreYouTubeQuality() { switchQuality(to: .youTube) }
+    func clearQualityMessage() { qualityMessage = nil }
+
+    /// Re-resolves the current song from the chosen source while the current
+    /// stream keeps playing, then swaps at the same position. The queue is
+    /// untouched; a failure leaves playback exactly as it was and reports
+    /// through `qualityMessage` instead of interrupting the song.
+    private func switchQuality(to source: QualitySource) {
+        guard let entry = list.current, entry.track.podcast == nil, !isSwitchingQuality else { return }
+        if source == .addonLossless, addonResolver == nil {
+            qualityMessage = "No addon is available to upgrade this song."
+            return
+        }
+        if source == .youTube, backup == nil {
+            qualityMessage = "YouTube is not available for this song."
+            return
+        }
+        isSwitchingQuality = true
+        qualityMessage = nil
+        switchTask?.cancel()
+        switchTask = Task {
+            defer { isSwitchingQuality = false }
+            do {
+                let prepared = try await prepare(entry, fresh: true, source: source)
+                guard !Task.isCancelled, list.current?.id == entry.id else { return }
+                if source == .addonLossless, !prepared.stream.quality.isLossless {
+                    qualityMessage = "Your addons could not find a lossless version of this song, so it keeps playing as it is."
+                    return
+                }
+                // Swap only now that the new stream is in hand, at the
+                // position the old one had reached.
+                let resumeAt = livePosition(at: .now)
+                qualitySource = source
+                qualityOverrideEntry = entry.id
+                preload?.task.cancel()
+                preload = nil
+                finishMix()
+                clearDeck()
+                upcoming = nil
+                itemObserver = nil
+                cancelSeek()
+                player.pause()
+                player.removeAllItems()
+                position = resumeAt
+                install(prepared)
+            } catch {
+                guard !Task.isCancelled, list.current?.id == entry.id else { return }
+                qualityMessage = source == .addonLossless
+                    ? "Could not upgrade to lossless: \(error.localizedDescription)"
+                    : "Could not restore YouTube quality: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// An override belongs to one queue entry; once another song is current
+    /// the automatic ladder is back in charge.
+    private func resetQualityOverrideIfStale() {
+        guard qualityOverrideEntry != list.current?.id else { return }
+        qualityOverrideEntry = nil
+        qualitySource = .automatic
+    }
+
     // MARK: Loading
 
     private func move(to index: Int) {
@@ -304,6 +378,7 @@ final class PlayerEngine: PlayerControlling {
 
     /// Plays the queue's current entry from its beginning.
     private func startCurrent() {
+        resetQualityOverrideIfStale()
         wantsPlay = true
         position = beginning
         resetListening()
@@ -350,15 +425,30 @@ final class PlayerEngine: PlayerControlling {
         player.removeAllItems()
     }
 
-    private func prepare(_ entry: QueueEntry, fresh: Bool, fromBackup: Bool = false) async throws -> PreparedSong {
-        let resolver = fromBackup ? backup ?? self.resolver : self.resolver
-        if !fresh, let local = downloads.localStream(for: entry.track.id) {
+    private func prepare(
+        _ entry: QueueEntry, fresh: Bool, fromBackup: Bool = false, source: QualitySource? = nil
+    ) async throws -> PreparedSong {
+        // A manual override applies to its own queue entry only.
+        let source = source ?? (entry.id == qualityOverrideEntry ? qualitySource : .automatic)
+        let resolver: any StreamResolving = switch source {
+        case .addonLossless: addonResolver ?? self.resolver
+        case .youTube: backup ?? self.resolver
+        case .automatic: fromBackup ? backup ?? self.resolver : self.resolver
+        }
+        // An override means "not the file already on disk": skip the
+        // download and the play cache so the chosen source really serves it.
+        if !fresh, source == .automatic, let local = downloads.localStream(for: entry.track.id) {
             return await PreparedSong(entry, stream: local, isFresh: false)
         }
-        if !fresh, let cached = playCache?.localStream(for: entry.track.id) {
+        if !fresh, source == .automatic, let cached = playCache?.localStream(for: entry.track.id) {
             return await PreparedSong(entry, stream: cached, isFresh: false)
         }
-        let quality = network.currentPath.usesInterfaceType(.cellular) ? settings.cellularQuality : settings.wifiQuality
+        let quality: AudioQuality = switch source {
+        // An upgrade is lossless at minimum, hi-res when that is the setting.
+        case .addonLossless: settings.wifiQuality == .hiRes || settings.wifiQuality == .atmos ? settings.wifiQuality : .lossless
+        case .youTube, .automatic:
+            network.currentPath.usesInterfaceType(.cellular) ? settings.cellularQuality : settings.wifiQuality
+        }
         var isFresh = fresh
         var stream = try await resolver.stream(for: entry.track, quality: quality, fresh: fresh)
         if !fresh, let expiry = stream.expiresAt, expiry < .now {
@@ -388,6 +478,7 @@ final class PlayerEngine: PlayerControlling {
 
     /// Makes the preloaded song the current one; the player itself is already on it or about to be.
     private func take(_ prepared: PreparedSong) {
+        resetQualityOverrideIfStale()
         song = prepared
         schedulePlayCache(prepared)
         upcoming = nil

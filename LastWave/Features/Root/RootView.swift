@@ -29,6 +29,10 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lastWaveOpenWrapped)) { _ in openWrapped() }
         .onAppear { if PlaybackCommandRouter.pendingWrapped { openWrapped() } }
         .task { await UpdateChecker.shared.checkIfDue() }
+        .onChange(of: scenePhase) { _, phase in
+            // Re-arm Background App Refresh whenever we leave the screen.
+            if phase == .background { BackgroundRefresh.schedule() }
+        }
     }
 
     private func openWrapped() {
