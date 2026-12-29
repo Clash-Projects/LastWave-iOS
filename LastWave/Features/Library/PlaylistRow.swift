@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Cover and name only, for the Library and the "Add to Playlist" sheet.
+/// Cover, name and a line under it, for the Library and the "Add to Playlist" sheet.
 struct PlaylistRow: View {
     let playlist: UserPlaylist
 
@@ -8,7 +8,12 @@ struct PlaylistRow: View {
         HStack(spacing: 12) {
             // The first song's cover stands for the playlist, which has none of its own.
             Artwork(track: playlist.tracks.first, side: Metrics.rowArtwork)
-            Text(playlist.name).lineLimit(2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(playlist.name).lineLimit(2)
+                Text(songCount(playlist.tracks.count))
+                    .font(.subheadline)
+                    .foregroundStyle(Color.waveSecondary)
+            }
             Spacer(minLength: 0)
         }
         .padding(.vertical, 4)

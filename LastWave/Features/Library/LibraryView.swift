@@ -178,13 +178,13 @@ struct LibraryView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: sizeClass == .regular ? 4 : 2), spacing: 20) {
                     ForEach(albums) { album in
                         Button { navigator.open(.album(album)) } label: {
-                            recentCard(url: album.artworkURL, title: album.title)
+                            recentCard(url: album.artworkURL, title: album.title, detail: album.artists.first?.name ?? "Album")
                         }.buttonStyle(.plain)
                     }
                     ForEach(playlists) { playlist in PlaylistCard(playlist: playlist) }
                     ForEach(Array(liked.enumerated()), id: \.element.id) { index, track in
                         Button { services.player.play(liked, startingAt: index) } label: {
-                            recentCard(url: track.artworkURL, title: track.title)
+                            recentCard(url: track.artworkURL, title: track.title, detail: track.artistLine)
                         }.buttonStyle(.plain)
                     }
                 }
@@ -193,13 +193,16 @@ struct LibraryView: View {
         }
     }
 
-    private func recentCard(url: URL?, title: String) -> some View {
+    private func recentCard(url: URL?, title: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Artwork(url: url)
                 .clipShape(.rect(cornerRadius: 8, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5) }
                 .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-            Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(detail).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
+            }
         }
         .contentShape(.rect)
     }
@@ -241,7 +244,10 @@ struct LibraryView: View {
                                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                                         }
-                                    Text(track.title).font(.subheadline).lineLimit(1)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(track.title).font(.subheadline).lineLimit(1)
+                                        Text(track.artistLine).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                                    }
                                 }.frame(width: 148)
                             }.buttonStyle(.plain)
                         }
@@ -354,12 +360,15 @@ struct LibraryView: View {
         VStack(spacing: 0) {
             NavigationLink(value: Route.downloads) {
                 moreRow(symbol: "arrow.down.circle.fill",
-                        title: services.settings.smartCacheEnabled ? "Smart Cache on" : "Smart Cache off")
+                        title: services.settings.smartCacheEnabled ? "Smart Cache on" : "Smart Cache off",
+                        detail: cacheDetail)
             }
             .buttonStyle(.plain)
             hairline.padding(.leading, 58)
             NavigationLink(value: Route.stats) {
-                moreRow(symbol: "sparkles", title: "Your Wrapped")
+                moreRow(symbol: "sparkles",
+                        title: "Your Wrapped",
+                        detail: "Stats, heatmap and your story — with music.")
             }
             .buttonStyle(.plain)
         }
@@ -367,14 +376,17 @@ struct LibraryView: View {
         .padding(.horizontal, Metrics.margin)
     }
 
-    private func moreRow(symbol: String, title: String) -> some View {
+    private func moreRow(symbol: String, title: String, detail: String) -> some View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
                 .font(.title3)
                 .foregroundStyle(Color.waveAccent)
                 .frame(width: 28)
                 .accessibilityHidden(true)
-            Text(title).font(.body)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.body)
+                Text(detail).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(2)
+            }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
@@ -386,6 +398,14 @@ struct LibraryView: View {
         .contentShape(.rect)
     }
 
+    private var cacheDetail: String {
+        let size = services.downloads.totalBytes.formatted(.byteCount(style: .file))
+        if services.settings.smartCacheEnabled {
+            let cap = (Int64(services.settings.smartCacheCapMB) * 1_000_000).formatted(.byteCount(style: .file))
+            return "\(size) offline · limit \(cap)"
+        }
+        return "\(size) offline · tap to manage downloads"
+    }
 
     // MARK: Filter results
 
@@ -436,7 +456,10 @@ struct LibraryView: View {
                                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                                             .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                                     }
-                                Text(track.title).font(.callout).lineLimit(1)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(track.title).font(.callout).lineLimit(1)
+                                    Text(track.artistLine).font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                                }
                                 Spacer(minLength: 0)
                                 Image(systemName: "play.fill").font(.footnote).foregroundStyle(Color.waveAccent)
                                     .accessibilityHidden(true)
@@ -492,7 +515,7 @@ private extension View {
     }
 }
 
-/// A playlist in the grid: small-radius cover and name only,
+/// A playlist in the grid: small-radius cover, name and count under it,
 /// the way Recently Added lays albums and playlists out.
 private struct PlaylistCard: View {
     let playlist: UserPlaylist
@@ -538,7 +561,11 @@ private struct PlaylistCard: View {
                         .accessibilityLabel("Play \(playlist.name)")
                     }
                 }
-                Text(playlist.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(playlist.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Text(songCount(playlist.tracks.count))
+                        .font(.footnote).foregroundStyle(Color.waveSecondary)
+                }
             }
             .contentShape(.rect)
         }

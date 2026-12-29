@@ -57,6 +57,10 @@ struct AlbumGrid<MenuItems: View>: View {
                 if album.isExplicit { ExplicitBadge() }
             }
             .font(.subheadline)
+            Text(album.artists.map(\.name).formatted(.list(type: .and, width: .narrow)))
+                .font(.footnote)
+                .foregroundStyle(Color.waveSecondary)
+                .lineLimit(1)
         }
         .contentShape(.rect)
     }
