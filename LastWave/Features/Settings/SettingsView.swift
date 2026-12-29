@@ -201,7 +201,7 @@ struct SettingsFolderView: View {
         BackupGroup()
     }
 
-    private func appearance(settings: AppSettings) -> some View {
+    @ViewBuilder private func appearance(settings: AppSettings) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("THEME")
                 .font(.footnote)
