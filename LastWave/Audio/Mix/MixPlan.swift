@@ -5,19 +5,19 @@ enum AutomixIntensity: String, CaseIterable, Equatable, Sendable {
     case subtle, balanced, dj
 
     /// Longest beat-matched mix, in bars, when the songs fit well.
-    var longestBars: Int { switch self { case .subtle: 8; case .balanced: 16; case .dj: 32 } }
+    var longestBars: Int { switch self { case .subtle: 4; case .balanced: 8; case .dj: 12 } }
     /// Longest automatic mix in seconds, however slow the songs are.
-    var longestSeconds: TimeInterval { switch self { case .subtle: 16; case .balanced: 40; case .dj: 64 } }
+    var longestSeconds: TimeInterval { switch self { case .subtle: 8; case .balanced: 16; case .dj: 24 } }
     /// How far the new song may be stretched to keep time.
-    var largestStretch: Double { switch self { case .subtle: 0.05; case .balanced: 0.12; case .dj: 0.16 } }
+    var largestStretch: Double { switch self { case .subtle: 0.04; case .balanced: 0.06; case .dj: 0.08 } }
     /// How certain a beat must be before it is matched.
-    var certainty: Double { switch self { case .subtle: 0.5; case .balanced: 0.38; case .dj: 0.3 } }
+    var certainty: Double { switch self { case .subtle: 0.65; case .balanced: 0.6; case .dj: 0.55 } }
     /// How deep the low end is cut on the song that does not carry it, in dB.
     var bassDepth: Double { switch self { case .subtle: 18; case .balanced: 24; case .dj: 24 } }
     /// How far the bass hand-over may move from the middle to dodge a vocal or a loud outro.
-    var swapFreedom: Double { switch self { case .subtle: 0.1; case .balanced: 0.2; case .dj: 0.3 } }
+    var swapFreedom: Double { switch self { case .subtle: 0.05; case .balanced: 0.1; case .dj: 0.15 } }
     /// Echo-out strength on the outgoing song, 0 to 1. Zero outside Automix.
-    var echo: Double { switch self { case .subtle: 0.15; case .balanced: 0.3; case .dj: 0.45 } }
+    var echo: Double { switch self { case .subtle: 0; case .balanced: 0; case .dj: 0 } }
 }
 
 /// What the listener asked for.
@@ -31,7 +31,7 @@ enum MixStyle: Equatable, Sendable {
     var plainLength: TimeInterval {
         switch self {
         case .fade(let length): length
-        case .automatic(let length, _, _): length ?? 12
+        case .automatic(let length, _, _): length ?? 8
         }
     }
 }

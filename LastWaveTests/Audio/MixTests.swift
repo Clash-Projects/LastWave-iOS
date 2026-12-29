@@ -90,19 +90,19 @@ struct MixPlannerTests {
         let old = MixPlanner.Song(duration: 200, analysis: ending(bpm: 120)), new = MixPlanner.Song(duration: 180, analysis: opening(bpm: 124))
         let plan = try #require(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: true, intensity: .balanced)))
         #expect(abs(plan.tempo - 120.0 / 124) < 0.0001)
-        #expect(plan.length == 24)
+        #expect(plan.length == 16)
         // Bar starts in both songs.
         #expect((plan.cueOut - 160).truncatingRemainder(dividingBy: 2) == 0)
         #expect(abs(plan.cueIn - 0.5) < 0.0001)
         #expect(plan.cueOut + plan.length <= 199)
-        #expect(plan.notes.outcome == .matched(bars: 12) && plan.notes.oldBPM == 120 && plan.notes.newBPM == 124)
+        #expect(plan.notes.outcome == .matched(bars: 8) && plan.notes.oldBPM == 120 && plan.notes.newBPM == 124)
         #expect(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: false, intensity: .balanced))?.tempo == 1)
     }
 
     @Test func intensitySetsTheBlendLength() throws {
         // Tempos within 1%: an excellent fit earns the longest blend each intensity allows.
         let old = MixPlanner.Song(duration: 200, analysis: ending(bpm: 120)), new = MixPlanner.Song(duration: 180, analysis: opening(bpm: 121))
-        for (intensity, bars) in [(AutomixIntensity.subtle, 8), (.balanced, 16), (.dj, 32)] {
+        for (intensity, bars) in [(AutomixIntensity.subtle, 4), (.balanced, 8), (.dj, 12)] {
             let plan = try #require(MixPlanner.plan(from: old, to: new, style: .automatic(length: nil, matchesBeats: true, intensity: intensity)))
             #expect(plan.notes.outcome == .matched(bars: bars))
             #expect(plan.bassDepth == intensity.bassDepth)
@@ -146,7 +146,7 @@ struct MixPlannerTests {
             if bpm == 100 { #expect(abs((plan.cueOut + 0.5 - plan.cueIn - 160).remainder(dividingBy: 2.4)) < 0.0001) }
         }
         let unknown = try #require(MixPlanner.plan(from: .init(duration: 200), to: .init(duration: 200), style: .automatic(length: nil, matchesBeats: true, intensity: .balanced)))
-        #expect(unknown.cueOut == 188)
+        #expect(unknown.cueOut == 192)
         #expect(MixPlanner.plan(from: .init(duration: 20), to: .init(duration: 200), style: .automatic(length: nil, matchesBeats: true, intensity: .balanced)) == nil)
     }
 

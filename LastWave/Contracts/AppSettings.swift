@@ -215,19 +215,28 @@ final class AppSettings {
         playCacheEnabled = flag("playCacheEnabled", true)
         playCacheCapMB = max(128, (store.object(forKey: "playCacheCapMB") as? Int) ?? 2048)
         autoplay = flag("autoplay", true)
-        transition = value("transition", .automix)
+        transition = value("transition", .gapless)
         crossfade = min(max((store.object(forKey: "crossfade") as? Double) ?? 6, 1), 12)
         automixLength = (store.object(forKey: "automixLength") as? Double).map { min(max($0, 4), 30) }
         matchesBeats = flag("matchesBeats", true)
-        automixIntensity = value("automixIntensity", .dj)
-        smartArrange = flag("smartArrange", true)
-        // One-time strengthening (2.0.0): Automix on, DJ intensity, for existing installs too.
-        // Runs once; whatever the listener picks afterwards sticks.
-        if !store.bool(forKey: "automixStrengthened") {
-            store.set(true, forKey: "automixStrengthened")
-            transition = .automix
-            automixIntensity = .dj
+        automixIntensity = value("automixIntensity", .balanced)
+        smartArrange = flag("smartArrange", false)
+        // One-time restore (2.11.1): the strengthened Automix overlapped songs
+        // too much, so existing installs return to the initial behaviour too.
+        // Runs once; whatever the listener picks afterwards sticks. Values are
+        // written explicitly because property observers do not run in init.
+        if !store.bool(forKey: "automixRestoredInitial") {
+            store.set(true, forKey: "automixRestoredInitial")
+            transition = .gapless
+            automixLength = nil
+            automixIntensity = .balanced
             matchesBeats = true
+            smartArrange = false
+            store.set(transition.rawValue, forKey: "transition")
+            store.removeObject(forKey: "automixLength")
+            store.set(automixIntensity.rawValue, forKey: "automixIntensity")
+            store.set(matchesBeats, forKey: "matchesBeats")
+            store.set(smartArrange, forKey: "smartArrange")
         }
         normalizeLoudness = flag("normalizeLoudness", true)
         loudnessLevel = value("loudnessLevel", .normal)

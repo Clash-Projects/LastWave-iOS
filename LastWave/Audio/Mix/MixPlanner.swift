@@ -18,7 +18,7 @@ struct MixPlanner {
     }
 
     static let shortest: TimeInterval = 30
-    static let largestStretch = 0.16
+    static let largestStretch = 0.08
 
     private let old: Song
     private let new: Song
@@ -74,7 +74,7 @@ struct MixPlanner {
             // Do not spend the mix on a quiet outro tail or a whisper-quiet intro: cue to where
             // each song is properly under way, within reason for the chosen intensity.
             if let loud = old.analysis?.lastLoud(before: end), end - loud > 1, end - loud <= 8 { end = loud }
-            let skipCap: TimeInterval = switch intensity { case .subtle: 4; case .balanced: 8; case .dj: 12 }
+            let skipCap: TimeInterval = switch intensity { case .subtle: 2; case .balanced: 4; case .dj: 6 }
             if let loud = new.analysis?.firstLoud(after: start), loud - start > 1 {
                 start = min(loud, start + skipCap)
             }
@@ -99,18 +99,18 @@ struct MixPlanner {
 
         let bar = oldGrid.bar
         let clash = if let first = ending.key, let second = opening.key { first.clashes(with: second) } else { false }
-        let excellent = abs(tempo - 1) <= 0.03 && oldGrid.confidence >= 0.55 && newGrid.confidence >= 0.55 && !clash
+        let excellent = abs(tempo - 1) <= 0.03 && oldGrid.confidence >= 0.65 && newGrid.confidence >= 0.65 && !clash
         var capBars = intensity.longestBars
-        if !excellent { let cap = switch intensity { case .subtle: 8; case .balanced: 12; case .dj: 24 }; capBars = min(capBars, cap) }
-        if clash { capBars = min(capBars, intensity == .subtle ? 4 : 8) }
+        if !excellent { let cap = switch intensity { case .subtle: 4; case .balanced: 8; case .dj: 12 }; capBars = min(capBars, cap) }
+        if clash { capBars = min(capBars, intensity == .subtle ? 2 : 4) }
         let choices: [Int] = if let wanted {
             [[2, 4, 8, 12, 16, 24, 32].min { abs(Double($0) * bar - wanted) < abs(Double($1) * bar - wanted) } ?? 8]
         } else {
-            [capBars, 24, 16, 12, 8, 4, 2].filter { $0 <= capBars && Double($0) * bar <= intensity.longestSeconds }
+            [capBars, 12, 8, 4, 2].filter { $0 <= capBars && Double($0) * bar <= intensity.longestSeconds }
                 .reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
         }
-        let clashAllowance: Double = switch intensity { case .subtle: 1; case .balanced: 3; case .dj: 5 }
-        let furthestBack = switch intensity { case .subtle: 6; case .balanced: 12; case .dj: 16 }
+        let clashAllowance: Double = switch intensity { case .subtle: 0; case .balanced: 1; case .dj: 2 }
+        let furthestBack = switch intensity { case .subtle: 2; case .balanced: 4; case .dj: 6 }
         var best: (plan: MixPlan, bars: Int, score: Double)?
         for bars in choices {
             let length = Double(bars) * bar
@@ -232,12 +232,12 @@ struct MixPlanner {
         if let wanted {
             return fade(over: wanted, shape: old.analysis?.ending == .cold ? .holdOutgoing : wanted >= 5 ? .bassSwap : .equalPower)
         }
-        var length: TimeInterval = switch intensity { case .subtle: 6; case .balanced: 10; case .dj: 14 }
+        var length: TimeInterval = switch intensity { case .subtle: 4; case .balanced: 6; case .dj: 8 }
         var shape = MixPlan.Shape.equalPower
         switch old.analysis?.ending {
-        case nil: length = switch intensity { case .subtle: 8; case .balanced: 12; case .dj: 16 }
+        case nil: length = switch intensity { case .subtle: 6; case .balanced: 8; case .dj: 10 }
         case .fadeOut(let from):
-            let cap: TimeInterval = switch intensity { case .subtle: 10; case .balanced: 16; case .dj: 24 }
+            let cap: TimeInterval = switch intensity { case .subtle: 6; case .balanced: 8; case .dj: 12 }
             length = min(max(end - from, 6), cap)
         case .cold:
             // The last hit stays audible, and the new song takes over as it stops.
@@ -260,7 +260,7 @@ struct MixPlanner {
         if let line = new.singing?.first(where: { $0.upperBound > start })?.lowerBound, line < start + length / 2 {
             length = min(max(3, (line - start) * 2), length)
         }
-        if length > 6, old.isSung(in: (end - length)...end), new.isSung(in: start...(start + length)) { length = 6 }
+        if length > 4, old.isSung(in: (end - length)...end), new.isSung(in: start...(start + length)) { length = 4 }
 
         return fade(over: length, shape: shape == .equalPower && length >= 5 ? .bassSwap : shape)
     }

@@ -21,7 +21,7 @@ struct MixingView: View {
                 ConnectedGroup(title: "Length", footer: settings.automixLength == nil
                     ? "Longer when two songs fit well, shorter when they don’t."
                     : settings.matchesBeats ? "Mixes on the beat are rounded to whole bars." : nil) {
-                    Toggle("Automatic", isOn: Binding { settings.automixLength == nil } set: { settings.automixLength = $0 ? nil : 12 }).waveToggle()
+                    Toggle("Automatic", isOn: Binding { settings.automixLength == nil } set: { settings.automixLength = $0 ? nil : 8 }).waveToggle()
                     if let length = settings.automixLength {
                         LengthRow(length: Binding { length } set: { settings.automixLength = $0 }, range: 4...30)
                     }
@@ -57,8 +57,8 @@ struct MixingView: View {
     private func intensityNote(for intensity: AutomixIntensity) -> String {
         switch intensity {
         case .subtle: "Short, gentle blends. Songs are barely stretched and the bass barely moves."
-        case .balanced: "Musical blends like Apple Music: up to 16 bars, echo-out, quiet intros and outros cued past, singers given room."
-        case .dj: "Full DJ: up to 32-bar beat-matched blends, widest tempo stretch, deepest bass swap and echo-out."
+        case .balanced: "The original Automix: short blends of up to 8 bars, only when both beats are certain and the tempos are close."
+        case .dj: "Longer blends of up to 12 bars, with a wider tempo stretch and deeper bass swap."
         }
     }
 
