@@ -511,127 +511,156 @@ struct LyricsGlow: View {
     private func drift(_ seconds: Double) -> Animation { .easeInOut(duration: seconds).repeatForever(autoreverses: true) }
 }
 
-/// Spotify-style: the one line being sung, on the player itself. It
-/// follows the song, and tapping it opens the full lyrics panel.
-/// Timed lyrics preferred; plain lyrics are spread over the song.
+/// Spotify-style: the one line being sung, bare on the player itself —
+/// no card, no background, no lyrics button. Small, left aligned, sitting
+/// just above the song name, and tracked word for word against the audio:
+/// each word lights up as it is sung and the rest stay dim. Tapping the
+/// line itself opens the full lyrics panel.
 struct CurrentLyricLine: View {
     let track: Track
+    /// Over full-screen artwork the bare text needs a shadow to stay
+    /// readable; on the player's own background it blends in without one.
+    var shadowed = false
 
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lines: [LyricLine] = []
-    @State private var isLoading = true
 
     var body: some View {
-        // The card itself is always in the hierarchy while loading, so the
-        // fetch task below reliably runs the moment the player opens (an
-        // empty conditional Group could leave it unstarted) and Boss sees
-        // the Spotify-style card straight away, not after a silent fetch.
-        Group {
-            if !lines.isEmpty {
-                card
-            } else if isLoading {
-                loadingCard
-            }
+        // Always in the hierarchy at its reserved height, so the fetch
+        // task runs the moment the player opens and the title below never
+        // moves when the line arrives. Nothing shows while loading: no
+        // spinner, no "Lyrics" label, no button chrome.
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+            if !lines.isEmpty { line }
+        }
+        .frame(maxWidth: .infinity, minHeight: 40, alignment: .bottomLeading)
+        .contentShape(.rect)
+        .onTapGesture {
+            guard !lines.isEmpty else { return }
+            withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = .lyrics }
         }
         .task(id: track.id) { await load() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(lines.isEmpty ? "" : "Lyrics")
+        .accessibilityHint("Opens the full lyrics")
+        .accessibilityHidden(lines.isEmpty)
+    }
+
+    private var line: some View {
+        // Frame-rate clock: word tracking has to move with the audio, not
+        // tick four times a second like the old card did.
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !services.player.isPlaying)) { context in
+            let time = services.player.livePosition(at: context.date)
+            let focus = LyricsTiming.current(in: lines, at: time).focus
+            // Before the first line, the upcoming line shows, all dim.
+            let current = focus.flatMap { id in lines.first { $0.id == id } } ?? lines.first
+            if let current {
+                words(of: current, at: time, upcoming: focus == nil)
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .shadow(color: shadowed ? .black.opacity(0.55) : .clear, radius: 6, y: 1)
+                    .id(current.id)
+                    .transition(.push(from: .bottom).combined(with: .opacity))
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: current.id)
+            }
+        }
+    }
+
+    /// The line as one text, word by word: sung words at full strength,
+    /// the word being sung filling in across its own span, words still to
+    /// come dim. Real word/syllable times when the source sent them;
+    /// otherwise the words are spread over the line's full span, weighted
+    /// by length, so the highlight still walks the line as it is sung.
+    private func words(of line: LyricLine, at time: TimeInterval, upcoming: Bool) -> Text {
+        let pieces = line.words.isEmpty ? Self.distributed(line) : line.words
+        guard !pieces.isEmpty else {
+            return Text(verbatim: line.text).foregroundStyle(Color.primary.opacity(upcoming ? 0.4 : 1))
+        }
+        return pieces.enumerated().reduce(Text(verbatim: "")) { text, item in
+            let word = item.element
+            let fill = upcoming ? 0 : LyricsTiming.fill(from: word.start, to: word.end, at: time)
+            let strength = 0.38 + 0.62 * fill
+            let piece = Text(verbatim: word.text)
+                .foregroundStyle(Color.primary.opacity(strength))
+            return text + Text(verbatim: item.offset == 0 || word.joinsPrevious ? "" : " ") + piece
+        }
+    }
+
+    /// Words spread over the whole line, longer words taking longer —
+    /// the fallback when a source only timed the line, not its words.
+    private static func distributed(_ line: LyricLine) -> [LyricWord] {
+        let pieces = line.text.split(separator: " ")
+        let letters = max(1, pieces.reduce(0) { $0 + $1.count })
+        let span = max(0.1, line.end - line.start)
+        var start = line.start
+        return pieces.map { piece in
+            let end = start + span * Double(piece.count) / Double(letters)
+            defer { start = end }
+            return LyricWord(text: String(piece), start: start, end: end)
+        }
     }
 
     private func load() async {
         lines = []
-        isLoading = true
-        defer { if !Task.isCancelled { isLoading = false } }
-        var plain: Lyrics?
+        var fallback: [LyricLine] = []
+        var fallbackTimed = false
+        var chosen = false
         if let found = try? await services.lyrics.lyrics(for: track), !found.lines.isEmpty {
-            if found.sync != .none {
+            chosen = found.isChosen
+            if found.sync == .word {
                 lines = found.lines.filter { !$0.text.isEmpty }
                 return
             }
-            plain = found
+            fallbackTimed = found.sync == .line
+            fallback = fallbackTimed
+                ? found.lines.filter { !$0.text.isEmpty }
+                : spread(found)
+            // Show what we have straight away; word times can still
+            // replace it below without the line ever disappearing.
+            lines = fallback
         }
-        // Auto sources only try LastWave + LRCLIB, and plain lyrics there
-        // used to hide the card entirely. Ask the timed sources directly
-        // before giving up on a synced line.
+        // Word-for-word needs word times. Unless Boss picked a source by
+        // hand, ask the word-timed sources and upgrade in place; the
+        // line-timed fallback above keeps tracking (words spread over
+        // each line) if none of them know the song.
+        guard !chosen else { return }
         for source in [LyricsSource.appleMusic, .betterLyrics, .lyricsPlus, .syllableSync, .youTubeMusic] {
             if Task.isCancelled { return }
-            if let found = try? await services.lyrics.lyrics(for: track, from: source),
-               found.sync != .none, !found.lines.isEmpty {
-                lines = found.lines.filter { !$0.text.isEmpty }
-                return
-            }
-        }
-        // Only plain lyrics anywhere: spread the lines over the song so
-        // the card still follows playback approximately, Spotify-style,
-        // instead of never appearing.
-        if let plain {
-            let sung = plain.lines.filter { !$0.text.isEmpty }
-            let total = max(track.duration ?? services.player.duration, 1)
-            let step = total / Double(max(sung.count, 1))
-            lines = sung.enumerated().map { index, line in
-                var line = line
-                line.id = index
-                line.start = Double(index) * step
-                line.end = Double(index + 1) * step
-                return line
-            }
-        }
-    }
-
-    private var loadingCard: some View {
-        HStack(spacing: 10) {
-            ProgressView()
-            Text("Lyrics")
-                .font(.title3.weight(.bold))
-                .opacity(0.7)
-            Spacer(minLength: 0)
-            Image(systemName: "quote.bubble.fill")
-                .font(.subheadline.weight(.semibold))
-                .opacity(0.7)
-                .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: 16, style: .continuous))
-        .accessibilityLabel("Loading lyrics")
-    }
-
-    private var card: some View {
-        // A quarter-second clock is plenty for one line and keeps this
-        // view's redraws off the rest of the player.
-        TimelineView(.animation(minimumInterval: 0.25, paused: !services.player.isPlaying)) { context in
-            let time = services.player.livePosition(at: context.date)
-            let focus = LyricsTiming.current(in: lines, at: time, lead: 0.42).focus
-            // Before the first line, the upcoming line shows dimmed.
-            let line = focus.flatMap { id in lines.first { $0.id == id } } ?? lines.first
-            Button {
-                withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = .lyrics }
-            } label: {
-                HStack(spacing: 10) {
-                    Text(line?.text ?? "")
-                        .font(.title3.weight(.bold))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .opacity(focus == nil ? 0.55 : 1)
-                        .id(line?.id)
-                        .transition(.push(from: .bottom).combined(with: .opacity))
-                    Spacer(minLength: 0)
-                    Image(systemName: "quote.bubble.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .opacity(0.7)
-                        .accessibilityHidden(true)
+            if let found = try? await services.lyrics.lyrics(for: track, from: source), !found.lines.isEmpty {
+                if found.sync == .word {
+                    lines = found.lines.filter { !$0.text.isEmpty }
+                    return
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                .background(.ultraThinMaterial, in: .rect(cornerRadius: 16, style: .continuous))
-                .contentShape(.rect(cornerRadius: 16, style: .continuous))
+                if found.sync == .line, !fallbackTimed {
+                    fallbackTimed = true
+                    fallback = found.lines.filter { !$0.text.isEmpty }
+                    lines = fallback
+                }
             }
-            .buttonStyle(.plain)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: line?.id)
-            .accessibilityLabel("Lyrics: \(line?.text ?? "")")
-            .accessibilityHint("Opens the full lyrics")
+            // A timed fallback is already on screen; only keep hunting
+            // through every source when there is nothing timed at all.
+            if fallbackTimed, source == .betterLyrics { return }
+        }
+    }
+
+    /// Only plain lyrics anywhere: spread the lines over the song so the
+    /// line still follows playback approximately instead of never showing.
+    private func spread(_ plain: Lyrics) -> [LyricLine] {
+        let sung = plain.lines.filter { !$0.text.isEmpty }
+        let total = max(track.duration ?? services.player.duration, 1)
+        let step = total / Double(max(sung.count, 1))
+        return sung.enumerated().map { index, line in
+            var line = line
+            line.id = index
+            line.start = Double(index) * step
+            line.end = Double(index + 1) * step
+            line.words = []
+            return line
         }
     }
 }

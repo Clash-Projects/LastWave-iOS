@@ -201,7 +201,7 @@ struct NowPlayingView: View {
         // 20 + 38 + 8 + 72 + 4 + 28 + 8 + 44 + 12 bottom = 234, heading 64,
         // spacing 28, top buttons 48.
         let columnWidth = isWide ? min(560, size.height * 0.55) : size.width
-        let lyricHeight: CGFloat = (!isCompact && panel == nil && services.settings.showsLyricLine) ? 68 : 0
+        let lyricHeight: CGFloat = (!isCompact && panel == nil && services.settings.showsLyricLine) ? 46 : 0
         let artworkSide = max(160, min(columnWidth - Metrics.margin * 2, size.height - 48 - 234 - 64 - 28 - lyricHeight))
         return VStack(spacing: 0) {
             layout {
@@ -234,21 +234,19 @@ struct NowPlayingView: View {
                             toggleLyrics()
                         }
                 )
-                TrackHeading(track: track, isCompact: isCompact)
-                    .frame(height: 64)
+                VStack(alignment: .leading, spacing: 6) {
+                    // Bare lyric line directly above the song name, left
+                    // aligned with it, blending into the player — no card.
+                    if !isCompact, panel == nil, services.settings.showsLyricLine {
+                        CurrentLyricLine(track: track)
+                    }
+                    TrackHeading(track: track, isCompact: isCompact)
+                        .frame(height: 64)
+                }
             }
             .padding(.horizontal, Metrics.margin)
-            .frame(height: isCompact ? 64 : artworkSide + 28 + 64)
+            .frame(height: isCompact ? 64 : artworkSide + 28 + 64 + lyricHeight)
             .layoutPriority(1)
-            // Spotify-style lyric card in the column flow, above the
-            // controls. It used to overlay the cover, where tall-Canvas
-            // mode hid it together with the cover (opacity 0).
-            if !isCompact, panel == nil, services.settings.showsLyricLine {
-                CurrentLyricLine(track: track)
-                    .padding(.horizontal, Metrics.margin)
-                    .padding(.top, 12)
-                    .frame(height: 68, alignment: .top)
-            }
             if let panel {
                 PlayerPanel(panel: panel, track: track)
                     .frame(maxHeight: .infinity)
@@ -306,8 +304,8 @@ extension NowPlayingView {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 if services.settings.showsLyricLine {
-                    CurrentLyricLine(track: track)
-                        .padding(.bottom, 12)
+                    CurrentLyricLine(track: track, shadowed: true)
+                        .padding(.bottom, 6)
                 }
                 TrackHeading(track: track, isCompact: false)
                     .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
