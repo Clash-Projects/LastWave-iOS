@@ -31,12 +31,14 @@ struct DownloadManagerTests {
 
     private func makeManager(
         resolve: @escaping @Sendable (Track, Bool) async throws -> StreamSource = { _, _ in DownloadManagerTests.remote },
-        transfer: @escaping @Sendable () async throws -> Data = { flacFile }
+        transfer: @escaping @Sendable () async throws -> Data = { flacFile },
+        artwork: ArtworkLoader? = nil
     ) -> DownloadManager {
         DownloadManager(
             resolver: StubResolver(answer: resolve),
             writer: StubWriter(),
             settings: settings,
+            artwork: artwork,
             folder: folder,
             transfer: MediaTransfer { _, _, destination, _, _ in try await transfer().write(to: destination) },
             retryDelay: .zero,
@@ -154,6 +156,25 @@ struct DownloadManagerTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(manager.items.isEmpty)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "Songs").path).isEmpty)
+    }
+    @Test func artworkComesWithTheDownloadAndLeavesWithIt() async throws {
+        let cover = try #require(URL(string: "https://example.com/cover.jpg"))
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII="))
+        let fetches = Mutex(0)
+        let loader = ArtworkLoader(folder: temporaryFolder()) { _, _ in
+            fetches.withLock { $0 += 1 }
+            return png
+        }
+        let manager = makeManager(artwork: loader)
+        var song = track("a")
+        song.artworkURL = cover
+        manager.download([song])
+        #expect(await becomesTrue { isDone(manager, "a") && loader.hasOfflineArtwork(for: cover) })
+        // Read back from disk at a new size, without fetching again.
+        #expect(await loader.image(for: cover, side: 48) != nil)
+        #expect(fetches.withLock { $0 } == 1)
+        manager.remove("a")
+        #expect(!loader.hasOfflineArtwork(for: cover))
     }
 }
 

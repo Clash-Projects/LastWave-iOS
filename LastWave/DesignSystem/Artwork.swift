@@ -1,3 +1,4 @@
+import CryptoKit
 import ImageIO
 import SwiftUI
 import UIKit
@@ -62,18 +63,95 @@ extension Artwork {
 }
 
 /// Decodes covers off the main thread at the size they are shown.
+/// A downloaded song's cover is also kept on disk (see `downloadArtwork`),
+/// and that copy is read before the network, so it shows offline.
 @MainActor
 final class ArtworkLoader {
     static let shared = ArtworkLoader()
 
+    typealias Fetch = @Sendable (URL, Bool) async -> Data?
+
     private let cache = NSCache<NSString, UIImage>()
     private var running: [String: Task<UIImage?, Never>] = [:]
+    private var downloading: [String: Task<Bool, Never>] = [:]
+    /// Memory-cache keys per cover, so removing a download can evict its picture.
+    private var keysByURL: [String: Set<String>] = [:]
+    private nonisolated let folder: URL
+    private nonisolated let fetch: Fetch
 
-    private init() { cache.totalCostLimit = 80 * 1024 * 1024 }
+    init(
+        folder: URL = .applicationSupportDirectory.appending(path: "Downloads/Artwork"),
+        fetch: @escaping Fetch = ArtworkLoader.liveFetch
+    ) {
+        self.folder = folder
+        self.fetch = fetch
+        cache.totalCostLimit = 80 * 1024 * 1024
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Covers can be downloaded again, like the songs they belong to.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var folder = folder
+        try? folder.setResourceValues(values)
+    }
+
+    nonisolated static func liveFetch(_ url: URL, allowsCellular: Bool) async -> Data? {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.allowsCellularAccess = allowsCellular
+        configuration.allowsConstrainedNetworkAccess = false
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 60
+        guard let (data, response) = try? await URLSession(configuration: configuration).data(from: url),
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true
+        else { return nil }
+        return data
+    }
 
     private func key(_ url: URL, _ side: CGFloat) -> String { "\(Int(side * 3))|\(url.absoluteString)" }
 
+    private nonisolated func fileURL(for url: URL) -> URL {
+        let digest = SHA256.hash(data: Data(url.absoluteString.utf8))
+        return folder.appending(path: digest.map { String(format: "%02x", $0) }.joined())
+    }
+
     func cached(_ url: URL, side: CGFloat) -> UIImage? { cache.object(forKey: key(url, side) as NSString) }
+
+    /// Whether this cover is saved on disk for offline use.
+    func hasOfflineArtwork(for url: URL) -> Bool {
+        let size = (try? fileURL(for: url).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        return size > 0
+    }
+
+    /// Saves a cover beside its song's download. Best effort: failure
+    /// simply leaves the song to fetch its picture when online.
+    @discardableResult
+    func downloadArtwork(for url: URL, allowsCellular: Bool) async -> Bool {
+        guard url.scheme == "http" || url.scheme == "https" else { return false }
+        if let task = downloading[url.absoluteString] { return await task.value }
+        let file = fileURL(for: url)
+        let fetch = self.fetch
+        let task = Task<Bool, Never>.detached(priority: .utility) {
+            // Already saved and still a picture: nothing to do.
+            if let saved = try? Data(contentsOf: file), Self.thumbnail(saved, pixels: 96) != nil { return true }
+            guard let data = await fetch(url, allowsCellular),
+                  !data.isEmpty, data.count < 15_000_000,
+                  Self.thumbnail(data, pixels: 420) != nil
+            else { return false }
+            return (try? data.write(to: file, options: .atomic)) != nil
+        }
+        downloading[url.absoluteString] = task
+        let saved = await task.value
+        downloading[url.absoluteString] = nil
+        if saved { _ = await image(for: url, side: 420) }
+        return saved
+    }
+
+    /// Deletes the saved copy (the download it belonged to is gone).
+    func removeArtwork(for url: URL) {
+        try? FileManager.default.removeItem(at: fileURL(for: url))
+        for key in keysByURL.removeValue(forKey: url.absoluteString) ?? [] {
+            cache.removeObject(forKey: key as NSString)
+        }
+    }
 
     func image(for url: URL, side: CGFloat) async -> UIImage? {
         if let cached = cached(url, side: side) { return cached }
@@ -81,24 +159,34 @@ final class ArtworkLoader {
         let key = key(url, side)
         if let task = running[key] { return await task.value }
 
+        let file = fileURL(for: url)
         let task = Task<UIImage?, Never>.detached(priority: .userInitiated) {
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: pixels,
-            ]
-            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
+            // The downloaded copy first: no network needed offline.
+            if let saved = try? Data(contentsOf: file), let image = Self.thumbnail(saved, pixels: pixels) {
+                return image
+            }
+            guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+            return Self.thumbnail(data, pixels: pixels)
         }
         running[key] = task
         let image = await task.value
         running[key] = nil
         if let image {
             cache.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height * 4))
+            keysByURL[url.absoluteString, default: []].insert(key)
         }
         return image
+    }
+
+    private nonisolated static func thumbnail(_ data: Data, pixels: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
     }
 }
 

@@ -91,14 +91,15 @@ final class AppServices {
         let addons = AddonStore()
         let youTube = YouTubeStreamResolver(session: accounts.session, token: { await YouTubeAttestation.shared.token(for: $0, visitor: $1, isAccepted: $2) })
         let canvases = CanvasRepository(spotify: { await accounts.connectedSpotify })
+        let covers = CoverStore(finder: CoverFinder(catalog: catalog))
         let downloads = DownloadManager(
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons, forDownloads: true), youTube]),
             writer: HybridFileWriter(),
             settings: settings,
-            canvases: canvases
+            canvases: canvases,
+            covers: covers
         )
         let playCache = PlayCache(settings: settings)
-        let covers = CoverStore(finder: CoverFinder(catalog: catalog))
         let player = PlayerEngine(
             resolver: FallbackStreamResolver(sources: [AddonStreamResolver(store: addons), youTube]), backup: youTube,
             addon: AddonStreamResolver(store: addons),
