@@ -38,14 +38,19 @@ struct ShelfView: View {
     /// False in search, where the other results are other versions rather than what should play next.
     var playsWholeShelf = true
     var seeAll: (() -> Void)?
+    /// Apple's canonical section name, when the catalogue's own title differs.
+    var titleOverride: String?
+    var showsHeader = true
 
     @Environment(AppServices.self) private var services
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ShelfHeader(title: shelf.title, subtitle: shelf.subtitle, button: seeAll.map { (title: "See All", action: $0) })
-                .padding(.horizontal, Metrics.margin)
+            if showsHeader {
+                ShelfHeader(title: titleOverride ?? shelf.title, subtitle: titleOverride == nil ? shelf.subtitle : nil, button: seeAll.map { (title: "See All", action: $0) })
+                    .padding(.horizontal, Metrics.margin)
+            }
             ScrollView(.horizontal) {
                 switch shelf.style {
                 case .songs: songs
@@ -94,6 +99,9 @@ struct ShelfView: View {
             LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(shelf.items) { item in
                     ItemCard(item: item, side: side, pageArtist: pageArtist) { play(item) }
+                        .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                            content.scaleEffect(phase.isIdentity ? 1 : 0.97).opacity(phase.isIdentity ? 1 : 0.9)
+                        }
                 }
             }
             .scrollTargetLayout()
