@@ -79,6 +79,7 @@ struct WaveCircleStyle: ButtonStyle {
                 .frame(width: side, height: side)
             let fill = isProminent ? Color.waveAccent : Color.waveControl
             Group { if isGlass { symbol.liquidGlass(or: fill) } else { symbol.background(fill, in: .circle) } }
+                .clipShape(.circle)
                 .frame(minWidth: Metrics.minTapTarget, minHeight: Metrics.minTapTarget)
         }
     }

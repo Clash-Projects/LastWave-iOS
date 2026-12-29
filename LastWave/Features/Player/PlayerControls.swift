@@ -39,15 +39,17 @@ struct PlayerButtonStyle: ButtonStyle {
             .foregroundStyle(isOn ? Color.waveOnAccent : Color.primary)
             .frame(minWidth: width, maxWidth: width ?? .infinity)
             .frame(height: height)
-            .background(isOn ? Color.waveAccent : Color.primary.opacity(isClear ? 0 : 0.1), in: outline)
-            // The content shape is what the menu highlight and focus ring
-            // trace; a rect here left a square frame around the round
-            // button after the menu closed.
-            .contentShape(outline)
-            .clipShape(outline)
+            // Square buttons (Like) are true circles in every state —
+            // background, content shape (highlight/focus trace) and clip —
+            // so no rectangular plate can appear, pressed or not.
+            .background(isOn ? Color.waveAccent : Color.primary.opacity(isClear ? 0 : 0.1), in: isRound ? AnyShape(Circle()) : AnyShape(outline))
+            .contentShape(isRound ? AnyShape(Circle()) : AnyShape(outline))
+            .clipShape(isRound ? AnyShape(Circle()) : AnyShape(outline))
             .modifier(PressEffect(isPressed: configuration.isPressed))
             .animation(.snappy, value: isOn)
     }
+
+    private var isRound: Bool { shape == .whole && width != nil && width == height }
 
     private var outline: UnevenRoundedRectangle {
         let leading = isOn || shape == .whole || shape == .leading ? height / 2 : Metrics.innerRadius
@@ -630,8 +632,9 @@ struct DownloadProgressButton: View {
                 } label: {
                     face(state)
                 }
-                .menuStyle(.button)
                 .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .focusEffectDisabled()
                 .accessibilityLabel("Downloaded")
                 .accessibilityHint("Options to remove the download")
             } else {
@@ -736,6 +739,7 @@ struct DownloadProgressButton: View {
         .foregroundStyle(Color.primary)
         .frame(width: 44, height: 44)
         .contentShape(.circle)
+        .clipShape(.circle)
     }
 
     private func ring(fraction: Double, spinning: Bool) -> some View {

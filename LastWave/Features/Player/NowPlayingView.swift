@@ -561,7 +561,11 @@ private struct PlayerMoreMenu: View, Equatable {
     @State private var askingInstallAddon = false
 
     var body: some View {
-        Menu("More", systemImage: "ellipsis") {
+        Menu {
+            // Custom label + plain style below: MenuStyle.button makes iOS
+            // draw its own rectangular plate behind the circle (the square
+            // frame Boss keeps seeing), including pressed/highlight states.
+            // Plain style draws nothing; the label is only circular glass.
             qualitySection
             Section("Player") {
                 Toggle("Frameless", systemImage: "rectangle.inset.filled", isOn: Binding(
@@ -586,9 +590,19 @@ private struct PlayerMoreMenu: View, Equatable {
                 Menu("Sleep Timer", systemImage: "moon.zzz") { SleepTimerOptions() }
                 Button("Between Songs", systemImage: "arrow.triangle.merge") { navigator.open(.mixing) }
             }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 44, height: 44)
+                .background(Color.primary.opacity(0.10), in: .circle)
+                .contentShape(.circle)
+                .clipShape(.circle)
         }
-        .menuStyle(.button)
-        .buttonStyle(PlayerButtonStyle(width: 44, height: 44))
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .focusEffectDisabled()
+        .accessibilityLabel("More")
         .sheet(isPresented: $showingDNA) { SongDNAView(track: track) }
         .sheet(isPresented: $showingKaraoke) { KaraokeSheet() }
         .alert("Addon Is Off", isPresented: $askingEnableAddon) {

@@ -50,8 +50,9 @@ private struct QueueModes: View {
                     .accessibilityAddTraits(settings.autoplay ? .isSelected : [])
                     .accessibilityValue(settings.autoplay ? "On" : "Off")
                 Menu { SleepTimerOptions() } label: { label("Sleep Timer", symbol: "moon.zzz.fill", isOn: player.sleepTimer != nil) }
-                    .menuStyle(.button)
                     .buttonStyle(QueueModePillStyle(isOn: player.sleepTimer != nil))
+                    .menuIndicator(.hidden)
+                    .focusEffectDisabled()
                     .accessibilityAddTraits(player.sleepTimer != nil ? .isSelected : [])
                     .accessibilityValue(player.sleepTimer != nil ? "On" : "Off")
             }
