@@ -7,6 +7,8 @@ struct HomeView: View {
     /// Nil until the first page is there.
     @State private var model: HomeModel?
     @State private var seeAllShelf: Shelf?
+    @State private var loadFailed = false
+    @State private var loadAttempt = 0
 
     var body: some View {
         ScrollView {
@@ -45,9 +47,15 @@ struct HomeView: View {
             HomeHeroBackdrop(url: heroArtworkURL)
                 .ignoresSafeArea(.container, edges: [.top, .horizontal])
         }
-        .refreshable { await model?.refresh() }
+        .refreshable {
+            // Pulling down must also retry a first load that never landed;
+            // model is nil then, so refresh() alone was a no-op.
+            if let model { await model.refresh() } else { loadAttempt += 1 }
+        }
         .onChange(of: scenePhase) { if scenePhase == .active, model?.isOld == true { Task { await model?.refresh() } } }
-        .onChange(of: services.accounts.account(for: .youTube)) { Task { await model?.refresh() } }
+        .onChange(of: services.accounts.account(for: .youTube)) {
+            if let model { Task { await model.refresh() } } else { loadAttempt += 1 }
+        }
         .tabScreen(coversTop: false)
         .navigationTitle("Home")
         .navigationDestination(item: $seeAllShelf) { ShelfDetailPage(shelf: $0) }
@@ -88,14 +96,41 @@ struct HomeView: View {
         }
     }
 
+    /// The catalogue shelves load under Made For You. A failure there
+    /// (offline, a TLS handshake the network dropped) must not leave a
+    /// full-screen error card under the local sections that did load:
+    /// one quiet row with a retry, and pull-to-refresh retries too.
     private var loader: some View {
-        let catalog = services.catalog
-        return LoadingView {
-            try await catalog.home(continuation: nil)
-        } content: { page in
-            Color.clear.onAppear { model = HomeModel(page: page, catalog: catalog) }
+        Group {
+            if loadFailed {
+                HStack(spacing: 12) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .foregroundStyle(Color.waveSecondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Recommendations unavailable").font(.subheadline.weight(.semibold))
+                        Text("Your library above still works.").font(.footnote).foregroundStyle(Color.waveSecondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button("Try Again") { loadAttempt += 1 }.secondaryAction()
+                }
+                .padding(.horizontal, Metrics.margin)
+                .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: Metrics.detailArtwork)
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: Metrics.detailArtwork)
+        .task(id: loadAttempt) {
+            guard model == nil else { return }
+            loadFailed = false
+            let catalog = services.catalog
+            do {
+                let page = try await catalog.home(continuation: nil)
+                if !Task.isCancelled { model = HomeModel(page: page, catalog: catalog) }
+            } catch {
+                if !Task.isCancelled { loadFailed = true }
+            }
+        }
     }
 
     @ViewBuilder
