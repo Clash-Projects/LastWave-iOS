@@ -617,12 +617,16 @@ struct CurrentLyricLine: View {
                 return
             }
             fallbackTimed = found.sync == .line
-            fallback = fallbackTimed
-                ? found.lines.filter { !$0.text.isEmpty }
-                : spread(found)
-            // Show what we have straight away; word times can still
-            // replace it below without the line ever disappearing.
-            lines = fallback
+            // Plain (untimed) lyrics cannot be tracked against the
+            // audio, so they never appear on the player — no spreading
+            // them over the song and guessing. Only timed lines show;
+            // the hunt below can still find a timed source.
+            if fallbackTimed {
+                fallback = found.lines.filter { !$0.text.isEmpty }
+                // Show what we have straight away; word times can still
+                // replace it below without the line ever disappearing.
+                lines = fallback
+            }
         }
         // Word-for-word needs word times. Unless Boss picked a source by
         // hand, ask the word-timed sources and upgrade in place; the
@@ -645,22 +649,6 @@ struct CurrentLyricLine: View {
             // A timed fallback is already on screen; only keep hunting
             // through every source when there is nothing timed at all.
             if fallbackTimed, source == .betterLyrics { return }
-        }
-    }
-
-    /// Only plain lyrics anywhere: spread the lines over the song so the
-    /// line still follows playback approximately instead of never showing.
-    private func spread(_ plain: Lyrics) -> [LyricLine] {
-        let sung = plain.lines.filter { !$0.text.isEmpty }
-        let total = max(track.duration ?? services.player.duration, 1)
-        let step = total / Double(max(sung.count, 1))
-        return sung.enumerated().map { index, line in
-            var line = line
-            line.id = index
-            line.start = Double(index) * step
-            line.end = Double(index + 1) * step
-            line.words = []
-            return line
         }
     }
 }
