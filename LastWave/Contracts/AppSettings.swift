@@ -114,6 +114,8 @@ final class AppSettings {
     var loudnessLevel: LoudnessLevel { didSet { store.set(loudnessLevel.rawValue, forKey: "loudnessLevel") } }
     var showRomanizedLyrics: Bool { didSet { store.set(showRomanizedLyrics, forKey: "showRomanizedLyrics") } }
     var translatesLyrics: Bool { didSet { store.set(translatesLyrics, forKey: "translatesLyrics") } }
+    /// Spotify-style single current lyric line on the player; tap opens full lyrics.
+    var showsLyricLine: Bool { didSet { store.set(showsLyricLine, forKey: "showsLyricLine") } }
     /// A `LyricsLanguage`; empty for the language of the device.
     var lyricsLanguage: String { didSet { store.set(lyricsLanguage, forKey: "lyricsLanguage") } }
     /// Loops from Spotify or Apple Music in place of covers.
@@ -193,6 +195,7 @@ final class AppSettings {
         loudnessLevel = value("loudnessLevel", .normal)
         showRomanizedLyrics = flag("showRomanizedLyrics", true)
         translatesLyrics = flag("translatesLyrics", false)
+        showsLyricLine = flag("showsLyricLine", true)
         lyricsLanguage = store.string(forKey: "lyricsLanguage") ?? ""
         showsCanvas = flag("showsCanvas", true)
         gesturePlayer = flag("gesturePlayer", true)

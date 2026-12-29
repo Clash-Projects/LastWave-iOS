@@ -20,7 +20,7 @@ struct WrappedStoryView: View {
     @State private var revealed = 0
 
     private enum Slide: Hashable {
-        case intro, minutes, mosaic, topSong, vinyl, topArtist, countdown, persona, streak, busiest, finale, empty
+        case intro, minutes, mosaic, topSong, vinyl, topArtist, topArtists, topAlbums, countdown, persona, streak, busiest, finale, empty
     }
 
     private var topTracks: [Track] { (stats.top[.songs] ?? []).compactMap(\.track) }
@@ -31,6 +31,8 @@ struct WrappedStoryView: View {
         if (stats.top[.songs]?.count ?? 0) >= 4 { r.append(.mosaic) }
         if stats.top[.songs]?.first != nil { r.append(.topSong); r.append(.vinyl) }
         if stats.top[.artists]?.first != nil { r.append(.topArtist) }
+        if (stats.top[.artists]?.count ?? 0) >= 2 { r.append(.topArtists) }
+        if (stats.top[.albums]?.count ?? 0) >= 2 { r.append(.topAlbums) }
         if (stats.top[.songs]?.count ?? 0) >= 2 { r.append(.countdown) }
         if !stats.dayParts.isEmpty { r.append(.persona) }
         if stats.activeDays > 0 { r.append(.streak) }
@@ -40,6 +42,30 @@ struct WrappedStoryView: View {
     }
 
     private var slide: Slide { slides[min(index, slides.count - 1)] }
+
+    /// Spotify-Wrapped-style vivid palette per slide, white ink throughout.
+    private var palette: [Color] {
+        switch slide {
+        case .intro, .finale, .empty:
+            [Color(red: 0.85, green: 0.10, blue: 0.45), Color(red: 0.45, green: 0.08, blue: 0.75), Color(red: 0.10, green: 0.03, blue: 0.28)]
+        case .minutes:
+            [Color(red: 0.05, green: 0.45, blue: 0.85), Color(red: 0.10, green: 0.15, blue: 0.65), Color(red: 0.03, green: 0.05, blue: 0.30)]
+        case .mosaic:
+            [Color(red: 0.95, green: 0.45, blue: 0.05), Color(red: 0.85, green: 0.12, blue: 0.25), Color(red: 0.35, green: 0.04, blue: 0.18)]
+        case .topSong, .vinyl:
+            [Color(red: 0.55, green: 0.10, blue: 0.90), Color(red: 0.90, green: 0.15, blue: 0.55), Color(red: 0.18, green: 0.04, blue: 0.38)]
+        case .topArtist, .topArtists:
+            [Color(red: 0.02, green: 0.55, blue: 0.42), Color(red: 0.04, green: 0.35, blue: 0.55), Color(red: 0.02, green: 0.14, blue: 0.24)]
+        case .topAlbums:
+            [Color(red: 0.90, green: 0.62, blue: 0.04), Color(red: 0.88, green: 0.30, blue: 0.06), Color(red: 0.38, green: 0.10, blue: 0.04)]
+        case .countdown:
+            [Color(red: 0.08, green: 0.65, blue: 0.30), Color(red: 0.05, green: 0.42, blue: 0.55), Color(red: 0.02, green: 0.18, blue: 0.22)]
+        case .persona:
+            [Color(red: 0.30, green: 0.12, blue: 0.80), Color(red: 0.08, green: 0.25, blue: 0.70), Color(red: 0.05, green: 0.05, blue: 0.30)]
+        case .streak, .busiest:
+            [Color(red: 0.92, green: 0.25, blue: 0.08), Color(red: 0.75, green: 0.08, blue: 0.35), Color(red: 0.30, green: 0.03, blue: 0.16)]
+        }
+    }
     private var isLast: Bool { index >= slides.count - 1 }
     private var period: String {
         switch stats.range {
@@ -56,7 +82,8 @@ struct WrappedStoryView: View {
         // phones (SE 375x667 -> 0.79) so no slide overflows the viewport.
         let fit = min(1, max(0.68, min(geo.size.width / 390, geo.size.height / 844)))
         ZStack {
-            AnimatedBackdrop(seed: index, reduceMotion: reduceMotion)
+            AnimatedBackdrop(colors: palette, reduceMotion: reduceMotion)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.7), value: index)
             if slide == .finale || slide == .topSong { Confetti(reduceMotion: reduceMotion) }
             slideView(fit: fit).id(index)
                 .padding(.horizontal, 22)
@@ -183,7 +210,7 @@ struct WrappedStoryView: View {
 
     private func runTimer() async {
         guard !isLast, !held else { return }
-        let duration = slide == .countdown ? 8.0 : 5.5
+        let duration = (slide == .countdown || slide == .topArtists) ? 8.0 : 5.5
         while progress < 1 {
             try? await Task.sleep(for: .milliseconds(50))
             if Task.isCancelled || held { return }
@@ -194,8 +221,8 @@ struct WrappedStoryView: View {
 
     private func revealCountdown() async {
         revealed = 0
-        guard slide == .countdown else { return }
-        let count = min(5, stats.top[.songs]?.count ?? 0)
+        guard slide == .countdown || slide == .topArtists else { return }
+        let count = min(5, (slide == .countdown ? stats.top[.songs] : stats.top[.artists])?.count ?? 0)
         for step in 1...max(count, 1) {
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 60 : 850))
             if Task.isCancelled { return }
@@ -215,23 +242,27 @@ struct WrappedStoryView: View {
                 doneButton
             }
         case .intro:
-            StorySlide(spacing: 18 * fit) {
+            StorySlide(alignment: .leading, spacing: 18 * fit) {
                 Marquee(text: "YOUR \(period.uppercased()) WRAPPED • LASTWAVE • ")
-                giant("Your\n\(period)\nWrapped", fit: fit)
+                giant("Your\n\(period)\nWrapped", fit: fit, alignment: .leading)
                 glassPill("\(counted(stats.total.plays, "play")) · \(counted(stats.songCount, "song")) · \(counted(stats.artistCount, "artist"))")
                 if !topTracks.isEmpty {
                     Label("Sound on — your top songs are playing", systemImage: "speaker.wave.2.fill")
                         .font(.headline).multilineTextAlignment(.center)
                         .lineLimit(2).minimumScaleFactor(0.75)
                 }
+                glassPill("Tap to continue — hold to pause")
             }
         case .minutes:
-            StorySlide(spacing: 18 * fit) {
+            StorySlide(alignment: .leading, spacing: 18 * fit) {
                 eyebrow("You listened for")
                 if stats.total.hasTime {
                     CountUp(value: Int(stats.total.time / 60), size: 92 * fit)
-                    giant("minutes", fit: fit)
+                    giant("minutes", fit: fit, alignment: .leading)
                     Text("That is \(listeningTime(stats.total.time)) of music.").font(.title3.weight(.semibold))
+                    if stats.total.time >= 86_400 {
+                        glassPill("Nearly \(String(format: "%.1f", stats.total.time / 86_400)) full days of listening")
+                    }
                 } else {
                     CountUp(value: stats.total.plays, size: 92 * fit)
                     giant("plays", fit: fit)
@@ -280,6 +311,41 @@ struct WrappedStoryView: View {
                         .shadow(color: .black.opacity(0.45), radius: 30, y: 16)
                     giant(artist.title, fit: fit)
                     glassPill("\(counted(artist.plays, "play")) this \(period.lowercased())")
+                }
+            }
+        case .topArtists:
+            StorySlide(alignment: .leading, spacing: 14 * fit) {
+                eyebrow("The artists you kept coming back to")
+                giant("Top Artists", fit: fit, alignment: .leading)
+                let artists = Array((stats.top[.artists] ?? []).prefix(5))
+                ForEach(Array(artists.enumerated()), id: \.element.id) { rank, artist in
+                    if rank < revealed {
+                        rankRow(rank + 1, artist, fit: fit, isCircle: true)
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+                }
+                if revealed < artists.count {
+                    Text("Revealing…").font(.headline).foregroundStyle(.white.opacity(0.8))
+                }
+            }
+        case .topAlbums:
+            StorySlide(alignment: .leading, spacing: 16 * fit) {
+                eyebrow("Albums on heavy rotation")
+                giant("Top Albums", fit: fit, alignment: .leading)
+                let albums = Array((stats.top[.albums] ?? []).prefix(4))
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 2), spacing: 16) {
+                    ForEach(Array(albums.enumerated()), id: \.element.id) { i, album in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Artwork(url: album.artworkURL, side: 150 * fit, track: album.track)
+                                .rotationEffect(.degrees(i % 2 == 0 ? -1.5 : 1.5))
+                                .shadow(color: .black.opacity(0.4), radius: 14, y: 8)
+                            Text("\(i + 1). \(album.title)")
+                                .font(.headline.weight(.black)).lineLimit(1)
+                            Text(counted(album.plays, "play"))
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white.opacity(0.8))
+                        }
+                    }
                 }
             }
         case .countdown:
@@ -332,37 +398,40 @@ struct WrappedStoryView: View {
             StorySlide(spacing: 18 * fit, scrollable: true) {
                 Marquee(text: "THAT'S A WRAP • SHARE IT • ")
                 giant("That's\na wrap", fit: fit)
-                WrappedCard(stats: stats)
+                WrappedCard(stats: stats, showsPlayButton: false)
                 doneButton
             }
         }
     }
 
-    private func giant(_ text: String, fit: CGFloat = 1) -> some View {
+    private func giant(_ text: String, fit: CGFloat = 1, alignment: TextAlignment = .center) -> some View {
         Text(text)
-            .font(.system(size: 56 * fit, weight: .black, design: .rounded))
-            .multilineTextAlignment(.center)
+            .font(.system(size: 60 * fit, weight: .black, design: .rounded))
+            .multilineTextAlignment(alignment)
             .lineLimit(3)
             .minimumScaleFactor(0.4)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .center)
             .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
     }
 
     private func eyebrow(_ text: String) -> some View {
         Text(text.uppercased())
-            .font(.headline.weight(.black))
+            .font(.subheadline.weight(.black))
             .tracking(2)
             .multilineTextAlignment(.center)
             .lineLimit(2).minimumScaleFactor(0.65)
             .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(.white.opacity(0.88))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .background(.black.opacity(0.55), in: .capsule)
+            .overlay { Capsule().stroke(.white.opacity(0.35), lineWidth: 1) }
     }
 
-    private func rankRow(_ rank: Int, _ song: ListeningStats.TopItem, fit: CGFloat = 1) -> some View {
+    private func rankRow(_ rank: Int, _ song: ListeningStats.TopItem, fit: CGFloat = 1, isCircle: Bool = false) -> some View {
         HStack(spacing: 12) {
             Text("\(rank)").font(.system(size: 32 * fit, weight: .black, design: .rounded)).frame(width: 36 * fit)
-            Artwork(url: song.artworkURL, side: 50 * fit, track: song.track)
+            Artwork(url: song.artworkURL, side: 50 * fit, isCircle: isCircle, track: song.track)
             VStack(alignment: .leading, spacing: 1) {
                 Text(song.title).font(.headline).lineLimit(1)
                 if let subtitle = song.subtitle {
@@ -397,22 +466,18 @@ struct WrappedStoryView: View {
 // MARK: - Animated pieces
 
 private struct AnimatedBackdrop: View {
-    let seed: Int
+    let colors: [Color]
     let reduceMotion: Bool
     var body: some View {
         TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30.0)) { timeline in
             let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
-                let base = Double(seed) * 0.13
-                let colors = [
-                    Color(hue: (base + t * 0.01).truncatingRemainder(dividingBy: 1), saturation: 0.85, brightness: 0.75),
-                    Color(hue: (base + 0.22 + t * 0.008).truncatingRemainder(dividingBy: 1), saturation: 0.9, brightness: 0.55),
-                    Color(hue: (base + 0.48).truncatingRemainder(dividingBy: 1), saturation: 0.8, brightness: 0.35),
-                ]
+                // Slow breathing diagonal: gradient endpoints drift.
+                let drift = reduceMotion ? 0 : sin(t * 0.25) * size.width * 0.35
                 context.fill(Path(CGRect(origin: .zero, size: size)),
                              with: .linearGradient(Gradient(colors: colors),
-                                                   startPoint: .zero,
-                                                   endPoint: CGPoint(x: size.width, y: size.height)))
+                                                   startPoint: CGPoint(x: drift, y: 0),
+                                                   endPoint: CGPoint(x: size.width - drift, y: size.height)))
                 // Drifting glow orbs + floating particles.
                 for i in 0..<46 {
                     let fx = fract(sin(Double(i) * 12.9898) * 43758.5453)

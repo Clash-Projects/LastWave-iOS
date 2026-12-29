@@ -40,7 +40,11 @@ struct PlayerButtonStyle: ButtonStyle {
             .frame(minWidth: width, maxWidth: width ?? .infinity)
             .frame(height: height)
             .background(isOn ? Color.waveAccent : Color.primary.opacity(isClear ? 0 : 0.1), in: outline)
-            .contentShape(.rect)
+            // The content shape is what the menu highlight and focus ring
+            // trace; a rect here left a square frame around the round
+            // button after the menu closed.
+            .contentShape(outline)
+            .clipShape(outline)
             .modifier(PressEffect(isPressed: configuration.isPressed))
             .animation(.snappy, value: isOn)
     }

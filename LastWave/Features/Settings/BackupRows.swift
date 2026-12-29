@@ -133,7 +133,7 @@ enum SettingsSnapshot {
         "appearance", "wifiQuality", "cellularQuality", "downloadQuality", "downloadsOnCellular",
         "smartCacheEnabled", "smartCacheCapMB", "playCacheEnabled", "playCacheCapMB", "autoplay", "transition", "crossfade",
         "matchesBeats", "automixIntensity", "normalizeLoudness", "loudnessLevel", "showRomanizedLyrics",
-        "translatesLyrics", "lyricsLanguage", "showsCanvas", "canvasMotion", "gesturePlayer",
+        "translatesLyrics", "lyricsLanguage", "showsLyricLine", "showsCanvas", "canvasMotion", "gesturePlayer",
         "vocalCut", "stereoWidth", "liveActivities", "headphoneAutoApply",
         "accentIntensity", "iconThemeLinked", "colorTheme", "accentTheme", "artworkCorner", "playerBackground", "tabBarLabels", "reduceTransparency",
         "framelessPlayer", "hideStatusBarInPlayer",
@@ -142,7 +142,7 @@ enum SettingsSnapshot {
     static func capture(store: UserDefaults = .standard) -> [String: String] {
         var out: [String: String] = [:]
         let bools: Set<String> = ["downloadsOnCellular", "smartCacheEnabled", "playCacheEnabled", "autoplay", "matchesBeats",
-            "normalizeLoudness", "showRomanizedLyrics", "translatesLyrics", "showsCanvas", "canvasMotion",
+            "normalizeLoudness", "showRomanizedLyrics", "translatesLyrics", "showsLyricLine", "showsCanvas", "canvasMotion",
             "gesturePlayer", "liveActivities", "headphoneAutoApply", "iconThemeLinked", "reduceTransparency",
             "framelessPlayer", "hideStatusBarInPlayer"]
         for key in keys where store.object(forKey: key) != nil {

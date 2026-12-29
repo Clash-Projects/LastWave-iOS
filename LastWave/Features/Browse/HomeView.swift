@@ -22,7 +22,6 @@ struct HomeView: View {
                     ForEach(categorized(.topCharts, in: model)) { shelf in
                         TopChartsShelf(shelf: shelf) { seeAllShelf = shelf }
                     }
-                    QuickAccess()
                     WrappedTeaser()
                     TopArtistsRow()
                     ForEach(categorized(.editorial, in: model)) { shelf in
@@ -31,7 +30,6 @@ struct HomeView: View {
                     continuation(model)
                 } else {
                     loader
-                    QuickAccess()
                     WrappedTeaser()
                     TopArtistsRow()
                 }
@@ -126,6 +124,19 @@ private struct HomeHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
+                // The LastWave mark, back where it belongs: beside the title,
+                // sized to balance the profile avatar opposite.
+                WaveMark()
+                    .fill(Color.waveOnAccent)
+                    .frame(width: 25, height: 27)
+                    .frame(width: 38, height: 38)
+                    .background(Color.waveAccentGradient, in: .rect(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(.primary.opacity(0.10), lineWidth: 0.5)
+                    }
+                    .shadow(color: Color.waveAccent.opacity(0.35), radius: 8, y: 3)
+                    .accessibilityHidden(true)
                 Text("Home")
                     .font(.system(size: 34, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
@@ -291,63 +302,6 @@ struct InfiniteRadio: View {
             services.player.play(Self.station(seeds: seeds, radio: radio), shuffled: false)
             isStarting = false
         }
-    }
-}
-
-/// Apple Music style quick access: one clean grouped card, accent
-/// symbols, counts trailing, inset hairlines — no gradient tiles,
-/// no duplicate chips underneath.
-private struct QuickAccess: View {
-    @Environment(AppServices.self) private var services
-
-    var body: some View {
-        let library = services.library
-        let downloaded = services.downloads.items.count(where: { DownloadProgress.isDone($0.state) })
-        VStack(alignment: .leading, spacing: 10) {
-            ShelfHeader(title: "Quick Access").padding(.horizontal, Metrics.margin)
-            VStack(spacing: 0) {
-                row("Liked Songs", "heart.fill", SongTotals.count(library.liked.count), .likedSongs)
-                hairline
-                row("Downloads", "arrow.down.circle.fill", SongTotals.count(downloaded), .downloads)
-                hairline
-                row("History", "clock.fill", library.history.count == 1 ? "1 play" : "\(library.history.count.formatted()) plays", .history)
-                hairline
-                row("Albums", "square.stack.fill", "\(library.savedAlbums.count.formatted()) saved", .savedAlbums)
-            }
-            .liquidGlassCard(radius: 16)
-            .padding(.horizontal, Metrics.margin)
-        }
-    }
-
-    private var hairline: some View {
-        Divider().padding(.leading, 52)
-    }
-
-    private func row(_ title: String, _ symbol: String, _ detail: String, _ route: Route) -> some View {
-        NavigationLink(value: route) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(Color.waveAccent)
-                    .frame(width: 28)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(Color.primary)
-                Spacer(minLength: 8)
-                Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.waveSecondary)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.waveSecondary.opacity(0.6))
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 50)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -760,27 +714,99 @@ private struct TopArtistsRow: View {
 }
 
 private struct WrappedTeaser: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Recent covers for the poster stack; liked songs fill any gaps.
+    private var covers: [Track] {
+        var seen = Set<Track.ID>()
+        var tracks: [Track] = []
+        for track in services.library.history.map(\.track) + services.library.liked {
+            if seen.insert(track.id).inserted { tracks.append(track) }
+            if tracks.count == 3 { break }
+        }
+        return tracks
+    }
+
     var body: some View {
         NavigationLink(value: Route.stats) {
-            HStack(spacing: 12) {
-                Image(systemName: "sparkles").font(.title3.weight(.semibold))
-                    .foregroundStyle(Color.waveOnAccent)
-                    .frame(width: 44, height: 44)
-                    .background(Color.waveAccentGradient, in: .rect(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Your Wrapped is ready").font(.headline)
-                    Text("Top songs, minutes, persona — with music.")
-                        .font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)
+            ZStack(alignment: .bottomLeading) {
+                posterBackground
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("LASTWAVE WRAPPED", systemImage: "sparkles")
+                            .font(.caption.weight(.black)).tracking(2)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(.black.opacity(0.5), in: .capsule)
+                        Text("Your Wrapped\nis ready")
+                            .font(.system(size: 32, weight: .black, design: .rounded))
+                            .lineLimit(2).minimumScaleFactor(0.7)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Top songs, minutes, persona — with music.")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .lineLimit(2)
+                        Label("Play Wrapped", systemImage: "play.fill")
+                            .font(.subheadline.weight(.black))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 16).padding(.vertical, 9)
+                            .background(.white, in: .capsule)
+                    }
+                    Spacer(minLength: 0)
+                    if !covers.isEmpty {
+                        ZStack {
+                            ForEach(Array(covers.enumerated()), id: \.element.id) { i, track in
+                                Artwork(url: track.artworkURL, side: 84, track: track)
+                                    .rotationEffect(.degrees(Double(i - 1) * 10))
+                                    .offset(x: CGFloat(i) * 26 - 26, y: CGFloat(i % 2) * 16 - 8)
+                                    .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
+                            }
+                        }
+                        .frame(width: 138, height: 116)
+                    }
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Color.waveSecondary)
+                .foregroundStyle(.white)
+                .padding(20)
             }
-            .padding(14)
+            .clipShape(.rect(cornerRadius: 24, style: .continuous))
+            .shadow(color: Color.waveAccent.opacity(0.35), radius: 20, y: 10)
             .contentShape(.rect)
-            .liquidGlassCard(radius: 16)
         }
         .buttonStyle(WaveCardStyle())
         .padding(.horizontal, Metrics.margin)
+        .accessibilityLabel("Your Wrapped is ready. Play Wrapped")
+    }
+
+    /// Vivid Wrapped gradient with a slow breathing glow.
+    private var posterBackground: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 20.0)) { timeline in
+            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                context.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            Color(red: 0.85, green: 0.10, blue: 0.45),
+                            Color.waveAccent,
+                            Color(red: 0.12, green: 0.04, blue: 0.32),
+                        ]),
+                        startPoint: .zero,
+                        endPoint: CGPoint(x: size.width, y: size.height)
+                    )
+                )
+                let glowX = size.width * (0.78 + 0.08 * sin(t * 0.4))
+                context.fill(
+                    Path(ellipseIn: CGRect(x: glowX - 110, y: -110, width: 220, height: 220)),
+                    with: .color(.white.opacity(0.18))
+                )
+                for i in 0..<6 {
+                    let x = size.width * (0.35 + Double(i) * 0.13)
+                    var path = Path()
+                    path.move(to: CGPoint(x: x, y: -20))
+                    path.addLine(to: CGPoint(x: x - size.height * 0.5, y: size.height + 20))
+                    context.stroke(path, with: .color(.white.opacity(0.07)), lineWidth: 14)
+                }
+            }
+        }
     }
 }

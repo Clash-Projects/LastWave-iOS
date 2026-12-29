@@ -32,11 +32,15 @@ final class DownloadManager: DownloadManaging {
 
     @ObservationIgnored private var finished: [Track.ID: Finished] = [:]
     @ObservationIgnored private var running: [Track.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var canvasTasks: [Track.ID: Task<Void, Never>] = [:]
+    /// Songs downloaded before Canvas came with them get theirs once.
+    @ObservationIgnored private var backfilledCanvas = false
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var isOnline = true
     @ObservationIgnored private var isCellular = false
 
     @ObservationIgnored private let resolver: any StreamResolving
+    @ObservationIgnored private let canvases: (any CanvasProviding)?
     @ObservationIgnored private let writer: any HybridFileWriting
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let folder: URL
@@ -47,6 +51,7 @@ final class DownloadManager: DownloadManaging {
         resolver: any StreamResolving,
         writer: any HybridFileWriting,
         settings: AppSettings,
+        canvases: (any CanvasProviding)? = nil,
         folder: URL = .applicationSupportDirectory.appending(path: "Downloads"),
         transfer: MediaTransfer = .live,
         retryDelay: Duration = .seconds(2),
@@ -55,6 +60,7 @@ final class DownloadManager: DownloadManaging {
         self.resolver = resolver
         self.writer = writer
         self.settings = settings
+        self.canvases = canvases
         self.folder = folder
         self.transfer = transfer
         self.retryDelay = retryDelay
@@ -86,7 +92,8 @@ final class DownloadManager: DownloadManaging {
             switch state(for: track.id) {
             case nil: items.append(DownloadItem(track: track, state: .queued))
             case .failed: update(track.id) { $0.state = .queued }
-            case .queued, .downloading, .done: break
+            case .queued, .downloading: break
+            case .done: fetchCanvas(for: track)
             }
         }
         save()
@@ -95,6 +102,8 @@ final class DownloadManager: DownloadManaging {
 
     func remove(_ trackID: Track.ID) {
         running.removeValue(forKey: trackID)?.cancel()
+        canvasTasks.removeValue(forKey: trackID)?.cancel()
+        if let canvases { Task { await canvases.removeCanvas(for: trackID) } }
         if let file = finished.removeValue(forKey: trackID) { try? FileManager.default.removeItem(at: songURL(file.fileName)) }
         items.removeAll { $0.id == trackID }
         save()
@@ -104,6 +113,12 @@ final class DownloadManager: DownloadManaging {
     func removeAll() {
         for task in running.values { task.cancel() }
         running = [:]
+        for task in canvasTasks.values { task.cancel() }
+        canvasTasks = [:]
+        if let canvases {
+            let ids = Array(finished.keys)
+            Task { for id in ids { await canvases.removeCanvas(for: id) } }
+        }
         for file in finished.values { try? FileManager.default.removeItem(at: songURL(file.fileName)) }
         finished = [:]
         items = []
@@ -140,7 +155,7 @@ final class DownloadManager: DownloadManaging {
     func connectionChanged(isOnline: Bool, isCellular: Bool) {
         self.isOnline = isOnline
         self.isCellular = isCellular
-        if mayDownload { startNext() } else { pauseAll() }
+        if mayDownload { startNext(); backfillCanvas() } else { pauseAll() }
     }
 
     private var mayDownload: Bool { isOnline && (!isCellular || settings.downloadsOnCellular) }
@@ -269,6 +284,24 @@ final class DownloadManager: DownloadManaging {
             fileName: name, bytes: bytes, quality: stream.quality, provider: stream.provider, duration: stream.duration
         )
         update(track.id) { $0.state = .done(bytes: bytes) }
+        fetchCanvas(for: track)
+    }
+
+    /// The Canvas loop comes with the song, saved for offline play.
+    /// Beside the download, never blocking or failing it.
+    private func fetchCanvas(for track: Track) {
+        guard let canvases, settings.showsCanvas, mayDownload, canvasTasks[track.id] == nil else { return }
+        let allowsCellular = settings.downloadsOnCellular
+        canvasTasks[track.id] = Task { [weak self] in
+            await canvases.downloadCanvas(for: track, allowsCellular: allowsCellular)
+            self?.canvasTasks[track.id] = nil
+        }
+    }
+
+    private func backfillCanvas() {
+        guard !backfilledCanvas else { return }
+        backfilledCanvas = true
+        for item in items where finished[item.id] != nil { fetchCanvas(for: item.track) }
     }
 
     private func update(_ id: Track.ID, _ change: (inout DownloadItem) -> Void) {

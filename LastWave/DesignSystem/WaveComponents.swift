@@ -71,7 +71,7 @@ struct WaveCircleStyle: ButtonStyle {
     var isGlass = false
 
     func makeBody(configuration: Configuration) -> some View {
-        PressableLabel(configuration: configuration, shrinks: !isGlass) {
+        PressableLabel(configuration: configuration, shrinks: !isGlass, shape: AnyShape(Circle())) {
             let symbol = configuration.label
                 .labelStyle(.iconOnly)
                 .font(.system(size: side * 0.4, weight: .semibold))
@@ -93,6 +93,9 @@ private struct PressableLabel<Content: View>: View {
     let configuration: ButtonStyleConfiguration
     /// Glass has its own answer to a finger: it swells and lights up.
     var shrinks = true
+    /// Traced by the menu highlight and focus ring; round buttons pass a
+    /// circle so no square frame lingers after a menu closes.
+    var shape = AnyShape(Rectangle())
     @ViewBuilder let content: Content
 
     @Environment(\.isEnabled) private var isEnabled
@@ -100,7 +103,7 @@ private struct PressableLabel<Content: View>: View {
 
     var body: some View {
         content
-            .contentShape(.rect)
+            .contentShape(shape)
             .scaleEffect(configuration.isPressed && shrinks && !reduceMotion ? 0.96 : 1)
             .opacity(isEnabled ? 1 : 0.4)
             .animation(.snappy(duration: 0.2), value: configuration.isPressed)

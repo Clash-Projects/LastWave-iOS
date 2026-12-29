@@ -109,6 +109,7 @@ struct LyricsReadingRows: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
+        Toggle("Lyric Line on Player", isOn: $settings.showsLyricLine).waveToggle()
         Toggle("Romanized Lyrics", isOn: $settings.showRomanizedLyrics).waveToggle()
         Toggle("Translated Lyrics", isOn: $settings.translatesLyrics).waveToggle()
         if settings.translatesLyrics {

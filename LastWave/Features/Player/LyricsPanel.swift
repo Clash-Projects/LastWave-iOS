@@ -510,3 +510,65 @@ struct LyricsGlow: View {
 
     private func drift(_ seconds: Double) -> Animation { .easeInOut(duration: seconds).repeatForever(autoreverses: true) }
 }
+
+/// Spotify-style: the one line being sung, on the player itself. It
+/// follows the song, and tapping it opens the full lyrics panel.
+/// Only timed lyrics can do this; without them it shows nothing.
+struct CurrentLyricLine: View {
+    let track: Track
+
+    @Environment(AppServices.self) private var services
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var lines: [LyricLine] = []
+
+    var body: some View {
+        Group {
+            if !lines.isEmpty { card }
+        }
+        .task(id: track.id) {
+            lines = []
+            let lyrics = try? await services.lyrics.lyrics(for: track)
+            guard !Task.isCancelled, let lyrics, lyrics.sync != .none else { return }
+            lines = lyrics.lines.filter { !$0.text.isEmpty }
+        }
+    }
+
+    private var card: some View {
+        // A quarter-second clock is plenty for one line and keeps this
+        // view's redraws off the rest of the player.
+        TimelineView(.animation(minimumInterval: 0.25, paused: !services.player.isPlaying)) { context in
+            let time = services.player.livePosition(at: context.date)
+            let focus = LyricsTiming.current(in: lines, at: time, lead: 0.42).focus
+            // Before the first line, the upcoming line shows dimmed.
+            let line = focus.flatMap { id in lines.first { $0.id == id } } ?? lines.first
+            Button {
+                withAnimation(reduceMotion ? nil : .smooth) { navigator.nowPlayingPanel = .lyrics }
+            } label: {
+                HStack(spacing: 10) {
+                    Text(line?.text ?? "")
+                        .font(.title3.weight(.bold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .opacity(focus == nil ? 0.55 : 1)
+                        .id(line?.id)
+                        .transition(.push(from: .bottom).combined(with: .opacity))
+                    Spacer(minLength: 0)
+                    Image(systemName: "quote.bubble.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .opacity(0.7)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .background(.ultraThinMaterial, in: .rect(cornerRadius: 16, style: .continuous))
+                .contentShape(.rect(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: line?.id)
+            .accessibilityLabel("Lyrics: \(line?.text ?? "")")
+            .accessibilityHint("Opens the full lyrics")
+        }
+    }
+}

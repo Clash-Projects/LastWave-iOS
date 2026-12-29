@@ -208,6 +208,12 @@ struct NowPlayingView: View {
                     if canvas?.isTall == false, !isCompact { canvasView() }
                 }
                 .frame(width: isCompact ? 64 : artworkSide, height: isCompact ? 64 : artworkSide)
+                .overlay(alignment: .bottom) {
+                    if !isCompact, panel == nil, services.settings.showsLyricLine {
+                        CurrentLyricLine(track: track)
+                            .padding(12)
+                    }
+                }
                 .opacity(hidesCover ? 0 : 1)
                 .contentShape(.rect)
                 .onTapGesture(count: 2) { toggleLyrics() }
@@ -295,7 +301,12 @@ extension NowPlayingView {
                 )
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
+                if services.settings.showsLyricLine {
+                    CurrentLyricLine(track: track)
+                        .padding(.bottom, 12)
+                }
                 TrackHeading(track: track, isCompact: false)
+                    .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
                     .frame(height: 64)
                 Spacer().frame(height: 12)
                 SeekBar().frame(height: 38)
@@ -311,10 +322,11 @@ extension NowPlayingView {
             }
             .padding(.horizontal, Metrics.margin)
             .padding(.bottom, 12)
-            // White ink over artwork in either appearance, with a soft
-            // shadow so text survives bright covers; the shade does the rest.
+            // White ink over artwork in either appearance; the shade does
+            // the rest. No shadow on the whole column: it forced an
+            // offscreen render of every control over the playing Canvas
+            // on each seek-bar tick, and made the ... menu stutter.
             .environment(\.colorScheme, .dark)
-            .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -476,12 +488,7 @@ private struct TrackHeading: View {
 
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var likes = 0
-    @State private var showingDNA = false
-    @State private var showingKaraoke = false
-    @State private var askingEnableAddon = false
-    @State private var askingInstallAddon = false
 
     var body: some View {
         let isLiked = services.library.isLiked(track.id)
@@ -510,60 +517,98 @@ private struct TrackHeading: View {
             .buttonStyle(PlayerButtonStyle(width: 44, height: 44))
             .sensoryFeedback(.success, trigger: likes)
 
-            Menu("More", systemImage: "ellipsis") {
-                qualitySection
-                Section("Player") {
-                    Toggle("Frameless", systemImage: "rectangle.inset.filled", isOn: Binding(
-                        get: { services.settings.framelessPlayer },
-                        set: { services.settings.framelessPlayer = $0 }
-                    ))
-                    Toggle("Hide Status Bar", systemImage: "eye.slash", isOn: Binding(
-                        get: { services.settings.hideStatusBarInPlayer },
-                        set: { services.settings.hideStatusBarInPlayer = $0 }
-                    ))
-                }
-                TrackMenu(track: track)
-                Button("Song DNA", systemImage: "waveform.path.ecg") { showingDNA = true }
-                Button("Karaoke / Vocal Cut", systemImage: "mic.fill") { showingKaraoke = true }
-                Section {
-                    Button("Jam", systemImage: "person.2.wave.2.fill") { navigator.open(.jam) }
-                    SpeedPicker()
-                    Menu("Sleep Timer", systemImage: "moon.zzz") { SleepTimerOptions() }
-                    Button("Between Songs", systemImage: "arrow.triangle.merge") { navigator.open(.mixing) }
-                }
+            PlayerMoreMenu(track: track).equatable()
+        }
+    }
+
+    @ViewBuilder
+    private var subtitle: some View {
+        if let message = services.player.failureMessage {
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+        } else if let artist = track.artists.first, let id = artist.id {
+            Button(track.artistLine) { navigator.open(.artist(ArtistSummary(id: id, name: artist.name))) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the artist")
+        } else {
+            Text(track.artistLine)
+        }
+    }
+}
+
+/// The ... menu, kept apart from the heading and equatable by song, so
+/// seek-bar ticks and Canvas frames never rebuild its (large) contents;
+/// SwiftUI builds them when the menu is actually opened. That, plus
+/// dropping the frameless column shadow, is what made it lag.
+private struct PlayerMoreMenu: View, Equatable {
+    let track: Track
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.track.id == rhs.track.id }
+
+    @Environment(AppServices.self) private var services
+    @Environment(Navigator.self) private var navigator
+    @State private var showingDNA = false
+    @State private var showingKaraoke = false
+    @State private var askingEnableAddon = false
+    @State private var askingInstallAddon = false
+
+    var body: some View {
+        Menu("More", systemImage: "ellipsis") {
+            qualitySection
+            Section("Player") {
+                Toggle("Frameless", systemImage: "rectangle.inset.filled", isOn: Binding(
+                    get: { services.settings.framelessPlayer },
+                    set: { services.settings.framelessPlayer = $0 }
+                ))
+                Toggle("Lyric Line", systemImage: "quote.bubble", isOn: Binding(
+                    get: { services.settings.showsLyricLine },
+                    set: { services.settings.showsLyricLine = $0 }
+                ))
+                Toggle("Hide Status Bar", systemImage: "eye.slash", isOn: Binding(
+                    get: { services.settings.hideStatusBarInPlayer },
+                    set: { services.settings.hideStatusBarInPlayer = $0 }
+                ))
             }
-            .menuStyle(.button)
-            .buttonStyle(PlayerButtonStyle(width: 44, height: 44))
-            .sheet(isPresented: $showingDNA) { SongDNAView(track: track) }
-            .sheet(isPresented: $showingKaraoke) { KaraokeSheet() }
-            .alert("Addon Is Off", isPresented: $askingEnableAddon) {
-                Button("Turn On & Upgrade") {
-                    for addon in services.addons.addons where !addon.isEnabled {
-                        services.addons.setEnabled(addon.id, true)
-                    }
-                    services.player.upgradeToLossless()
+            TrackMenu(track: track)
+            Button("Song DNA", systemImage: "waveform.path.ecg") { showingDNA = true }
+            Button("Karaoke / Vocal Cut", systemImage: "mic.fill") { showingKaraoke = true }
+            Section {
+                Button("Jam", systemImage: "person.2.wave.2.fill") { navigator.open(.jam) }
+                SpeedPicker()
+                Menu("Sleep Timer", systemImage: "moon.zzz") { SleepTimerOptions() }
+                Button("Between Songs", systemImage: "arrow.triangle.merge") { navigator.open(.mixing) }
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(PlayerButtonStyle(width: 44, height: 44))
+        .sheet(isPresented: $showingDNA) { SongDNAView(track: track) }
+        .sheet(isPresented: $showingKaraoke) { KaraokeSheet() }
+        .alert("Addon Is Off", isPresented: $askingEnableAddon) {
+            Button("Turn On & Upgrade") {
+                for addon in services.addons.addons where !addon.isEnabled {
+                    services.addons.setEnabled(addon.id, true)
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Lossless comes from your addons, and they are all turned off. Turn them on and upgrade this song now?")
+                services.player.upgradeToLossless()
             }
-            .alert("No Addon Installed", isPresented: $askingInstallAddon) {
-                Button("Open Addons") {
-                    navigator.isNowPlayingOpen = false
-                    navigator.open(.addons)
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Lossless comes from an addon. Install one first, then upgrade this song from here.")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Lossless comes from your addons, and they are all turned off. Turn them on and upgrade this song now?")
+        }
+        .alert("No Addon Installed", isPresented: $askingInstallAddon) {
+            Button("Open Addons") {
+                navigator.isNowPlayingOpen = false
+                navigator.open(.addons)
             }
-            .alert("Audio Quality", isPresented: Binding(
-                get: { services.player.qualityMessage != nil },
-                set: { if !$0 { services.player.clearQualityMessage() } }
-            )) {
-                Button("OK", role: .cancel) { services.player.clearQualityMessage() }
-            } message: {
-                Text(services.player.qualityMessage ?? "")
-            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Lossless comes from an addon. Install one first, then upgrade this song from here.")
+        }
+        .alert("Audio Quality", isPresented: Binding(
+            get: { services.player.qualityMessage != nil },
+            set: { if !$0 { services.player.clearQualityMessage() } }
+        )) {
+            Button("OK", role: .cancel) { services.player.clearQualityMessage() }
+        } message: {
+            Text(services.player.qualityMessage ?? "")
         }
     }
 
@@ -605,18 +650,6 @@ private struct TrackHeading: View {
         }
     }
 
-    @ViewBuilder
-    private var subtitle: some View {
-        if let message = services.player.failureMessage {
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-        } else if let artist = track.artists.first, let id = artist.id {
-            Button(track.artistLine) { navigator.open(.artist(ArtistSummary(id: id, name: artist.name))) }
-                .buttonStyle(.plain)
-                .accessibilityHint("Opens the artist")
-        } else {
-            Text(track.artistLine)
-        }
-    }
 }
 
 /// One line that slides to its end every few seconds when it does not fit.
