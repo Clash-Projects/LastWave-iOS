@@ -20,8 +20,8 @@ extension View {
             }
     }
 
-    /// With the neutral accent a switch would be white on white in dark mode.
-    func waveToggle() -> some View { tint(Color.waveAccent) }
+    /// Switches keep the default iOS colours, never the theme accent.
+    func waveToggle() -> some View { tint(Color(.systemGreen)) }
 }
 
 private func connectedShape(isFirst: Bool, isLast: Bool) -> UnevenRoundedRectangle {

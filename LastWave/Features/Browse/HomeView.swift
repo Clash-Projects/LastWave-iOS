@@ -44,7 +44,7 @@ struct HomeView: View {
             if let model { Task { await model.refresh() } } else { loadAttempt += 1 }
         }
         .tabScreen(coversTop: false)
-        .navigationTitle("Home")
+        .navigationTitle("LastWave")
         .navigationDestination(item: $seeAllShelf) { ShelfDetailPage(shelf: $0) }
     }
 
@@ -52,8 +52,18 @@ struct HomeView: View {
     /// and the sections their hide switches turn off.
     private var visibleSections: [HomeSection] {
         let settings = services.settings
-        return settings.homeSectionOrder.filter { section in
+        let provider = settings.recommendationsProvider
+        let spotifyConnected = services.accounts.account(for: .spotify).map { !$0.isExpired } ?? false
+        let sections = settings.homeSectionOrder.filter { section in
             if settings.homeHiddenSections.contains(section) { return false }
+            // Spotify chosen: YouTube Music recommendation shelves go away
+            // entirely instead of sitting under the Spotify picks. New
+            // Releases and Top Charts stay: they are discovery, not picks
+            // for this listener. Auto with Spotify connected hides the
+            // unlabelled editorial shelves and keeps Made For You below
+            // as the fallback if Spotify gives nothing.
+            if provider == .spotify, section == .madeForYou || section == .editorial { return false }
+            if provider == .auto, spotifyConnected, section == .editorial { return false }
             return switch section {
             case .speedDial: settings.showSpeedDial
             case .categoryChips: !settings.hideCategoryChips
@@ -63,6 +73,9 @@ struct HomeView: View {
             default: true
             }
         }
+        // Spotify picks lead the page when they are the chosen source.
+        guard provider != .youTube, sections.contains(.spotify) else { return sections }
+        return [.spotify] + sections.filter { $0 != .spotify }
     }
 
     @ViewBuilder
@@ -155,7 +168,7 @@ struct HomeView: View {
                     Image(systemName: "wifi.exclamationmark")
                         .foregroundStyle(Color.waveSecondary)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Recommendations unavailable").font(.subheadline.weight(.semibold))
+                        Text(services.settings.recommendationsProvider == .spotify ? "Charts unavailable" : "Recommendations unavailable").font(.subheadline.weight(.semibold))
                         Text("Your library above still works.").font(.footnote).foregroundStyle(Color.waveSecondary)
                     }
                     Spacer(minLength: 0)
@@ -220,7 +233,7 @@ private struct HomeHeader: View {
                     }
                     .shadow(color: Color.waveAccent.opacity(0.35), radius: 8, y: 3)
                     .accessibilityHidden(true)
-                Text("Home")
+                Text("LastWave")
                     .font(.system(size: 34, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)

@@ -93,7 +93,7 @@ private struct AddonRow: View {
             }
             .padding(.vertical, 8)
         }
-        .tint(Color.waveAccent)
+        .tint(Color(.systemGreen))
         .task(id: addon.isEnabled) {
             if addon.isEnabled { await services.addons.checkHealth(of: addon.id) }
         }
