@@ -15,7 +15,7 @@ extension View {
 
     /// The surface behind a whole screen.
     func wavePage() -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.waveBackground)
+        frame(maxWidth: .infinity, maxHeight: .infinity).themePageBackdrop()
     }
 
     /// One row of a connected group in a `waveList`. `TrackRow` brings its own padding.
@@ -85,7 +85,7 @@ struct WaveScrollPage<Content: View>: View {
                 .frame(maxWidth: pageWidth)
                 .frame(maxWidth: .infinity)
         }
-        .background(Color.waveBackground)
+        .themePageBackdrop()
     }
 }
 

@@ -20,7 +20,7 @@ struct ExploreView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
+            LazyVStack(alignment: .leading, spacing: 32) {
                 header
                 grid("Genres", Self.genres) { search("\($0) music") }
                 grid("Moods", Self.moods) { search("\($0) music") }
@@ -59,9 +59,11 @@ struct ExploreView: View {
                             Spacer(minLength: 0)
                             Text(item.0).font(.headline).lineLimit(1)
                         }
-                        .padding(12).frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+                        .padding(12).frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
                         .background { QuietField(color: item.2) }
-                        .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+                        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
                         .contentShape(.rect)
                     }.buttonStyle(.plain)
                 }
@@ -88,7 +90,7 @@ struct ExploreView: View {
             }
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
-            .background(Color.waveCard, in: .rect(cornerRadius: 10, style: .continuous))
+            .liquidGlassCard(radius: 12)
             .contentShape(.rect)
         }.buttonStyle(.plain)
     }
@@ -104,7 +106,7 @@ struct RadioView: View {
     @Environment(AppServices.self) private var services
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
+            LazyVStack(alignment: .leading, spacing: 32) {
                 VStack(alignment: .leading, spacing: 10) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Radio").font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)

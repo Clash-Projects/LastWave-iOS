@@ -5,6 +5,7 @@ struct LastWaveApp: App {
     private let options: LaunchOptions
     @State private var services: AppServices
     @AppStorage(AccentTheme.defaultsKey) private var accentTheme = AccentTheme.neutral.rawValue
+    @AppStorage(WaveTheme.defaultsKey) private var colorTheme = ""
 
     init() {
         let options = LaunchOptions()

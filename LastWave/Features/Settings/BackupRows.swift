@@ -135,7 +135,7 @@ enum SettingsSnapshot {
         "matchesBeats", "automixIntensity", "normalizeLoudness", "loudnessLevel", "showRomanizedLyrics",
         "translatesLyrics", "lyricsLanguage", "showsCanvas", "canvasMotion", "gesturePlayer",
         "vocalCut", "stereoWidth", "liveActivities", "headphoneAutoApply",
-        "accentIntensity", "iconThemeLinked", "artworkCorner", "playerBackground", "tabBarLabels", "reduceTransparency",
+        "accentIntensity", "iconThemeLinked", "colorTheme", "accentTheme", "artworkCorner", "playerBackground", "tabBarLabels", "reduceTransparency",
         "framelessPlayer", "hideStatusBarInPlayer",
     ]
 

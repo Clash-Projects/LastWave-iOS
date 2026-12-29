@@ -16,7 +16,7 @@ struct LibraryView: View {
     var body: some View {
         let library = services.library
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
+            LazyVStack(alignment: .leading, spacing: 32) {
                 VStack(alignment: .leading, spacing: 14) {
                     header()
                     filterField
@@ -81,7 +81,7 @@ struct LibraryView: View {
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 36)
-        .background(Color.waveControl, in: .rect(cornerRadius: 10, style: .continuous))
+        .liquidGlassCard(radius: 10)
         .padding(.horizontal, Metrics.margin)
     }
 

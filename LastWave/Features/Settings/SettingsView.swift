@@ -60,7 +60,7 @@ extension SettingsView {
                 .buttonStyle(.plain)
             }
         }
-        .background(Color.waveCard, in: .rect(cornerRadius: 12, style: .continuous))
+        .liquidGlassCard(radius: 12)
     }
 }
 
@@ -211,14 +211,21 @@ struct SettingsFolderView: View {
                 .accessibilityAddTraits(.isHeader)
             WaveSegments(options: AppearanceMode.allCases, selection: Binding(get: { settings.appearance }, set: { settings.appearance = $0 })) { $0.rawValue.capitalized }
         }
-        AppleGroup(title: "Accent", footer: "Accent colours are curated per icon colour. Turn off the link to pick an accent independently of the app icon.") {
-            Toggle("Link Accent to App Icon", isOn: Binding(get: { settings.iconThemeLinked }, set: { settings.iconThemeLinked = $0 })).waveToggle()
+        ThemePickerGroup(settings: settings)
+        AppleGroup(title: "Accent", footer: "Accent colours are curated per icon colour. Turn off the link to pick an accent independently of the app icon. Picking a colour theme above unlinks the accent from the icon.") {
+            Toggle("Link Accent to App Icon", isOn: Binding(
+                get: { settings.iconThemeLinked },
+                set: { linked in
+                    settings.iconThemeLinked = linked
+                    if linked { UserDefaults.standard.removeObject(forKey: WaveTheme.defaultsKey) }
+                }
+            )).waveToggle()
             if !settings.iconThemeLinked {
                 ValueRow(title: "Accent Colour") {
                     Menu {
                         Picker("Accent Colour", selection: Binding(
                             get: { AccentTheme.current },
-                            set: { UserDefaults.standard.set($0.rawValue, forKey: AccentTheme.defaultsKey) }
+                            set: { UserDefaults.standard.set($0.rawValue, forKey: AccentTheme.defaultsKey); UserDefaults.standard.removeObject(forKey: WaveTheme.defaultsKey) }
                         )) {
                             ForEach(AccentTheme.allCases) { Text($0.title).tag($0) }
                         }
@@ -422,7 +429,7 @@ private struct AppleGroup<Content: View>: View {
                     _VariadicView.Tree(AppleGroupRows()) { content }
                 }
             }
-            .background(Color.waveCard, in: .rect(cornerRadius: 12, style: .continuous))
+            .liquidGlassCard(radius: 12)
             if let footer {
                 Text(footer)
                     .font(.footnote)
@@ -454,5 +461,69 @@ private struct AppleGroupRow<Row: View>: View {
 private struct AppleGroupRows: _VariadicView_MultiViewRoot {
     func body(children: _VariadicView.Children) -> some View {
         ForEach(Array(children.enumerated()), id: \.element.id) { AppleGroupRow(row: $1, index: $0) }
+    }
+}
+
+
+/// Colour themes for the whole app: preview swatch, name, check on the
+/// current one. Picking one applies instantly everywhere — accent,
+/// gradients, glass and page surfaces — and unlinks the accent from the
+/// app icon so the choice sticks.
+private struct ThemePickerGroup: View {
+    let settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage(WaveTheme.defaultsKey) private var pickedTheme = ""
+
+    private var current: WaveTheme { WaveTheme.current }
+
+    var body: some View {
+        AppleGroup(title: "Colour Theme", footer: "Themes recolour the whole app: accent, gradients, glass and backgrounds. Curated and muted in both light and dark.") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 12)], spacing: 14) {
+                ForEach(WaveTheme.allCases) { theme in
+                    Button {
+                        withAnimation(.snappy) {
+                            pickedTheme = theme.rawValue
+                            settings.iconThemeLinked = false
+                        }
+                    } label: {
+                        VStack(spacing: 6) {
+                            ZStack {
+                                Circle().fill(theme.swatch(scheme: scheme))
+                                Image(systemName: theme.symbol)
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.92))
+                                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(width: 52, height: 52)
+                            .overlay {
+                                Circle().strokeBorder(
+                                    theme == current ? Color.waveAccent : Color.primary.opacity(0.10),
+                                    lineWidth: theme == current ? 2.5 : 0.5)
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if theme == current {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.footnote.weight(.bold))
+                                        .foregroundStyle(Color.waveAccent)
+                                        .background(Circle().fill(Color.waveBackground))
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            Text(theme.title)
+                                .font(.caption.weight(theme == current ? .semibold : .regular))
+                                .foregroundStyle(theme == current ? Color.primary : Color.waveSecondary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(theme.title) theme")
+                    .accessibilityAddTraits(theme == current ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 6)
+        }
     }
 }

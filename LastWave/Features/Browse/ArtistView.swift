@@ -14,7 +14,7 @@ struct ArtistView: View {
     var body: some View {
         CoverPage(artworkURL: shown.artworkURL ?? summary.artworkURL, title: shown.name) { gap in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 28) {
+                LazyVStack(alignment: .leading, spacing: 32) {
                     header.padding(.top, gap)
                     if let detail {
                         if !songs.isEmpty { topSongs }

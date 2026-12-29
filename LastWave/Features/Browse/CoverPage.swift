@@ -76,17 +76,20 @@ extension View {
     /// Keeps long lines readable on an iPad.
     func readableWidth() -> some View { frame(maxWidth: 920).frame(maxWidth: .infinity) }
 
-    /// The root of a tab: LastWave's background, no navigation bar, and nothing scrolling through the clock.
-    /// `coversTop: false` drops the opaque status-bar strip for pages whose
-    /// own backdrop runs full-bleed under the clock (Home's hero).
+    /// The root of a tab: themed background with the breathing hero gradient
+    /// full-bleed under the clock, no navigation bar. `coversTop: false` is
+    /// for pages whose own backdrop runs full-bleed instead (Home's hero).
     func tabScreen(coversTop: Bool = true) -> some View {
-        background(Color.waveBackground, ignoresSafeAreaEdges: .all)
-            .overlay(alignment: .top) {
-                if coversTop {
-                    Color.clear.frame(height: 0).background(Color.waveBackground, ignoresSafeAreaEdges: .top)
-                }
+        // The theme hero runs full-bleed under the clock, Home-style;
+        // `coversTop: false` is for Home, whose own cover hero replaces it.
+        Group {
+            if coversTop {
+                themePageBackdrop()
+            } else {
+                background(Color.waveBackground, ignoresSafeAreaEdges: .all)
             }
-            .toolbar(.hidden, for: .navigationBar)
+        }
+        .toolbar(.hidden, for: .navigationBar)
     }
 }
 
@@ -237,7 +240,7 @@ struct PlayBar: View {
                     .font(.headline)
                     .foregroundStyle(Color.waveAccent)
                     .frame(width: 44, height: 44)
-                    .background(Color.waveControl, in: .rect(cornerRadius: 10, style: .continuous))
+                    .liquidGlassCard(radius: 10)
                     .contentShape(.rect)
             }
         }
@@ -254,7 +257,7 @@ struct PlayBar: View {
             .foregroundStyle(Color.waveAccent)
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Color.waveControl, in: .rect(cornerRadius: 10, style: .continuous))
+            .liquidGlassCard(radius: 10)
             .contentShape(.rect)
     }
 
