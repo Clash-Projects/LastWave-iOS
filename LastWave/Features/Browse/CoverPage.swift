@@ -77,10 +77,14 @@ extension View {
     func readableWidth() -> some View { frame(maxWidth: 920).frame(maxWidth: .infinity) }
 
     /// The root of a tab: LastWave's background, no navigation bar, and nothing scrolling through the clock.
-    func tabScreen() -> some View {
+    /// `coversTop: false` drops the opaque status-bar strip for pages whose
+    /// own backdrop runs full-bleed under the clock (Home's hero).
+    func tabScreen(coversTop: Bool = true) -> some View {
         background(Color.waveBackground, ignoresSafeAreaEdges: .all)
             .overlay(alignment: .top) {
-                Color.clear.frame(height: 0).background(Color.waveBackground, ignoresSafeAreaEdges: .top)
+                if coversTop {
+                    Color.clear.frame(height: 0).background(Color.waveBackground, ignoresSafeAreaEdges: .top)
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
     }

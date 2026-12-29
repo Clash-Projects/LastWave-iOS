@@ -39,12 +39,18 @@ struct HomeView: View {
             .padding(.top, 8)
             .padding(.bottom, Metrics.sectionGap)
             .readableWidth()
-            .background(alignment: .top) { HomeHeroBackdrop(url: heroArtworkURL) }
+        }
+        // Hero lives outside the scroll content so it can run to the
+        // physical top edge, under the status bar, instead of starting
+        // below the safe area where the content begins.
+        .background(alignment: .top) {
+            HomeHeroBackdrop(url: heroArtworkURL)
+                .ignoresSafeArea(.container, edges: [.top, .horizontal])
         }
         .refreshable { await model?.refresh() }
         .onChange(of: scenePhase) { if scenePhase == .active, model?.isOld == true { Task { await model?.refresh() } } }
         .onChange(of: services.accounts.account(for: .youTube)) { Task { await model?.refresh() } }
-        .tabScreen()
+        .tabScreen(coversTop: false)
         .navigationTitle("Home")
         .navigationDestination(item: $seeAllShelf) { ShelfDetailPage(shelf: $0) }
     }
@@ -176,7 +182,7 @@ private struct HomeHeroBackdrop: View {
                         .offset(x: drift ? -110 : 80, y: -90)
                 }
             }
-            .frame(height: 540)
+            .frame(height: 640)
             .frame(maxWidth: .infinity)
             .clipped()
             .mask {
