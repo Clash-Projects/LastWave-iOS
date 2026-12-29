@@ -17,7 +17,7 @@ struct HomeView: View {
                 MadeForYou(shelves: categorized(.madeForYou), seeAll: { seeAllShelf = $0 })
                 if let model {
                     ForEach(categorized(.newReleases, in: model)) { shelf in
-                        ShelfView(shelf: shelf, titleOverride: shelf.id == categorized(.newReleases, in: model).first?.id ? "New Releases" : nil, seeAll: { seeAllShelf = shelf })
+                        ShelfView(shelf: shelf, seeAll: { seeAllShelf = shelf }, titleOverride: shelf.id == categorized(.newReleases, in: model).first?.id ? "New Releases" : nil)
                     }
                     ForEach(categorized(.topCharts, in: model)) { shelf in
                         TopChartsShelf(shelf: shelf) { seeAllShelf = shelf }
@@ -601,7 +601,7 @@ private struct MadeForYou: View {
                 HomeSectionHeader(title: "Made For You")
                 if !seeds.isEmpty { InfiniteRadio(seeds: seeds).padding(.horizontal, Metrics.margin) }
                 ForEach(shelves) { shelf in
-                    ShelfView(shelf: shelf, showsHeader: false, seeAll: { seeAll(shelf) })
+                    ShelfView(shelf: shelf, seeAll: { seeAll(shelf) }, showsHeader: false)
                 }
             }
         }
