@@ -12,7 +12,7 @@ struct MiniPlayer: View {
         case besideTabs
     }
 
-    static let height: CGFloat = 72
+    static let height: CGFloat = 78
     static let zoomID = "player"
 
     let zoom: Namespace.ID
@@ -29,6 +29,7 @@ struct MiniPlayer: View {
         let player = services.player
         let track = player.current
         let surface = Color((palette ?? ArtworkPalette.cached(track?.artworkURL) ?? .neutral).surface(for: scheme))
+        VStack(spacing: 0) {
         HStack(spacing: 2) {
             Button(action: open) {
                 HStack(spacing: 12) {
@@ -55,17 +56,10 @@ struct MiniPlayer: View {
                                 .font(.system(size: 13))
                                 .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
                                 .truncationMode(.tail)
-                            if player.failureMessage == nil, let quality = player.streamQuality {
-                                Text(quality.bitChordBadge)
-                                    .font(.system(size: 9, weight: .bold)).tracking(0.4)
-                                    .foregroundStyle(Color.primary.opacity(0.55))
-                                    .padding(.horizontal, 5).padding(.vertical, 2)
-                                    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.25), lineWidth: 0.5) }
-                                    .fixedSize()
-                            }
                         }
                     }
                     .lineLimit(1)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
@@ -82,12 +76,18 @@ struct MiniPlayer: View {
                     .frame(width: Metrics.minTapTarget)
             }
         }
+        .frame(height: place == .pill ? 63 : nil)
+        if place == .pill {
+            ProgressLine()
+                .padding(.horizontal, 16)
+                .padding(.top, 3)
+                .padding(.bottom, 9)
+        }
+        }
         .padding(.leading, 10)
         .padding(.trailing, 6)
-        .padding(.bottom, place == .pill ? 8 : 0)
         .frame(height: place == .pill ? Self.height : nil)
         .frame(maxHeight: place == .pill ? nil : .infinity)
-        .overlay(alignment: .bottom) { ProgressLine().padding(.horizontal, 20).padding(.bottom, 7) }
         .bar(surface, zoom: zoom, hasGlass: place == .pill)
         .contentShape(.rect(cornerRadius: 16, style: .continuous))
         // The bar has a fixed height; larger sizes use the large content viewer, as a system tab bar does.
