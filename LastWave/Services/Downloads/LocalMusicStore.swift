@@ -178,7 +178,7 @@ final class LocalMusicStore {
         var known = Set((try? JSONDecoder().decode([String].self, from: Data(contentsOf: syncedKeysURL))) ?? [])
         var fresh: [URL] = []
         if let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) {
-            for case let file as URL in walker where audioExtensions.contains(file.pathExtension.lowercased()) {
+            for case let file as URL in Array(walker) where audioExtensions.contains(file.pathExtension.lowercased()) {
                 let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                 let key = "\(file.lastPathComponent)|\(size)"
                 if !known.contains(key) {

@@ -349,6 +349,7 @@ private struct LyricText: View {
         }
     }
 
+    private var glowAmount: Double { switch style { case .old, .karaoke: 0; case .halo, .pulse: scheme == .dark ? 1.4 : 0.6; default: scheme == .dark ? 0.7 : 0.25 } }
     var body: some View {
         // Unsynced lyrics have no times at all.
         let sweeps = isLit && line.end > line.start
@@ -361,7 +362,7 @@ private struct LyricText: View {
                         fills: fills,
                         swells: sweeps && !reduceMotion && style != .old && style != .karaoke ? words.map { LyricsTiming.swell(from: $0.start, to: $0.end, at: time) } : [],
                         lift: liftAmount,
-                        glow: switch style { case .old, .karaoke: 0; case .halo, .pulse: scheme == .dark ? 1.4 : 0.6; default: scheme == .dark ? 0.7 : 0.25 },
+                        glow: glowAmount,
                         unsung: isLit ? (style == .karaoke ? 0.18 : PlayerInk.unsungWord) : PlayerInk.otherLyric, sung: isLit ? 1 : 0
                     ))
             } else {
