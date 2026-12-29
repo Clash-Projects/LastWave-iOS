@@ -109,23 +109,55 @@ actor YouTubeStreamResolver: StreamResolving {
         let asked = rested.isEmpty ? Self.clients : rested
         resting = resting.filter { $0.value > now() }
         let ordered = asked.filter { resting[$0.id] == nil } + asked.filter { resting[$0.id] != nil }
-        let deadline = now().addingTimeInterval(30)
+        // Sequential clients on a slow or TLS-flaky line used to eat a
+        // 30-second budget on the first two and never reach the rest,
+        // which read as "no playable audio" for song after song.
+        let deadline = now().addingTimeInterval(60)
         var reason: String?
+        var networkFailed = false
+        // A visitor YouTube has flagged fails the bot check for every
+        // client that carries it, not just the headset ones. One fresh
+        // visitor per song, then the same client is asked again with it.
+        var freshVisitor: String?
+        var visitorRefreshed = false
         for client in ordered where now() < deadline {
-            do {
-                if let found = try await ask(client, for: key) {
-                    failures[client.id] = 0
-                    return found
+            while true {
+                do {
+                    if let found = try await ask(client, for: key, visitorOverride: freshVisitor) {
+                        failures[client.id] = 0
+                        return found
+                    }
+                    failed(client)
+                    break
+                } catch let refusal as Refusal {
+                    if refusal.isFinal { throw LastWaveError.unplayable(refusal.reason) }
+                    reason = reason ?? refusal.reason
+                    if refusal.isBotCheck, !visitorRefreshed {
+                        visitorRefreshed = true
+                        await tube.forgetVisitor()
+                        if let visitor = await tube.newVisitor() {
+                            freshVisitor = visitor
+                            continue
+                        }
+                    }
+                    // The visitor is doubted, not this client: resting
+                    // the client for it only shrinks the fallback pool.
+                    if !refusal.isBotCheck { failed(client) }
+                    break
+                } catch is Transient {
+                    // TLS, timeouts and 5xx say nothing about the
+                    // client. Counting them rested innocent clients
+                    // for ten minutes after three songs on a bad line.
+                    networkFailed = true
+                    break
                 }
-                failed(client)
-            } catch let refusal as Refusal {
-                if refusal.isFinal { throw LastWaveError.unplayable(refusal.reason) }
-                if refusal.isBotCheck { failed(client) }
-                reason = reason ?? refusal.reason
             }
         }
         // Songs for adults only play for someone who is signed in.
         if let account, let found = try? await ask(Self.music, for: key, as: account) { return found }
+        if networkFailed, reason == nil {
+            throw LastWaveError.unplayable("YouTube could not be reached. Check your connection and try again.")
+        }
         throw LastWaveError.unplayable(reason ?? "YouTube has no playable audio for this song.")
     }
 
@@ -135,6 +167,9 @@ actor YouTubeStreamResolver: StreamResolving {
         failures[client.id] = 0
         resting[client.id] = now().addingTimeInterval(600)
     }
+
+    /// The network let us down, not YouTube and not the client.
+    private struct Transient: Error {}
 
     /// YouTube's own word on why there is nothing to play.
     private struct Refusal: Error {
@@ -150,13 +185,17 @@ actor YouTubeStreamResolver: StreamResolving {
         try await ask(client, for: Key(id: id, isSmall: isSmall))?.stream
     }
 
-    private func ask(_ client: InnerTube.Client, for key: Key, as account: YouTubeSession? = nil) async throws -> Found? {
+    private func ask(
+        _ client: InnerTube.Client, for key: Key, as account: YouTubeSession? = nil, visitorOverride: String? = nil
+    ) async throws -> Found? {
         let player = await tube.player()
-        guard client.name == "VISIONOS" else { return try await ask(client, for: key, as: account, visitor: player.visitor, scriptPath: player.script) }
+        guard client.name == "VISIONOS" else {
+            return try await ask(client, for: key, as: account, visitor: visitorOverride ?? player.visitor, scriptPath: player.script)
+        }
 
         var refusal: Refusal?
         do {
-            if let found = try await ask(client, for: key, as: nil, visitor: spareVisitor ?? player.visitor, scriptPath: nil) { return found }
+            if let found = try await ask(client, for: key, as: nil, visitor: visitorOverride ?? spareVisitor ?? player.visitor, scriptPath: nil) { return found }
         } catch let error as Refusal {
             guard error.isBotCheck else { throw error }
             refusal = error
@@ -187,6 +226,13 @@ actor YouTubeStreamResolver: StreamResolving {
             root = JSONNode(try await tube.post("player", fields, as: client, session: account, visitor: visitor, attempts: 1, timeout: 8))
         } catch let error as URLError where error.code == .notConnectedToInternet {
             throw error
+        } catch is URLError {
+            throw Transient()
+        } catch let error as LastWaveError {
+            if case .http(let status) = error, status == 403 || status == 408 || status == 429 || status >= 500 {
+                throw Transient()
+            }
+            return nil
         } catch {
             return nil
         }
@@ -198,9 +244,22 @@ actor YouTubeStreamResolver: StreamResolving {
         }
 
         func found(_ stream: AudioStream) -> Found { Found(stream: stream, client: client.id, foundAt: now()) }
+        var triedToken = false
         for candidate in candidates {
             guard client.isWeb, let scriptPath else {
                 if let stream = await checked(candidate.stream, isSmall: key.isSmall) { return found(stream) }
+                // Plain addresses are now stopped for want of a
+                // proof-of-origin token on the non-web clients too.
+                // One token per ask, tried on the first address that
+                // the media host refuses.
+                guard !triedToken, let visitor,
+                      case .remote(let url, let headers) = candidate.stream.source else { continue }
+                triedToken = true
+                @Sendable func address(_ proof: String) -> URL { url.appending(queryItems: [URLQueryItem(name: "pot", value: proof)]) }
+                guard let proof = await token(key.id, visitor, { await self.serves(address($0), headers: headers) }) else { continue }
+                var stream = candidate.stream
+                stream.source = .remote(address(proof), headers: headers)
+                if let stream = await checked(stream, isSmall: key.isSmall) { return found(stream) }
                 continue
             }
             var stream = candidate.stream
@@ -222,7 +281,7 @@ actor YouTubeStreamResolver: StreamResolving {
             plan.url = url
         }
         if await !Self.serves(plan) {
-            guard client.takesToken, let visitor else { return nil }
+            guard let visitor else { return nil }
             let shut = plan
             let proof = await token(key.id, visitor) { proof in
                 var plan = shut
@@ -344,6 +403,18 @@ actor YouTubeStreamResolver: StreamResolving {
                 userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
                 device: ["osName": "visionOS", "osVersion": "26.5.23O471", "deviceMake": "Apple", "deviceModel": "RealityDevice17,1"]
             ),
+            // The headset Android client: plain addresses, a different
+            // refusal profile from the visionOS pair above.
+            InnerTube.Client(
+                id: "ANDROID_VR", name: "ANDROID_VR", number: "28", version: "1.65.10", key: appleKey,
+                userAgent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                device: [
+                    "osName": "Android", "osVersion": "12L", "androidSdkVersion": "32",
+                    "deviceMake": "Oculus", "deviceModel": "Quest 3",
+                ],
+                usesMusicHost: false,
+                mediaHeaders: ["User-Agent": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"]
+            ),
             // Has the songs for children, which the two above are refused.
             InnerTube.Client(
                 id: "ANDROID_KIDS", name: "ANDROID_KIDS", number: "18", version: "7.36.1", key: "AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w",
@@ -360,6 +431,15 @@ actor YouTubeStreamResolver: StreamResolving {
                 "MWEB", "2", "2.20261011.05.00",
                 userAgent: "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)",
                 usesMusicHost: false
+            ),
+            InnerTube.Client(
+                id: "IOS", name: "IOS", number: "5", version: "20.03.02", key: appleKey,
+                userAgent: "com.google.ios.youtube/20.03.02 (iPhone16,2; U; CPU iOS 18_2_1 like Mac OS X;)",
+                device: [
+                    "osName": "iPhone", "osVersion": "18.2.1.22C161", "deviceMake": "Apple", "deviceModel": "iPhone16,2",
+                ],
+                usesMusicHost: false,
+                mediaHeaders: ["User-Agent": "com.google.ios.youtube/20.03.02 (iPhone16,2; U; CPU iOS 18_2_1 like Mac OS X;)"]
             ),
             InnerTube.Client(
                 id: "IOS_PRODUCER", name: "IOS_PRODUCER", number: "92", version: "0.10", key: appleKey,
@@ -505,7 +585,7 @@ actor YouTubeStreamResolver: StreamResolving {
 
     /// The stream, once the media host has shown that it serves it.
     private func checked(_ stream: AudioStream, isSmall: Bool) async -> AudioStream? {
-        guard let expiresAt = stream.expiresAt, expiresAt.timeIntervalSince(now()) > Self.expiryMargin else { return nil }
+        guard let expiresAt = stream.expiresAt, expiresAt.timeIntervalSince(now()) > 30 else { return nil }
         switch stream.source {
         case .remote(let url, let headers) where stream.quality.codec == .opus:
             return await servesQuickly(url, headers: headers) ? stream : nil
