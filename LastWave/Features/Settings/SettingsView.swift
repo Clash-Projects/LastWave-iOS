@@ -227,7 +227,7 @@ struct SettingsFolderView: View {
                 }
             }
         }
-        AppleGroup(title: "Player", footer: "Frameless makes the artwork fill the whole screen edge to edge with the controls on glass over it. Hide Status Bar removes the clock, signal and battery icons in the player for true fullscreen. Cover Motion drifts the artwork slowly when no real Canvas loop exists.") {
+        AppleGroup(title: "Player", footer: "Frameless is like Canvas: the artwork, or a real Canvas loop when one exists, fills the whole screen edge to edge and the title and controls float directly over it. Hide Status Bar removes the clock, signal and battery icons in the player for true fullscreen. Cover Motion drifts the artwork slowly when no real Canvas loop exists.") {
             Toggle("Frameless Player", isOn: Binding(get: { settings.framelessPlayer }, set: { settings.framelessPlayer = $0 })).waveToggle()
             Toggle("Hide Status Bar in Player", isOn: Binding(get: { settings.hideStatusBarInPlayer }, set: { settings.hideStatusBarInPlayer = $0 })).waveToggle()
             ValueRow(title: "Player Background") {

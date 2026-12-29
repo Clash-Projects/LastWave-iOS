@@ -59,8 +59,8 @@ struct NowPlayingView: View {
             let colors = palette.background(for: scheme).map { Color($0) }
             let style = services.settings.playerBackground
             Group {
-                if services.settings.framelessPlayer, navigator.nowPlayingPanel == nil, let track {
-                    FramelessArtwork(url: track.artworkURL)
+                if services.settings.framelessPlayer, navigator.nowPlayingPanel == nil, horizontalSizeClass != .regular, let track {
+                    FramelessArtwork(track: track)
                 } else if style == .black {
                     (scheme == .dark ? Color.black : Color.white)
                 } else {
@@ -76,7 +76,15 @@ struct NowPlayingView: View {
                     }
                 }
                 .overlay { if navigator.nowPlayingPanel == .lyrics { LyricsGlow(colors: colors).transition(.opacity) } }
-                .overlay { if fillsScreen { tallCanvas(over: palette) } }
+                .overlay {
+                    if services.settings.framelessPlayer, navigator.nowPlayingPanel == nil, horizontalSizeClass != .regular, track != nil, canvas != nil {
+                        // Frameless means Canvas: a real loop, square or tall,
+                        // fills the whole screen over the artwork.
+                        framelessCanvas()
+                    } else if fillsScreen {
+                        tallCanvas(over: palette)
+                    }
+                }
                 .ignoresSafeArea()
                 .animation(.smooth(duration: 0.8), value: palette)
         }
@@ -145,9 +153,9 @@ struct NowPlayingView: View {
     private func canvasKey(for track: Track?) -> String { "\(track?.id ?? "")|\(services.settings.showsCanvas)|\(reduceMotion)" }
 
     @ViewBuilder
-    private var canvasView: some View {
+    private func canvasView(fillsScreen: Bool = false) -> some View {
         if let canvas {
-            CanvasView(canvas: canvas, isPlaying: services.player.isPlaying && scenePhase == .active) {
+            CanvasView(canvas: canvas, isPlaying: services.player.isPlaying && scenePhase == .active, fillsScreen: fillsScreen) {
                 withAnimation(.smooth(duration: 0.6)) { isCanvasReady = true }
             }
             .id(canvas)
@@ -159,7 +167,7 @@ struct NowPlayingView: View {
     /// The controls stay readable on any loop, since the lower half fades into the cover's own background.
     private func tallCanvas(over palette: ArtworkPalette) -> some View {
         let shade = Color(palette.background(for: scheme)[0])
-        return canvasView.overlay {
+        return canvasView().overlay {
             LinearGradient(
                 stops: [
                     .init(color: shade.opacity(0.5), location: 0), .init(color: shade.opacity(0), location: 0.2),
@@ -168,6 +176,15 @@ struct NowPlayingView: View {
                 startPoint: .top, endPoint: .bottom
             )
             .opacity(isCanvasReady ? 1 : 0)
+        }
+    }
+
+    /// Frameless Canvas: the loop is the whole screen, edge to edge, with
+    /// only a gradient shade at the top and bottom so the floating title
+    /// and controls stay readable. No card, no frame.
+    private func framelessCanvas() -> some View {
+        canvasView(fillsScreen: true).overlay {
+            FramelessShade().opacity(isCanvasReady ? 1 : 0)
         }
     }
 
@@ -188,7 +205,7 @@ struct NowPlayingView: View {
         return VStack(spacing: 0) {
             layout {
                 Cover(url: track.artworkURL, isCompact: isCompact, bleed: bleed) {
-                    if canvas?.isTall == false, !isCompact { canvasView }
+                    if canvas?.isTall == false, !isCompact { canvasView() }
                 }
                 .frame(width: isCompact ? 64 : artworkSide, height: isCompact ? 64 : artworkSide)
                 .opacity(hidesCover ? 0 : 1)
@@ -251,12 +268,13 @@ struct NowPlayingView: View {
 }
 
 extension NowPlayingView {
-    /// Frameless: the artwork is the whole screen (see `FramelessArtwork`
-    /// in the background) and every control floats over it on one glass
-    /// card pinned to the bottom.
+    /// Frameless, like Canvas: the artwork (or a real Canvas loop) fills
+    /// the entire screen edge to edge in the background, and the title,
+    /// scrubber and controls float directly over it — no glass card, no
+    /// rounded artwork frame, only the gradient shade behind them.
     fileprivate func framelessColumn(for track: Track) -> some View {
         ZStack {
-            // Gestures live on this clear layer behind the glass card, so
+            // Gestures live on this clear layer behind the controls, so
             // scrubbing the seek bar can never read as a swipe to skip.
             Color.clear
                 .contentShape(.rect)
@@ -276,8 +294,7 @@ extension NowPlayingView {
                         }
                 )
             VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            VStack(spacing: 0) {
+                Spacer(minLength: 0)
                 TrackHeading(track: track, isCompact: false)
                     .frame(height: 64)
                 Spacer().frame(height: 12)
@@ -293,43 +310,51 @@ extension NowPlayingView {
                     .padding(.top, 8)
             }
             .padding(.horizontal, Metrics.margin)
-            .padding(.vertical, 16)
-            .background(.ultraThinMaterial, in: .rect(cornerRadius: 28, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(.primary.opacity(0.12), lineWidth: 0.5)
-            }
-            .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
-            .padding(.horizontal, 12)
             .padding(.bottom, 12)
-            }
+            // White ink over artwork in either appearance, with a soft
+            // shadow so text survives bright covers; the shade does the rest.
+            .environment(\.colorScheme, .dark)
+            .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-/// The cover at full screen, edge to edge with square corners, cropped to
-/// fill rather than squeezed, under a shade that keeps glass controls and
-/// the top buttons readable on any artwork.
+/// The only thing between frameless artwork and its controls: a gradient
+/// shade, darker at the very top (close button, status bar) and through
+/// the bottom third where the title and controls float. The middle of
+/// the artwork stays completely clear, like Canvas.
+private struct FramelessShade: View {
+    var body: some View {
+        LinearGradient(
+            stops: [
+                .init(color: .black.opacity(0.4), location: 0),
+                .init(color: .clear, location: 0.18),
+                .init(color: .clear, location: 0.45),
+                .init(color: .black.opacity(0.55), location: 0.72),
+                .init(color: .black.opacity(0.85), location: 1),
+            ],
+            startPoint: .top, endPoint: .bottom
+        )
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The cover as Canvas: full screen, edge to edge, square corners,
+/// cropped to fill rather than squeezed, under the gradient shade.
+/// A real Canvas loop, when one exists, plays over this (see
+/// `framelessCanvas`), so the artwork is what shows until it is ready
+/// and whenever there is no loop.
 private struct FramelessArtwork: View {
-    let url: URL?
+    let track: Track
 
     var body: some View {
         GeometryReader { proxy in
-            Artwork(url: url, side: max(proxy.size.width, proxy.size.height), hasCorners: false)
+            Artwork(url: track.artworkURL, side: max(proxy.size.width, proxy.size.height), hasCorners: false, track: track)
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black.opacity(0.35), location: 0),
-                            .init(color: .clear, location: 0.25),
-                            .init(color: .clear, location: 0.55),
-                            .init(color: .black.opacity(0.55), location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
+                .overlay { FramelessShade() }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

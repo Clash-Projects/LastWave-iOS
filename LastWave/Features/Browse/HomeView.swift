@@ -14,7 +14,6 @@ struct HomeView: View {
                 let seeds = InfiniteRadio.seeds(liked: services.library.liked, history: services.library.history, on: .now)
                 if !seeds.isEmpty { InfiniteRadio(seeds: seeds).padding(.horizontal, Metrics.margin) }
                 QuickAccess()
-                HomePills()
                 ContinueListening()
                 TopArtistsRow()
                 WrappedTeaser()
@@ -207,51 +206,60 @@ struct InfiniteRadio: View {
     }
 }
 
+/// Apple Music style quick access: one clean grouped card, accent
+/// symbols, counts trailing, inset hairlines — no gradient tiles,
+/// no duplicate chips underneath.
 private struct QuickAccess: View {
     @Environment(AppServices.self) private var services
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat = 132
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ShelfHeader(title: "Quick Access").padding(.horizontal, Metrics.margin)
-            if sizeClass == .regular {
-                tiles(width: nil).padding(.horizontal, Metrics.margin)
-            } else {
-                ScrollView(.horizontal) { tiles(width: width) }
-                    .scrollIndicators(.hidden)
-                    .safeAreaPadding(.horizontal, Metrics.margin)
-            }
-        }
-    }
-
-    private func tiles(width: CGFloat?) -> some View {
         let library = services.library
         let downloaded = services.downloads.items.count(where: { DownloadProgress.isDone($0.state) })
-        return HStack(spacing: 12) {
-            tile("Liked Songs", "heart.fill", .pink, SongTotals.count(library.liked.count), .likedSongs, width)
-            tile("Downloads", "arrow.down", .teal, SongTotals.count(downloaded), .downloads, width)
-            tile("History", "clock.fill", .indigo, library.history.count == 1 ? "1 play" : "\(library.history.count.formatted()) plays", .history, width)
-            tile("Albums", "square.stack.fill", .orange, "\(library.savedAlbums.count.formatted()) saved", .savedAlbums, width)
+        VStack(alignment: .leading, spacing: 10) {
+            ShelfHeader(title: "Quick Access").padding(.horizontal, Metrics.margin)
+            VStack(spacing: 0) {
+                row("Liked Songs", "heart.fill", SongTotals.count(library.liked.count), .likedSongs)
+                hairline
+                row("Downloads", "arrow.down.circle.fill", SongTotals.count(downloaded), .downloads)
+                hairline
+                row("History", "clock.fill", library.history.count == 1 ? "1 play" : "\(library.history.count.formatted()) plays", .history)
+                hairline
+                row("Albums", "square.stack.fill", "\(library.savedAlbums.count.formatted()) saved", .savedAlbums)
+            }
+            .background(Color.waveCard, in: .rect(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, Metrics.margin)
         }
     }
 
-    private func tile(_ title: String, _ symbol: String, _ color: Color, _ detail: String, _ route: Route, _ width: CGFloat?) -> some View {
+    private var hairline: some View {
+        Divider().padding(.leading, 52)
+    }
+
+    private func row(_ title: String, _ symbol: String, _ detail: String, _ route: Route) -> some View {
         NavigationLink(value: route) {
-            VStack(alignment: .leading, spacing: 6) {
-                QuietField(color: color)
-                    .frame(height: 72)
-                    .overlay { Image(systemName: symbol).font(.title2.weight(.semibold)).accessibilityHidden(true) }
-                    .clipShape(.rect(cornerRadius: 10, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.subheadline.weight(.semibold))
-                    Text(detail).font(.footnote).foregroundStyle(Color.waveSecondary)
-                }
-                .lineLimit(1)
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Color.waveAccent)
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(Color.primary)
+                Spacer(minLength: 8)
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.waveSecondary)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.waveSecondary.opacity(0.6))
+                    .accessibilityHidden(true)
             }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 50)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .frame(width: width)
     }
 }
 
@@ -319,26 +327,6 @@ final class HomeModel {
 }
 
 // MARK: - Home 1.5 sections
-
-private struct HomePills: View {
-    @Environment(Navigator.self) private var navigator
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                pill("Liked", "heart.fill", .likedSongs)
-                pill("Downloads", "arrow.down.circle.fill", .downloads)
-                NavigationLink(value: Route.stats) { Label("Wrapped", systemImage: "sparkles") }
-                    .buttonStyle(ChipStyle(isOn: true))
-                pill("History", "clock.fill", .history)
-            }
-        }
-        .scrollIndicators(.hidden)
-        .safeAreaPadding(.horizontal, Metrics.margin)
-    }
-    private func pill(_ title: String, _ symbol: String, _ route: Route) -> some View {
-        NavigationLink(value: route) { Label(title, systemImage: symbol) }.buttonStyle(ChipStyle())
-    }
-}
 
 private struct ContinueListening: View {
     @Environment(AppServices.self) private var services

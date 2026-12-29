@@ -6,9 +6,11 @@ import UIKit
 struct CanvasView: UIViewRepresentable {
     let canvas: CanvasLoop
     let isPlaying: Bool
+    /// Frameless player: even a square loop fills the whole screen, cropped, like Spotify Canvas.
+    var fillsScreen = false
     let onReady: @MainActor () -> Void
 
-    func makeUIView(context: Context) -> LoopView { LoopView(canvas: canvas, onReady: onReady) }
+    func makeUIView(context: Context) -> LoopView { LoopView(canvas: canvas, fillsScreen: fillsScreen, onReady: onReady) }
 
     func updateUIView(_ view: LoopView, context: Context) {
         if isPlaying { view.player.play() } else { view.player.pause() }
@@ -23,7 +25,7 @@ struct CanvasView: UIViewRepresentable {
         private var readiness: NSKeyValueObservation?
         private var endObserver: (any NSObjectProtocol)?
 
-        init(canvas: CanvasLoop, onReady: @escaping @MainActor () -> Void) {
+        init(canvas: CanvasLoop, fillsScreen: Bool = false, onReady: @escaping @MainActor () -> Void) {
             // Decoration must not cost anything in Low Data Mode.
             let asset = AVURLAsset(url: canvas.url, options: [AVURLAssetAllowsConstrainedNetworkAccessKey: false])
             let item = AVPlayerItem(asset: asset)
@@ -37,8 +39,9 @@ struct CanvasView: UIViewRepresentable {
             isUserInteractionEnabled = false
             guard let layer = layer as? AVPlayerLayer else { return }
             layer.player = player
-            // Square loops replace a cover and keep all of it; tall ones fill the screen.
-            layer.videoGravity = canvas.isTall ? .resizeAspectFill : .resize
+            // Square loops replace a cover and keep all of it; tall ones, and
+            // any loop in the frameless player, fill the screen edge to edge.
+            layer.videoGravity = canvas.isTall || fillsScreen ? .resizeAspectFill : .resize
             readiness = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { layer, _ in
                 let isReady = layer.isReadyForDisplay
                 Task { @MainActor in if isReady { onReady() } }
