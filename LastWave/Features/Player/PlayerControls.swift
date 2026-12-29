@@ -615,13 +615,16 @@ struct DownloadProgressButton: View {
         }
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .onChange(of: isDone(state)) { _, done in
-            guard done else { return }
-            justFinished = true
+            guard done else { justFinished = false; return }
+            // Tick is a completion confirmation only: show briefly, then fade
+            // to the subtle downloaded state.
+            withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.7)) { justFinished = true }
             Task {
-                try? await Task.sleep(for: .seconds(1.2))
-                justFinished = false
+                try? await Task.sleep(for: .seconds(1.5))
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { justFinished = false }
             }
         }
+        .onChange(of: track.id) { justFinished = false }
     }
 
     private func isDone(_ state: DownloadItem.State?) -> Bool {
@@ -672,12 +675,21 @@ struct DownloadProgressButton: View {
                     .contentTransition(.numericText())
                     .animation(reduceMotion ? nil : .snappy, value: fraction)
             case .done:
-                Image(systemName: "checkmark")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Color.waveAccent)
-                    .scaleEffect(justFinished && !reduceMotion ? 1.25 : 1)
-                    .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.55), value: justFinished)
-                Circle().strokeBorder(Color.waveAccent.opacity(0.55), lineWidth: 1.6)
+                if justFinished {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Color.waveAccent)
+                        .scaleEffect(reduceMotion ? 1 : 1.15)
+                        .transition(.opacity.combined(with: .scale(scale: 0.7)))
+                    Circle().strokeBorder(Color.waveAccent.opacity(0.55), lineWidth: 1.6)
+                        .transition(.opacity)
+                } else {
+                    // Downloaded, quietly: no tick. Tap still opens Remove Download.
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(Color.primary.opacity(0.45))
+                        .transition(.opacity)
+                }
             case .failed:
                 Image(systemName: "exclamationmark.arrow.circlepath")
                     .font(.system(size: 16, weight: .semibold))

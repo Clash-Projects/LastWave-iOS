@@ -19,8 +19,13 @@ struct TrackRow: View {
     let action: () -> Void
 
     @Environment(AppServices.self) private var services
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var justFinished = false
 
-    private var isCurrent: Bool { services.player.current?.id == track.id }
+    private var isCurrent: Bool
+    private var isDownloaded: Bool {
+        if case .done = services.downloads.state(for: track.id) { true } else { false }
+    } { services.player.current?.id == track.id }
 
     /// Where the title starts: leading padding, the cover or number, the gap.
     private var hairlineInset: CGFloat {
@@ -44,11 +49,8 @@ struct TrackRow: View {
                             if track.isExplicit { ExplicitBadge() }
                         }
                         HStack(spacing: 4) {
-                            if case .done = services.downloads.state(for: track.id) {
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .imageScale(.small)
-                                    .accessibilityLabel("Downloaded")
-                            } else if services.playCache.isCached(track.id) {
+                            if services.playCache.isCached(track.id),
+                               services.downloads.state(for: track.id) == nil {
                                 Image(systemName: "bolt.circle.fill")
                                     .imageScale(.small)
                                     .accessibilityLabel("Cached for offline")
@@ -88,6 +90,16 @@ struct TrackRow: View {
                 .accessibilityHidden(true)
         }
         .contextMenu { TrackMenu(track: track) }
+        .onChange(of: isDownloaded) { _, done in
+            guard done else { justFinished = false; return }
+            // Tick confirms completion, then disappears; no persistent badge.
+            withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.7)) { justFinished = true }
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { justFinished = false }
+            }
+        }
+        .onChange(of: track.id) { justFinished = false }
     }
 
     @ViewBuilder
@@ -119,9 +131,8 @@ struct TrackRow: View {
         }
     }
 
-    /// While a download waits or runs: a small ring and its percent, where
-    /// Apple Music shows them. A finished download keeps its badge in the
-    /// artist line instead.
+    /// While a download waits or runs: a small ring and its percent. On
+    /// completion a tick confirms briefly, then disappears for good.
     @ViewBuilder
     private var downloadProgress: some View {
         switch services.downloads.state(for: track.id) {
@@ -129,6 +140,12 @@ struct TrackRow: View {
             progressRing(fraction, label: "Downloading, \(Int((min(1, max(0, fraction)) * 100).rounded())) percent")
         case .queued:
             progressRing(0, label: "Queued for download")
+        case .done where justFinished:
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.waveAccent)
+                .transition(.opacity.combined(with: .scale(scale: 0.7)))
+                .accessibilityLabel("Downloaded")
         case .done, .failed, nil:
             EmptyView()
         }
