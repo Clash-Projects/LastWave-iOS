@@ -201,19 +201,14 @@ struct NowPlayingView: View {
         // 20 + 38 + 8 + 72 + 4 + 28 + 8 + 44 + 12 bottom = 234, heading 64,
         // spacing 28, top buttons 48.
         let columnWidth = isWide ? min(560, size.height * 0.55) : size.width
-        let artworkSide = max(160, min(columnWidth - Metrics.margin * 2, size.height - 48 - 234 - 64 - 28))
+        let lyricHeight: CGFloat = (!isCompact && panel == nil && services.settings.showsLyricLine) ? 68 : 0
+        let artworkSide = max(160, min(columnWidth - Metrics.margin * 2, size.height - 48 - 234 - 64 - 28 - lyricHeight))
         return VStack(spacing: 0) {
             layout {
                 Cover(url: track.artworkURL, isCompact: isCompact, bleed: bleed) {
                     if canvas?.isTall == false, !isCompact { canvasView() }
                 }
                 .frame(width: isCompact ? 64 : artworkSide, height: isCompact ? 64 : artworkSide)
-                .overlay(alignment: .bottom) {
-                    if !isCompact, panel == nil, services.settings.showsLyricLine {
-                        CurrentLyricLine(track: track)
-                            .padding(12)
-                    }
-                }
                 .opacity(hidesCover ? 0 : 1)
                 .contentShape(.rect)
                 .onTapGesture(count: 2) { toggleLyrics() }
@@ -245,6 +240,15 @@ struct NowPlayingView: View {
             .padding(.horizontal, Metrics.margin)
             .frame(height: isCompact ? 64 : artworkSide + 28 + 64)
             .layoutPriority(1)
+            // Spotify-style lyric card in the column flow, above the
+            // controls. It used to overlay the cover, where tall-Canvas
+            // mode hid it together with the cover (opacity 0).
+            if !isCompact, panel == nil, services.settings.showsLyricLine {
+                CurrentLyricLine(track: track)
+                    .padding(.horizontal, Metrics.margin)
+                    .padding(.top, 12)
+                    .frame(height: 68, alignment: .top)
+            }
             if let panel {
                 PlayerPanel(panel: panel, track: track)
                     .frame(maxHeight: .infinity)

@@ -513,7 +513,7 @@ struct LyricsGlow: View {
 
 /// Spotify-style: the one line being sung, on the player itself. It
 /// follows the song, and tapping it opens the full lyrics panel.
-/// Only timed lyrics can do this; without them it shows nothing.
+/// Timed lyrics preferred; plain lyrics are spread over the song.
 struct CurrentLyricLine: View {
     let track: Track
 
@@ -521,17 +521,80 @@ struct CurrentLyricLine: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lines: [LyricLine] = []
+    @State private var isLoading = true
 
     var body: some View {
+        // The card itself is always in the hierarchy while loading, so the
+        // fetch task below reliably runs the moment the player opens (an
+        // empty conditional Group could leave it unstarted) and Boss sees
+        // the Spotify-style card straight away, not after a silent fetch.
         Group {
-            if !lines.isEmpty { card }
+            if !lines.isEmpty {
+                card
+            } else if isLoading {
+                loadingCard
+            }
         }
-        .task(id: track.id) {
-            lines = []
-            let lyrics = try? await services.lyrics.lyrics(for: track)
-            guard !Task.isCancelled, let lyrics, lyrics.sync != .none else { return }
-            lines = lyrics.lines.filter { !$0.text.isEmpty }
+        .task(id: track.id) { await load() }
+    }
+
+    private func load() async {
+        lines = []
+        isLoading = true
+        defer { if !Task.isCancelled { isLoading = false } }
+        var plain: Lyrics?
+        if let found = try? await services.lyrics.lyrics(for: track), !found.lines.isEmpty {
+            if found.sync != .none {
+                lines = found.lines.filter { !$0.text.isEmpty }
+                return
+            }
+            plain = found
         }
+        // Auto sources only try LastWave + LRCLIB, and plain lyrics there
+        // used to hide the card entirely. Ask the timed sources directly
+        // before giving up on a synced line.
+        for source in [LyricsSource.appleMusic, .betterLyrics, .lyricsPlus, .syllableSync, .youTubeMusic] {
+            if Task.isCancelled { return }
+            if let found = try? await services.lyrics.lyrics(for: track, from: source),
+               found.sync != .none, !found.lines.isEmpty {
+                lines = found.lines.filter { !$0.text.isEmpty }
+                return
+            }
+        }
+        // Only plain lyrics anywhere: spread the lines over the song so
+        // the card still follows playback approximately, Spotify-style,
+        // instead of never appearing.
+        if let plain {
+            let sung = plain.lines.filter { !$0.text.isEmpty }
+            let total = max(track.duration ?? services.player.duration, 1)
+            let step = total / Double(max(sung.count, 1))
+            lines = sung.enumerated().map { index, line in
+                var line = line
+                line.id = index
+                line.start = Double(index) * step
+                line.end = Double(index + 1) * step
+                return line
+            }
+        }
+    }
+
+    private var loadingCard: some View {
+        HStack(spacing: 10) {
+            ProgressView()
+            Text("Lyrics")
+                .font(.title3.weight(.bold))
+                .opacity(0.7)
+            Spacer(minLength: 0)
+            Image(systemName: "quote.bubble.fill")
+                .font(.subheadline.weight(.semibold))
+                .opacity(0.7)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .background(.ultraThinMaterial, in: .rect(cornerRadius: 16, style: .continuous))
+        .accessibilityLabel("Loading lyrics")
     }
 
     private var card: some View {
