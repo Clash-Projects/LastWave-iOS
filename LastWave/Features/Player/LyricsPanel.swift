@@ -559,7 +559,7 @@ struct CurrentLyricLine: View {
             let current = focus.flatMap { id in lines.first { $0.id == id } } ?? lines.first
             if let current {
                 words(of: current, at: time, upcoming: focus == nil)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.custom("SnellRoundhand-Bold", size: 19))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
