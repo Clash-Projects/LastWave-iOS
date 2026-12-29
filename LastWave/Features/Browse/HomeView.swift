@@ -148,6 +148,23 @@ private struct HomeHeader: View {
                 }
                 .buttonStyle(WaveCardStyle())
                 .accessibilityLabel("Profile and Settings")
+                // Long-press the avatar to switch theme from Home: one tap
+                // per theme, applied instantly with the app-wide crossfade.
+                .contextMenu {
+                    Menu("Colour Theme") {
+                        ForEach(WaveTheme.allCases) { theme in
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.45)) { WaveTheme.apply(theme) }
+                            } label: {
+                                Label(theme.title, systemImage: theme == WaveTheme.current ? "checkmark" : theme.symbol)
+                            }
+                        }
+                        Divider()
+                        Button("Match App Icon") {
+                            withAnimation(.easeInOut(duration: 0.45)) { WaveTheme.followIcon() }
+                        }
+                    }
+                }
             }
             EditorialHairline()
         }

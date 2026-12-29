@@ -158,5 +158,6 @@ enum SettingsSnapshot {
             else if let double = Double(value), ["crossfade", "vocalCut", "stereoWidth"].contains(key) { store.set(double, forKey: key) }
             else { store.set(value, forKey: key) }
         }
+        WaveTheme.reload()
     }
 }

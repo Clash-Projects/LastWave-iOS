@@ -23,6 +23,11 @@ struct LastWaveApp: App {
                 .environment(services)
                 .preferredColorScheme(services.settings.appearance.colorScheme)
                 .tint(Color.waveAccent)
+                // Theme/accent taps crossfade the whole app instead of
+                // snapping: colours are cached values, so this animates
+                // colour changes only, with no rebuild storm behind it.
+                .animation(.easeInOut(duration: 0.45), value: colorTheme)
+                .animation(.easeInOut(duration: 0.45), value: accentTheme)
         }
     }
 }

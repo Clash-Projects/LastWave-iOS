@@ -88,7 +88,7 @@ struct AppIconPicker: View {
     private func choose(_ icon: AppIcon) {
         // The accent theme applies even if the icon itself cannot switch, when linked.
         if services.settings.iconThemeLinked {
-            UserDefaults.standard.set(icon.theme.rawValue, forKey: AccentTheme.defaultsKey)
+            WaveTheme.setAccent(icon.theme)
         }
         guard icon.alternateName != current else { return }
         guard UIApplication.shared.supportsAlternateIcons else {

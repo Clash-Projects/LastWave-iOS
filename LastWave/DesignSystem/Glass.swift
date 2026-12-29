@@ -74,6 +74,10 @@ struct ThemeBackdrop: View {
         .frame(height: height)
         .frame(maxWidth: .infinity)
         .clipped()
+        // Rasterise the blurred orbs once; the drift then only moves a
+        // finished bitmap instead of re-blurring 300pt circles every frame
+        // on every tab, and a theme change re-renders it exactly once.
+        .drawingGroup()
         .mask {
             LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom)
         }

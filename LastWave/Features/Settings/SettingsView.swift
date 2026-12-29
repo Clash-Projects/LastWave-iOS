@@ -201,7 +201,6 @@ struct SettingsFolderView: View {
         BackupGroup()
     }
 
-    @ViewBuilder
     private func appearance(settings: AppSettings) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("THEME")
@@ -212,45 +211,8 @@ struct SettingsFolderView: View {
             WaveSegments(options: AppearanceMode.allCases, selection: Binding(get: { settings.appearance }, set: { settings.appearance = $0 })) { $0.rawValue.capitalized }
         }
         ThemePickerGroup(settings: settings)
-        AppleGroup(title: "Accent", footer: "Accent colours are curated per icon colour. Turn off the link to pick an accent independently of the app icon. Picking a colour theme above unlinks the accent from the icon.") {
-            Toggle("Link Accent to App Icon", isOn: Binding(
-                get: { settings.iconThemeLinked },
-                set: { linked in
-                    settings.iconThemeLinked = linked
-                    if linked { UserDefaults.standard.removeObject(forKey: WaveTheme.defaultsKey) }
-                }
-            )).waveToggle()
-            if !settings.iconThemeLinked {
-                ValueRow(title: "Accent Colour") {
-                    Menu {
-                        Picker("Accent Colour", selection: Binding(
-                            get: { AccentTheme.current },
-                            set: { UserDefaults.standard.set($0.rawValue, forKey: AccentTheme.defaultsKey); UserDefaults.standard.removeObject(forKey: WaveTheme.defaultsKey) }
-                        )) {
-                            ForEach(AccentTheme.allCases) { Text($0.title).tag($0) }
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(AccentTheme.current.title)
-                            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-                        }
-                        .foregroundStyle(Color.waveSecondary)
-                    }
-                }
-            }
-            ValueRow(title: "Accent Intensity") {
-                Menu {
-                    Picker("Accent Intensity", selection: Binding(get: { settings.accentIntensity }, set: { settings.accentIntensity = $0 })) {
-                        ForEach(AccentIntensity.allCases) { Text($0.title).tag($0) }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(settings.accentIntensity.title)
-                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-                    }
-                    .foregroundStyle(Color.waveSecondary)
-                }
-            }
+        AppleGroup(title: "Accent Intensity", footer: "How strong the theme colour reads. The colour itself comes from the theme above — one place, one tap. Long-press your avatar on Home to switch themes from anywhere.") {
+            WaveSegments(options: AccentIntensity.allCases, selection: Binding(get: { settings.accentIntensity }, set: { settings.accentIntensity = $0 })) { $0.title }
         }
         AppleGroup(title: "Player", footer: "Frameless is like Canvas: the artwork, or a real Canvas loop when one exists, fills the whole screen edge to edge and the title and controls float directly over it. Hide Status Bar removes the clock, signal and battery icons in the player for true fullscreen. Cover Motion drifts the artwork slowly when no real Canvas loop exists.") {
             Toggle("Frameless Player", isOn: Binding(get: { settings.framelessPlayer }, set: { settings.framelessPlayer = $0 })).waveToggle()
@@ -465,65 +427,149 @@ private struct AppleGroupRows: _VariadicView_MultiViewRoot {
 }
 
 
-/// Colour themes for the whole app: preview swatch, name, check on the
-/// current one. Picking one applies instantly everywhere — accent,
-/// gradients, glass and page surfaces — and unlinks the accent from the
-/// app icon so the choice sticks.
+/// Colour themes, redefined: one horizontal strip of live preview cards.
+/// Each card is a miniature of the app in that theme (page, card, accent
+/// pill, text lines); one tap applies it instantly to the whole app —
+/// including this page, which is the real preview — with a crossfade and
+/// a haptic. No link toggles, no separate accent menu to fight it.
 private struct ThemePickerGroup: View {
     let settings: AppSettings
     @Environment(\.colorScheme) private var scheme
     @AppStorage(WaveTheme.defaultsKey) private var pickedTheme = ""
+    @State private var taps = 0
 
     private var current: WaveTheme { WaveTheme.current }
+    private var followsIcon: Bool { pickedTheme.isEmpty }
 
     var body: some View {
-        AppleGroup(title: "Colour Theme", footer: "Themes recolour the whole app: accent, gradients, glass and backgrounds. Curated and muted in both light and dark.") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 12)], spacing: 14) {
-                ForEach(WaveTheme.allCases) { theme in
-                    Button {
-                        withAnimation(.snappy) {
-                            pickedTheme = theme.rawValue
-                            settings.iconThemeLinked = false
-                        }
-                    } label: {
-                        VStack(spacing: 6) {
-                            ZStack {
-                                Circle().fill(theme.swatch(scheme: scheme))
-                                Image(systemName: theme.symbol)
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.92))
-                                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-                                    .accessibilityHidden(true)
-                            }
-                            .frame(width: 52, height: 52)
-                            .overlay {
-                                Circle().strokeBorder(
-                                    theme == current ? Color.waveAccent : Color.primary.opacity(0.10),
-                                    lineWidth: theme == current ? 2.5 : 0.5)
-                            }
-                            .overlay(alignment: .topTrailing) {
-                                if theme == current {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.footnote.weight(.bold))
-                                        .foregroundStyle(Color.waveAccent)
-                                        .background(Circle().fill(Color.waveBackground))
-                                        .accessibilityHidden(true)
-                                }
-                            }
-                            Text(theme.title)
-                                .font(.caption.weight(theme == current ? .semibold : .regular))
-                                .foregroundStyle(theme == current ? Color.primary : Color.waveSecondary)
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(theme.title) theme")
-                    .accessibilityAddTraits(theme == current ? .isSelected : [])
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("COLOUR THEME")
+                    .font(.footnote)
+                    .foregroundStyle(Color.waveSecondary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Text(followsIcon ? "\(current.title) · from icon" : current.title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.waveAccent)
             }
-            .padding(.vertical, 6)
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 12) {
+                    ForEach(WaveTheme.allCases) { theme in
+                        ThemePreviewCard(theme: theme, scheme: scheme, isCurrent: theme == current) {
+                            guard theme != current || followsIcon else { return }
+                            taps += 1
+                            settings.iconThemeLinked = false
+                            withAnimation(.easeInOut(duration: 0.45)) { WaveTheme.apply(theme) }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .sensoryFeedback(.selection, trigger: taps)
+
+            HStack(spacing: 8) {
+                Button {
+                    taps += 1
+                    settings.iconThemeLinked = true
+                    withAnimation(.easeInOut(duration: 0.45)) { WaveTheme.followIcon() }
+                } label: {
+                    Label(followsIcon ? "Matching App Icon" : "Match App Icon",
+                          systemImage: followsIcon ? "checkmark.circle.fill" : "app.badge")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(Color.waveControl, in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(followsIcon ? Color.waveAccent : Color.primary)
+                Text("Tap a card — the whole app changes instantly.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.waveSecondary)
+            }
+            .padding(.horizontal, 16)
         }
+    }
+}
+
+/// A miniature app screen in one theme: page tint, hero gradient, card,
+/// accent pill and text lines, so the choice reads at a glance.
+private struct ThemePreviewCard: View {
+    let theme: WaveTheme
+    let scheme: ColorScheme
+    let isCurrent: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    theme.preview(\.background, scheme: scheme)
+                    LinearGradient(
+                        colors: [theme.preview(\.accent, scheme: scheme).opacity(scheme == .dark ? 0.55 : 0.38),
+                                 theme.preview(\.glassTint, scheme: scheme).opacity(0.7),
+                                 .clear],
+                        startPoint: .topLeading, endPoint: .bottom)
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 6) {
+                            Image(systemName: theme.symbol)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(theme.preview(\.onAccent, scheme: scheme))
+                                .frame(width: 22, height: 22)
+                                .background(theme.preview(\.accent, scheme: scheme), in: .rect(cornerRadius: 6, style: .continuous))
+                            Capsule().fill(Color.primary.opacity(0.75)).frame(width: 34, height: 7)
+                            Spacer(minLength: 0)
+                            if isCurrent {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(theme.preview(\.accent, scheme: scheme))
+                            }
+                        }
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(theme.preview(\.card, scheme: scheme))
+                            .frame(height: 34)
+                            .overlay(alignment: .leading) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Capsule().fill(Color.primary.opacity(0.65)).frame(width: 52, height: 6)
+                                    Capsule().fill(Color.primary.opacity(0.35)).frame(width: 36, height: 5)
+                                }
+                                .padding(.leading, 8)
+                            }
+                        Capsule()
+                            .fill(LinearGradient(colors: [theme.preview(\.accent, scheme: scheme),
+                                                          theme.preview(\.gradientEnd, scheme: scheme)],
+                                                 startPoint: .leading, endPoint: .trailing))
+                            .frame(width: 56, height: 16)
+                            .overlay {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 7, weight: .bold))
+                                    .foregroundStyle(theme.preview(\.onAccent, scheme: scheme))
+                            }
+                    }
+                    .padding(10)
+                }
+                .frame(width: 118, height: 104)
+                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(isCurrent ? Color.waveAccent : Color.primary.opacity(0.10),
+                                      lineWidth: isCurrent ? 2.5 : 0.5)
+                }
+                Text(theme.title)
+                    .font(.subheadline.weight(isCurrent ? .bold : .medium))
+                    .foregroundStyle(isCurrent ? Color.primary : Color.waveSecondary)
+                    .padding(.top, 7)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(isCurrent ? 1 : 0.97)
+        .animation(.snappy(duration: 0.3), value: isCurrent)
+        .accessibilityLabel("\(theme.title) theme")
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }

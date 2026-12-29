@@ -10,9 +10,7 @@ enum AccentTheme: String, CaseIterable, Identifiable {
 
     static let defaultsKey = "accentTheme"
 
-    static var current: AccentTheme {
-        AccentTheme(rawValue: UserDefaults.standard.string(forKey: defaultsKey) ?? "") ?? .neutral
-    }
+    static var current: AccentTheme { WaveThemeEngine.shared.accent }
 
     /// Curated accent per icon colour: deep and muted, never the raw icon
     /// colour. Every pair keeps >= 4.9:1 contrast as text on the background
@@ -103,11 +101,40 @@ enum WaveTheme: String, CaseIterable, Identifiable {
     }
 
     /// The explicit pick, or the theme matching the current icon accent.
-    static var current: WaveTheme {
-        if let picked = WaveTheme(rawValue: UserDefaults.standard.string(forKey: defaultsKey) ?? "") {
-            return picked
+    /// Cached in the engine: reading this never touches UserDefaults.
+    static var current: WaveTheme { WaveThemeEngine.shared.theme }
+
+    /// One-tap apply: cache first (so the very next render is already the
+    /// new theme), then persist. Call inside `withAnimation` for the
+    /// crossfade; the root also animates on the persisted value.
+    static func apply(_ theme: WaveTheme) { WaveThemeEngine.shared.apply(theme) }
+
+    /// Back to following the app-icon accent.
+    static func followIcon() { WaveThemeEngine.shared.followIcon() }
+
+    /// Icon/accent changed underneath us: re-derive without a relaunch.
+    static func setAccent(_ accent: AccentTheme) { WaveThemeEngine.shared.setAccent(accent) }
+
+    static func setIntensity(_ intensity: AccentIntensity) { WaveThemeEngine.shared.setIntensity(intensity) }
+
+    /// Re-read persisted values (backup restore writes them directly).
+    static func reload() { WaveThemeEngine.shared.reload() }
+
+    var matchingAccent: AccentTheme {
+        switch self {
+        case .graphite: .neutral
+        case .midnight, .ocean: .blue
+        case .sunset, .amber: .orange
+        case .forest: .green
+        case .rose: .pink
+        case .violet: .purple
+        case .crimson: .red
+        case .teal: .teal
         }
-        return switch AccentTheme.current {
+    }
+
+    static func following(_ accent: AccentTheme) -> WaveTheme {
+        switch accent {
         case .neutral: .graphite
         case .green: .forest
         case .red: .crimson
@@ -180,6 +207,12 @@ enum WaveTheme: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Concrete preview colour for picker cards, in a given appearance.
+    func preview(_ keyPath: KeyPath<Palette, (light: UInt32, dark: UInt32)>, scheme: ColorScheme) -> Color {
+        let pair = palette[keyPath: keyPath]
+        return Color(uiColor: UIColor(hex: scheme == .dark ? pair.dark : pair.light))
+    }
+
     /// Preview gradient for the Appearance picker, in the current appearance.
     func swatch(scheme: ColorScheme) -> LinearGradient {
         let pick: ((light: UInt32, dark: UInt32)) -> Color = {
@@ -191,45 +224,23 @@ enum WaveTheme: String, CaseIterable, Identifiable {
     }
 }
 
-/// LastWave's surfaces, all following the chosen `WaveTheme`.
+/// LastWave's surfaces, all following the chosen `WaveTheme`. Every value
+/// is a pre-built, cached `Color` from the engine — a render pass does no
+/// UserDefaults reads, no palette switches and no UIColor construction,
+/// however many rows are on screen.
 extension Color {
-    /// Page background, tinted by the chosen colour theme.
-    static var waveBackground: Color {
-        let c = WaveTheme.current.palette.background
-        return Color(light: c.light, dark: c.dark)
-    }
-    static var waveCard: Color {
-        let c = WaveTheme.current.palette.card
-        return Color(light: c.light, dark: c.dark)
-    }
+    static var waveBackground: Color { WaveThemeEngine.shared.colors.background }
+    static var waveCard: Color { WaveThemeEngine.shared.colors.card }
     /// Controls and chips, on the background or on a card.
-    static var waveControl: Color {
-        let c = WaveTheme.current.palette.control
-        return Color(light: c.light, dark: c.dark)
-    }
+    static var waveControl: Color { WaveThemeEngine.shared.colors.control }
     /// The themed accent: near black/white by default, the theme colour when themed.
-    static var waveAccent: Color {
-        let accent = WaveTheme.current.palette.accent
-        return Color(light: accent.light, dark: accent.dark, saturation: AccentIntensity.current.saturation)
-    }
+    static var waveAccent: Color { WaveThemeEngine.shared.colors.accent }
     /// Accent gradient for prominent fills and hero surfaces.
-    static var waveAccentGradient: LinearGradient {
-        let theme = WaveTheme.current.palette
-        return LinearGradient(
-            colors: [Color(light: theme.accent.light, dark: theme.accent.dark, saturation: AccentIntensity.current.saturation),
-                     Color(light: theme.gradientEnd.light, dark: theme.gradientEnd.dark, saturation: AccentIntensity.current.saturation)],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
+    static var waveAccentGradient: LinearGradient { WaveThemeEngine.shared.colors.gradient }
     /// Soft themed tint behind glass cards and banners.
-    static var waveGlassTint: Color {
-        let tint = WaveTheme.current.palette.glassTint
-        return Color(light: tint.light, dark: tint.dark)
-    }
+    static var waveGlassTint: Color { WaveThemeEngine.shared.colors.glassTint }
     /// Text and symbols on `waveAccent`.
-    static var waveOnAccent: Color {
-        let onAccent = WaveTheme.current.palette.onAccent
-        return Color(light: onAccent.light, dark: onAccent.dark)
-    }
+    static var waveOnAccent: Color { WaveThemeEngine.shared.colors.onAccent }
 
     init(light: UInt32, dark: UInt32) {
         self.init(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? dark : light) })
@@ -242,10 +253,104 @@ extension Color {
     }
 }
 
-extension AccentIntensity {
-    static var current: AccentIntensity {
-        AccentIntensity(rawValue: UserDefaults.standard.string(forKey: "accentIntensity") ?? "") ?? .balanced
+/// The theme engine: resolves the current theme ONCE and hands out cached
+/// colours. Before this, every `Color.wave*` access re-read UserDefaults,
+/// re-ran the palette switch and built a fresh dynamic UIColor — hundreds
+/// of times per render pass — and a theme tap invalidated the whole app
+/// with no animation, so switching felt hard, laggy and abrupt.
+final class WaveThemeEngine: @unchecked Sendable {
+    static let shared = WaveThemeEngine()
+
+    struct Colors {
+        var background, card, control, accent, glassTint, onAccent: Color
+        var gradient: LinearGradient
     }
+
+    private let lock = NSLock()
+    private var _theme: WaveTheme
+    private var _accent: AccentTheme
+    private var _intensity: AccentIntensity
+    private var _colors: Colors
+
+    private init() {
+        let defaults = UserDefaults.standard
+        _accent = AccentTheme(rawValue: defaults.string(forKey: AccentTheme.defaultsKey) ?? "") ?? .neutral
+        _intensity = AccentIntensity(rawValue: defaults.string(forKey: "accentIntensity") ?? "") ?? .balanced
+        _theme = WaveTheme(rawValue: defaults.string(forKey: WaveTheme.defaultsKey) ?? "")
+            ?? WaveTheme.following(_accent)
+        _colors = Self.resolve(_theme, intensity: _intensity)
+    }
+
+    var theme: WaveTheme { lock.withLock { _theme } }
+    var accent: AccentTheme { lock.withLock { _accent } }
+    var intensity: AccentIntensity { lock.withLock { _intensity } }
+    var colors: Colors { lock.withLock { _colors } }
+
+    func apply(_ theme: WaveTheme) {
+        lock.withLock {
+            _theme = theme
+            _colors = Self.resolve(theme, intensity: _intensity)
+        }
+        UserDefaults.standard.set(theme.rawValue, forKey: WaveTheme.defaultsKey)
+    }
+
+    func followIcon() {
+        lock.withLock {
+            _theme = WaveTheme.following(_accent)
+            _colors = Self.resolve(_theme, intensity: _intensity)
+        }
+        UserDefaults.standard.removeObject(forKey: WaveTheme.defaultsKey)
+    }
+
+    func setAccent(_ accent: AccentTheme) {
+        lock.withLock {
+            _accent = accent
+            // Only re-derive when no explicit theme is picked.
+            if UserDefaults.standard.string(forKey: WaveTheme.defaultsKey) == nil {
+                _theme = WaveTheme.following(accent)
+                _colors = Self.resolve(_theme, intensity: _intensity)
+            }
+        }
+        UserDefaults.standard.set(accent.rawValue, forKey: AccentTheme.defaultsKey)
+    }
+
+    func setIntensity(_ intensity: AccentIntensity) {
+        lock.withLock {
+            _intensity = intensity
+            _colors = Self.resolve(_theme, intensity: intensity)
+        }
+    }
+
+    func reload() {
+        let defaults = UserDefaults.standard
+        lock.withLock {
+            _accent = AccentTheme(rawValue: defaults.string(forKey: AccentTheme.defaultsKey) ?? "") ?? .neutral
+            _intensity = AccentIntensity(rawValue: defaults.string(forKey: "accentIntensity") ?? "") ?? .balanced
+            _theme = WaveTheme(rawValue: defaults.string(forKey: WaveTheme.defaultsKey) ?? "")
+                ?? WaveTheme.following(_accent)
+            _colors = Self.resolve(_theme, intensity: _intensity)
+        }
+    }
+
+    private static func resolve(_ theme: WaveTheme, intensity: AccentIntensity) -> Colors {
+        let p = theme.palette
+        let saturation = intensity.saturation
+        return Colors(
+            background: Color(light: p.background.light, dark: p.background.dark),
+            card: Color(light: p.card.light, dark: p.card.dark),
+            control: Color(light: p.control.light, dark: p.control.dark),
+            accent: Color(light: p.accent.light, dark: p.accent.dark, saturation: saturation),
+            glassTint: Color(light: p.glassTint.light, dark: p.glassTint.dark),
+            onAccent: Color(light: p.onAccent.light, dark: p.onAccent.dark),
+            gradient: LinearGradient(
+                colors: [Color(light: p.accent.light, dark: p.accent.dark, saturation: saturation),
+                         Color(light: p.gradientEnd.light, dark: p.gradientEnd.dark, saturation: saturation)],
+                startPoint: .topLeading, endPoint: .bottomTrailing))
+    }
+}
+
+extension AccentIntensity {
+    static var current: AccentIntensity { WaveThemeEngine.shared.intensity }
 }
 
 private extension UIColor {

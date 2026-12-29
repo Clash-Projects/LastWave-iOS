@@ -74,7 +74,7 @@ enum ProfileSource: String, CaseIterable, Sendable {
 @Observable
 final class AppSettings {
     var appearance: AppearanceMode { didSet { store.set(appearance.rawValue, forKey: "appearance") } }
-    var accentIntensity: AccentIntensity { didSet { store.set(accentIntensity.rawValue, forKey: "accentIntensity") } }
+    var accentIntensity: AccentIntensity { didSet { store.set(accentIntensity.rawValue, forKey: "accentIntensity"); WaveTheme.setIntensity(accentIntensity) } }
     /// Picking an app icon also sets the accent theme.
     var iconThemeLinked: Bool { didSet { store.set(iconThemeLinked, forKey: "iconThemeLinked") } }
     var artworkCorner: ArtworkCorner { didSet { store.set(artworkCorner.rawValue, forKey: "artworkCorner") } }
