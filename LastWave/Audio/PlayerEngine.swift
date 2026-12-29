@@ -50,6 +50,10 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private var coverSearches: Set<QueueEntry.ID> = []
     /// Tempo/key/energy heard per song, for Smart Arrange.
     @ObservationIgnored private var facts: [Track.ID: TrackFacts] = [:]
+    /// Loudness correction in dB measured from the audio itself, per song,
+    /// for streams that carry none (addons, downloads, cache).
+    @ObservationIgnored private var measuredGain: [Track.ID: Double] = [:]
+    @ObservationIgnored private var measuringGain: Set<Track.ID> = []
     @ObservationIgnored private var arrangeTask: Task<Void, Never>?
     @ObservationIgnored private var arrangeSignature = "" 
 
@@ -462,6 +466,7 @@ final class PlayerEngine: PlayerControlling {
     private func install(_ prepared: PreparedSong) {
         song = prepared
         schedulePlayCache(prepared)
+        measureLoudness(of: prepared)
         applySound()
         if position > 0.5 {
             pendingSeek = position
@@ -481,6 +486,7 @@ final class PlayerEngine: PlayerControlling {
         resetQualityOverrideIfStale()
         song = prepared
         schedulePlayCache(prepared)
+        measureLoudness(of: prepared)
         upcoming = nil
         forgetPlan()
         suspect = nil
@@ -543,6 +549,7 @@ final class PlayerEngine: PlayerControlling {
                 return
             }
             upcoming = prepared
+            measureLoudness(of: prepared)
             applySound()
             if mixes(into: target) { load(deckWith: prepared) } else { player.insert(prepared.item, after: nil) }
         })
@@ -607,6 +614,7 @@ final class PlayerEngine: PlayerControlling {
         guard let samples = try? await SongListener.samples(of: song, in: range) else { return nil }
         let start = range.lowerBound
         guard let analysis = await Task.detached(priority: .utility) { SongAnalyzer.analyze(samples, from: start) }.value else { return nil }
+        if let loudness = analysis.integratedLoudness { measuredGain[entry.track.id] = Self.gain(forLoudness: loudness) }
         return TrackFacts(
             bpm: analysis.grid.map { $0.confidence >= 0.3 ? $0.bpm : nil } ?? nil,
             key: analysis.key,
@@ -958,11 +966,53 @@ final class PlayerEngine: PlayerControlling {
 
     // MARK: Settings and system
 
+    // MARK: Loudness normalization
+
+    /// Correction for one song: the stream's own figure when it has one
+    /// (YouTube), else the one measured from its audio, plus the level the
+    /// listener picked. Clamped so a quiet song is lifted, never blasted.
+    private func loudnessGain(for song: PreparedSong) -> Double {
+        guard settings.normalizeLoudness else { return 0 }
+        let base = song.stream.gain ?? measuredGain[song.trackID] ?? 0
+        return min(max(base + settings.loudnessLevel.offset, -16), 6)
+    }
+
+    /// Gain that brings measured loudness to the shared target. RMS of a
+    /// loud master sits near -9 dBFS, a quiet one near -18; -12 is between.
+    private static func gain(forLoudness loudness: Double) -> Double {
+        min(max(-12 - loudness, -10), 6)
+    }
+
+    /// Streams without a loudness figure get measured once, from their
+    /// opening, in the background; the correction fades in via `applySound`
+    /// when it lands, and is remembered for the rest of the session.
+    private func measureLoudness(of prepared: PreparedSong) {
+        // HLS/Atmos are rendered by the system; no gain can reach them.
+        if case .hls = prepared.stream.source { return }
+        guard settings.normalizeLoudness, !prepared.stream.quality.isAtmos, prepared.stream.gain == nil,
+              measuredGain[prepared.trackID] == nil, !measuringGain.contains(prepared.trackID),
+              let entry = list.entries.first(where: { $0.id == prepared.entryID }),
+              entry.track.podcast == nil else { return }
+        let duration = Self.duration(of: prepared.stream, track: entry.track, item: prepared.item.duration.seconds)
+        guard duration >= 20 else { return }
+        measuringGain.insert(prepared.trackID)
+        let trackID = prepared.trackID
+        let song = SongListener.Song(track: entry.track, source: prepared.stream.source, media: prepared.media, duration: duration)
+        Task(priority: .utility) { [weak self] in
+            defer { self?.measuringGain.remove(trackID) }
+            guard let samples = try? await SongListener.samples(of: song, in: 0...min(45, duration)),
+                  let analysis = await Task.detached(priority: .utility, operation: { SongAnalyzer.analyze(samples, from: 0) }).value,
+                  let loudness = analysis.integratedLoudness, let self else { return }
+            measuredGain[trackID] = Self.gain(forLoudness: loudness)
+            applySound()
+        }
+    }
+
     private func applySound() {
         applyHeadphoneProfileIfRouteChanged()
         let headphones = SystemControls.headphones.flatMap { settings.headphones[$0] }
         for song in [song, upcoming].compactMap(\.self) {
-            song.equalizer.set(settings.equalizer, headphones: headphones, trackGain: settings.normalizeLoudness ? song.stream.gain ?? 0 : 0, vocalCut: settings.vocalCut, stereoWidth: settings.stereoWidth)
+            song.equalizer.set(settings.equalizer, headphones: headphones, trackGain: loudnessGain(for: song), vocalCut: settings.vocalCut, stereoWidth: settings.stereoWidth)
         }
     }
 
@@ -980,7 +1030,7 @@ final class PlayerEngine: PlayerControlling {
 
     private func watch() {
         withObservationTracking {
-            _ = (settings.equalizer, settings.headphones, settings.normalizeLoudness, settings.autoplay, settings.transition, settings.vocalCut, settings.stereoWidth, settings.smartArrange, settings.automixIntensity)
+            _ = (settings.equalizer, settings.headphones, settings.normalizeLoudness, settings.loudnessLevel, settings.autoplay, settings.transition, settings.vocalCut, settings.stereoWidth, settings.smartArrange, settings.automixIntensity)
             _ = list.current.map { library.isLiked($0.track.id) }
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in

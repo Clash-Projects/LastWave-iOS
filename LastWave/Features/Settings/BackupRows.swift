@@ -132,7 +132,7 @@ enum SettingsSnapshot {
     static let keys = [
         "appearance", "wifiQuality", "cellularQuality", "downloadQuality", "downloadsOnCellular",
         "smartCacheEnabled", "smartCacheCapMB", "playCacheEnabled", "playCacheCapMB", "autoplay", "transition", "crossfade",
-        "matchesBeats", "automixIntensity", "normalizeLoudness", "showRomanizedLyrics",
+        "matchesBeats", "automixIntensity", "normalizeLoudness", "loudnessLevel", "showRomanizedLyrics",
         "translatesLyrics", "lyricsLanguage", "showsCanvas", "canvasMotion", "gesturePlayer",
         "vocalCut", "stereoWidth", "liveActivities", "headphoneAutoApply",
         "accentIntensity", "iconThemeLinked", "artworkCorner", "playerBackground", "tabBarLabels", "reduceTransparency",

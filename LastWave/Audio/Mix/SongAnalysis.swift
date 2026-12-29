@@ -71,6 +71,9 @@ struct SongAnalysis: Equatable, Sendable {
     /// `energyStart` is when the first value begins. Empty when nobody listened.
     var energy: [Double] = []
     var energyStart: TimeInterval = 0
+    /// Gated RMS loudness of the heard stretch, in dBFS (0 is full scale).
+    /// Absolute, unlike `energy`, so songs can be level-matched. Nil when silent.
+    var integratedLoudness: Double? = nil
 
     /// How loud the song is there, or nil when nobody listened.
     func energy(at time: TimeInterval) -> Double? {
@@ -133,6 +136,7 @@ enum SongAnalyzer {
         var analysis = SongAnalysis(range: start...(start + Double(samples.count) / sampleRate))
         if let first = level.first, let last = level.last { analysis.audible = time(first)...time(last) }
         analysis.energy = energyProfile(onsets.level)
+        analysis.integratedLoudness = integratedLoudness(of: samples)
         analysis.energyStart = start
         analysis.startsCold = level.startsCold
         analysis.ending = level.fadeStart.map { .fadeOut(from: time($0)) } ?? (level.endsCold ? .cold : .natural)
@@ -145,6 +149,25 @@ enum SongAnalyzer {
         analysis.key = key(of: samples)
         if let grid = analysis.grid { analysis.sections = sections(on: grid, level: onsets.level, first: time(0), last: time(onsets.level.count - 1)) }
         return analysis
+    }
+
+    /// RMS loudness in dBFS over half-second blocks, ignoring silence and
+    /// blocks far below the loudest (intros, breakdowns), so one quiet
+    /// passage does not make the whole song count as quiet.
+    private static func integratedLoudness(of samples: [Float]) -> Double? {
+        let block = max(1, Int(sampleRate / 2))
+        var powers: [Double] = []
+        for offset in stride(from: 0, to: samples.count, by: block) {
+            let part = samples[offset..<min(offset + block, samples.count)]
+            guard part.count >= block / 2 else { continue }
+            powers.append(Double(vDSP.meanSquare(part)))
+        }
+        guard let loudest = powers.max(), loudest > 1e-9 else { return nil }
+        // Gate: keep blocks within 20 dB of the loudest block's power.
+        let kept = powers.filter { $0 >= loudest / 100 }
+        guard !kept.isEmpty else { return nil }
+        let mean = kept.reduce(0, +) / Double(kept.count)
+        return 10 * log10(mean + 1e-12)
     }
 
     /// Half-second loudness in dB below the usual (90th percentile) level.

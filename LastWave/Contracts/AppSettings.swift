@@ -56,6 +56,15 @@ enum TabBarLabels: String, CaseIterable, Identifiable, Sendable {
     var title: String { switch self { case .selected: "Selected"; case .always: "Always"; case .icons: "Icons Only" } }
 }
 
+/// How loud normalized songs sit overall, like Spotify's volume level.
+enum LoudnessLevel: String, CaseIterable, Identifiable, Sendable {
+    case quiet, normal, loud
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
+    /// Extra gain in dB on top of each song's loudness correction.
+    var offset: Double { switch self { case .quiet: -4; case .normal: 0; case .loud: 3 } }
+}
+
 /// Where the listener's name and photo come from.
 enum ProfileSource: String, CaseIterable, Sendable {
     case youTube, device
@@ -101,6 +110,8 @@ final class AppSettings {
     /// Spotify-style: order the queue by tempo/key/energy so transitions land.
     var smartArrange: Bool { didSet { store.set(smartArrange, forKey: "smartArrange") } }
     var normalizeLoudness: Bool { didSet { store.set(normalizeLoudness, forKey: "normalizeLoudness") } }
+    /// Overall level normalized songs are brought to.
+    var loudnessLevel: LoudnessLevel { didSet { store.set(loudnessLevel.rawValue, forKey: "loudnessLevel") } }
     var showRomanizedLyrics: Bool { didSet { store.set(showRomanizedLyrics, forKey: "showRomanizedLyrics") } }
     var translatesLyrics: Bool { didSet { store.set(translatesLyrics, forKey: "translatesLyrics") } }
     /// A `LyricsLanguage`; empty for the language of the device.
@@ -179,6 +190,7 @@ final class AppSettings {
             matchesBeats = true
         }
         normalizeLoudness = flag("normalizeLoudness", true)
+        loudnessLevel = value("loudnessLevel", .normal)
         showRomanizedLyrics = flag("showRomanizedLyrics", true)
         translatesLyrics = flag("translatesLyrics", false)
         lyricsLanguage = store.string(forKey: "lyricsLanguage") ?? ""

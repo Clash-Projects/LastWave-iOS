@@ -107,7 +107,7 @@ struct SettingsFolderView: View {
     private func audio(settings: AppSettings) -> some View {
         AppleGroup(
             title: "Audio",
-            footer: "Lossless and higher use much more data. Vocal Cut lowers centred vocals for karaoke (mid-side, not stem separation); Stereo Width widens the image. Both also live in the player menu."
+            footer: "Normalize Volume brings every song to the same loudness, so quiet and loud tracks sit level; Volume Level picks how loud that shared level is. Lossless and higher use much more data. Vocal Cut lowers centred vocals for karaoke (mid-side, not stem separation); Stereo Width widens the image. Both also live in the player menu."
         ) {
             QualityRow(title: "Wi-Fi Streaming", quality: Binding(get: { settings.wifiQuality }, set: { settings.wifiQuality = $0 }))
             QualityRow(title: "Cellular Streaming", quality: Binding(get: { settings.cellularQuality }, set: { settings.cellularQuality = $0 }))
@@ -115,6 +115,24 @@ struct SettingsFolderView: View {
             RouteRow(title: "Headphones", value: settings.headphones.isEmpty ? "None" : settings.headphones.count.formatted(), route: .headphones)
             RouteRow(title: "Between Songs", value: settings.transition.rawValue.capitalized, route: .mixing)
             Toggle("Normalize Volume", isOn: Binding(get: { settings.normalizeLoudness }, set: { settings.normalizeLoudness = $0 })).waveToggle()
+            if settings.normalizeLoudness {
+                ValueRow(title: "Volume Level") {
+                    Menu {
+                        Picker("Volume Level", selection: Binding(get: { settings.loudnessLevel }, set: { settings.loudnessLevel = $0 })) {
+                            ForEach(LoudnessLevel.allCases) { Text($0.title).tag($0) }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(settings.loudnessLevel.title)
+                            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                        }
+                        .foregroundStyle(Color.waveSecondary)
+                        .contentShape(.rect)
+                    }
+                    .accessibilityLabel("Volume Level")
+                    .accessibilityValue(settings.loudnessLevel.title)
+                }
+            }
             SliderRow(title: "Vocal Cut (Karaoke)", value: Binding(get: { settings.vocalCut }, set: { settings.vocalCut = $0 }))
             SliderRow(title: "Stereo Width (Spatial)", value: Binding(get: { settings.stereoWidth }, set: { settings.stereoWidth = $0 }))
         }
