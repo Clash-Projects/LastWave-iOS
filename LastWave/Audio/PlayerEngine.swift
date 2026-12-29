@@ -134,6 +134,7 @@ final class PlayerEngine: PlayerControlling {
             duration = list.current?.track.duration ?? 0
             state = list.current == nil ? .idle : .paused
         }
+        rate = Float(min(max(settings.tempo, 0.5), 2))
         connect(AVQueuePlayer())
         watch()
         publish()
@@ -266,6 +267,7 @@ final class PlayerEngine: PlayerControlling {
     func setRate(_ rate: Float) {
         guard rate.isFinite else { return }
         self.rate = min(max(0.5, rate), 2)
+        settings.tempo = Double(self.rate)
         finishMix()
         // Beats are only matched at normal speed.
         forgetPlan()
@@ -1067,7 +1069,13 @@ final class PlayerEngine: PlayerControlling {
         applyHeadphoneProfileIfRouteChanged()
         let headphones = SystemControls.headphones.flatMap { settings.headphones[$0] }
         for song in [song, upcoming].compactMap(\.self) {
-            song.equalizer.set(settings.equalizer, headphones: headphones, trackGain: loudnessGain(for: song), vocalCut: settings.vocalCut, stereoWidth: settings.stereoWidth)
+            song.equalizer.set(
+                settings.equalizer, headphones: headphones, trackGain: loudnessGain(for: song),
+                vocalCut: settings.vocalCut, stereoWidth: settings.stereoWidth,
+                parametric: settings.parametricEnabled ? settings.parametricFilters : [],
+                parametricPreamp: settings.parametricEnabled ? settings.parametricPreamp : 0,
+                pitchSemitones: settings.pitchSemitones
+            )
         }
     }
 
@@ -1085,7 +1093,7 @@ final class PlayerEngine: PlayerControlling {
 
     private func watch() {
         withObservationTracking {
-            _ = (settings.equalizer, settings.headphones, settings.normalizeLoudness, settings.loudnessLevel, settings.autoplay, settings.transition, settings.vocalCut, settings.stereoWidth, settings.smartArrange, settings.automixIntensity)
+            _ = (settings.equalizer, settings.headphones, settings.normalizeLoudness, settings.loudnessLevel, settings.autoplay, settings.transition, settings.vocalCut, settings.stereoWidth, settings.smartArrange, settings.automixIntensity, settings.parametricEnabled, settings.parametricFilters, settings.parametricPreamp, settings.pitchSemitones)
             _ = list.current.map { library.isLiked($0.track.id) }
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in

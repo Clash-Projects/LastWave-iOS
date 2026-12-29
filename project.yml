@@ -10,8 +10,8 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: "2.14.1"
-    CURRENT_PROJECT_VERSION: "52"
+    MARKETING_VERSION: "2.15.0"
+    CURRENT_PROJECT_VERSION: "53"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
@@ -41,6 +41,7 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: LastWave listens for a few seconds to find out which song is playing.
+        NSPhotoLibraryAddUsageDescription: LastWave saves lyric cards you make to your photo library.
         NSAppleMusicUsageDescription: LastWave shows your Apple Music library so you can play those songs here.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

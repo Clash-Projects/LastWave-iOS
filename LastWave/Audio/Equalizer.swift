@@ -42,8 +42,10 @@ struct Biquad: Sendable {
 /// Sound settings the main actor writes and the audio thread reads.
 final class EqualizerControl: Sendable {
     private static let own = EqualizerSettings.frequencies.count
-    /// The listener's bands, then the headphones' filters, then the one that hands over the low end in a mix.
-    fileprivate static let bands = own + HeadphoneProfile.largest + 1
+    /// Graphic bands, then parametric filters, then the headphones' filters,
+    /// then the one that hands over the low end in a mix.
+    static let parametricLargest = 10
+    fileprivate static let bands = own + parametricLargest + HeadphoneProfile.largest + 1
 
     fileprivate struct State {
         var filters = [SoundFilter](repeating: .flat, count: EqualizerControl.bands)
@@ -55,13 +57,16 @@ final class EqualizerControl: Sendable {
         /// Automix echo-out: wet amount 0...1 and repeat spacing in seconds.
         var echoAmount = 0.0
         var echoSeconds = 0.375
+        /// Independent pitch shift in semitones; 0 leaves audio untouched.
+        var pitchSemitones = 0.0
         var version: UInt32 = 1
     }
 
     /// The audio thread only ever tries this lock, so it never waits for the main actor.
     fileprivate let state = OSAllocatedUnfairLock(initialState: State())
 
-    func set(_ settings: EqualizerSettings, headphones: HeadphoneProfile? = nil, trackGain: Double, vocalCut: Double = 0, stereoWidth: Double = 0) {
+    func set(_ settings: EqualizerSettings, headphones: HeadphoneProfile? = nil, trackGain: Double, vocalCut: Double = 0, stereoWidth: Double = 0,
+             parametric: [SoundFilter] = [], parametricPreamp: Double = 0, pitchSemitones: Double = 0) {
         let bands = EqualizerSettings.frequencies.enumerated().map { index, frequency in
             // One octave wide.
             SoundFilter(
@@ -75,9 +80,18 @@ final class EqualizerControl: Sendable {
             filter.gain = Self.gain(filter.gain)
             return filter
         }
-        let gain = Self.gain((settings.isEnabled ? settings.preamp : 0) + (headphones?.preamp ?? 0) + trackGain)
+        let placed = (0..<Self.parametricLargest).map { index in
+            guard parametric.indices.contains(index) else { return SoundFilter.flat }
+            var filter = parametric[index]
+            filter.gain = Self.gain(filter.gain)
+            filter.frequency = min(max(filter.frequency.isFinite ? filter.frequency : 1_000, 20), 20_000)
+            filter.quality = min(max(filter.quality.isFinite ? filter.quality : 1, 0.1), 18)
+            return filter
+        }
+        let gain = Self.gain((settings.isEnabled ? settings.preamp : 0) + parametricPreamp + (headphones?.preamp ?? 0) + trackGain)
         state.withLock { state in
-            state.filters.replaceSubrange(0..<Self.bands - 1, with: bands + corrections)
+            state.filters.replaceSubrange(0..<Self.bands - 1, with: bands + placed + corrections)
+            state.pitchSemitones = pitchSemitones.isFinite ? min(max(pitchSemitones, -12), 12) : 0
             state.gain = gain
             state.vocalCut = vocalCut.isFinite ? min(max(vocalCut, 0), 1) : 0
             state.stereoWidth = stereoWidth.isFinite ? min(max(stereoWidth, 0), 1) : 0
@@ -129,6 +143,13 @@ struct EqualizerProcessor {
     private var echoWrite = 0
     /// Low-passed mid signal, so vocal cut keeps the bass.
     private var midLow = 0.0
+    private var pitchSemitones = 0.0
+    /// Ring buffer per channel for the pitch shifter, allocated once.
+    private let pitchLine: UnsafeMutablePointer<Float>
+    private var pitchWrite = 0
+    private var pitchPhase = 0.0
+    private static let pitchSize = 8192
+    private static let pitchWindow = 2048.0
 
     init(control: EqualizerControl, sampleRate: Double, channels: Int) {
         self.control = control
@@ -142,6 +163,8 @@ struct EqualizerProcessor {
         memory.initialize(repeating: Memory(), count: EqualizerControl.bands * channels)
         echoLine = .allocate(capacity: max(1, Int(sampleRate)) * max(1, channels))
         echoLine.initialize(repeating: 0, count: max(1, Int(sampleRate)) * max(1, channels))
+        pitchLine = .allocate(capacity: Self.pitchSize * max(1, channels))
+        pitchLine.initialize(repeating: 0, count: Self.pitchSize * max(1, channels))
     }
 
     func deallocate() {
@@ -149,6 +172,7 @@ struct EqualizerProcessor {
         isBandActive.deallocate()
         memory.deallocate()
         echoLine.deallocate()
+        pitchLine.deallocate()
     }
 
     mutating func process(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int) {
@@ -178,6 +202,7 @@ struct EqualizerProcessor {
             }
             if echoAmount > 0.001 { echoWrite = (echoWrite + frames) % max(1, Int(sampleRate)) }
         }
+        if pitchSemitones != 0, !lanes.isEmpty { pitchShift(lanes) }
         if lanes.count >= 2, vocalCut > 0.001 || stereoWidth > 0.001 {
             stereoTransform(left: lanes[0], right: lanes[1])
         }
@@ -203,7 +228,8 @@ struct EqualizerProcessor {
         stereoWidth = settings.stereoWidth
         echoAmount = settings.echoAmount
         echoSeconds = settings.echoSeconds
-        if vocalCut > 0.001 || stereoWidth > 0.001 || echoAmount > 0.001 { isActive = true }
+        pitchSemitones = settings.pitchSemitones
+        if vocalCut > 0.001 || stereoWidth > 0.001 || echoAmount > 0.001 || pitchSemitones != 0 { isActive = true }
     }
 
     private func process(_ samples: UnsafeMutablePointer<Float>, stride: Int, count: Int, channel: Int) {
@@ -241,6 +267,41 @@ struct EqualizerProcessor {
             let repeatSample = echoLine[base + read]
             echoLine[base + write] = input + repeatSample * 0.38
             samples[frame * stride] = Self.limit(input + repeatSample * wet)
+        }
+    }
+
+    /// Two-tap crossfaded delay-line pitch shift: tempo untouched, pitch
+    /// moved by `pitchSemitones`. Adds about half a window (~23 ms) of
+    /// latency while active; grainy on dense mixes at extreme shifts, which
+    /// is the honest limit of a real-time shifter without FFT phase vocoding.
+    private mutating func pitchShift(_ lanes: [(samples: UnsafeMutablePointer<Float>, stride: Int, count: Int)]) {
+        let ratio = pow(2, pitchSemitones / 12)
+        let count = lanes.map(\.count).min() ?? 0
+        guard count > 0 else { return }
+        let window = Self.pitchWindow
+        for frame in 0..<count {
+            for (channel, lane) in lanes.enumerated() where channel < channels {
+                pitchLine[channel * Self.pitchSize + pitchWrite] = lane.samples[frame * lane.stride]
+            }
+            let frac = pitchPhase
+            let frac2 = frac + 0.5 >= 1 ? frac - 0.5 : frac + 0.5
+            let w1 = Float(pow(sin(Double.pi * frac), 2))
+            let w2 = Float(pow(cos(Double.pi * frac), 2))
+            for (channel, lane) in lanes.enumerated() where channel < channels {
+                let base = channel * Self.pitchSize
+                func read(_ delay: Double) -> Float {
+                    let back = Double(pitchWrite) - delay
+                    let whole = Int(floor(back))
+                    let part = Float(back - Double(whole))
+                    let a = pitchLine[base + ((whole % Self.pitchSize) + Self.pitchSize) % Self.pitchSize]
+                    let b = pitchLine[base + (((whole + 1) % Self.pitchSize) + Self.pitchSize) % Self.pitchSize]
+                    return a + (b - a) * part
+                }
+                lane.samples[frame * lane.stride] = Self.limit(read(frac * window) * w1 + read(frac2 * window) * w2)
+            }
+            pitchWrite = (pitchWrite + 1) % Self.pitchSize
+            pitchPhase += (1 - ratio) / window
+            pitchPhase -= floor(pitchPhase)
         }
     }
 

@@ -160,6 +160,31 @@ struct SettingsFolderView: View {
             }
             SliderRow(title: "Vocal Cut (Karaoke)", value: Binding(get: { settings.vocalCut }, set: { settings.vocalCut = $0 }))
             SliderRow(title: "Stereo Width (Spatial)", value: Binding(get: { settings.stereoWidth }, set: { settings.stereoWidth = $0 }))
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Tempo")
+                    Spacer()
+                    Text("\(settings.tempo.formatted(.number.precision(.fractionLength(2))))×")
+                        .foregroundStyle(Color.waveSecondary).monospacedDigit()
+                }
+                Slider(value: Binding(get: { settings.tempo }, set: { services.player.setRate(Float($0)) }), in: 0.5...2, step: 0.05)
+                Text("Speeds up or slows down the song; pitch stays put. Also in the player menu.")
+                    .font(.footnote).foregroundStyle(Color.waveSecondary)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Pitch")
+                    Spacer()
+                    Text(settings.pitchSemitones == 0 ? "Original" : "\(settings.pitchSemitones > 0 ? "+" : "")\(Int(settings.pitchSemitones)) semitones")
+                        .foregroundStyle(Color.waveSecondary).monospacedDigit()
+                }
+                Slider(value: Binding(get: { settings.pitchSemitones }, set: { settings.pitchSemitones = $0 }), in: -12...12, step: 1)
+                if settings.pitchSemitones != 0 {
+                    Button("Reset Pitch") { settings.pitchSemitones = 0 }
+                }
+                Text("Raises or lowers the key without changing tempo. Extreme shifts can sound grainy.")
+                    .font(.footnote).foregroundStyle(Color.waveSecondary)
+            }
         }
     }
 

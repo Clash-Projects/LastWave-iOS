@@ -283,6 +283,18 @@ final class AppSettings {
     }
     /// Applies a saved profile when its headphones connect.
     var headphoneAutoApply: Bool { didSet { store.set(headphoneAutoApply, forKey: "headphoneAutoApply") } }
+    /// Playback tempo, 0.5...2. Pitch is preserved (spectral time-stretch).
+    var tempo: Double { didSet { store.set(tempo, forKey: "tempo") } }
+    /// Independent pitch shift in semitones, -12...12, tempo unchanged.
+    var pitchSemitones: Double { didSet { store.set(pitchSemitones, forKey: "pitchSemitones") } }
+    /// Parametric EQ: up to 10 hand-placed filters, on top of the graphic EQ.
+    var parametricEnabled: Bool { didSet { store.set(parametricEnabled, forKey: "parametricEnabled") } }
+    var parametricFilters: [SoundFilter] {
+        didSet { store.set(try? JSONEncoder().encode(parametricFilters), forKey: "parametricFilters") }
+    }
+    var parametricPreamp: Double { didSet { store.set(parametricPreamp, forKey: "parametricPreamp") } }
+    /// When the last backup was shared to Google Drive (display only).
+    var lastDriveBackup: String { didSet { store.set(lastDriveBackup, forKey: "lastDriveBackup") } }
 
     @ObservationIgnored private let store: UserDefaults
 
@@ -401,5 +413,11 @@ final class AppSettings {
         headphones = store.data(forKey: "headphones").flatMap { try? JSONDecoder().decode([String: HeadphoneProfile].self, from: $0) } ?? [:]
         headphoneSoundProfiles = store.data(forKey: "headphoneSoundProfiles").flatMap { try? JSONDecoder().decode([String: DeviceSoundProfile].self, from: $0) } ?? [:]
         headphoneAutoApply = flag("headphoneAutoApply", true)
+        tempo = min(max((store.object(forKey: "tempo") as? Double) ?? 1, 0.5), 2)
+        pitchSemitones = min(max((store.object(forKey: "pitchSemitones") as? Double) ?? 0, -12), 12)
+        parametricEnabled = flag("parametricEnabled", false)
+        parametricFilters = Array((store.data(forKey: "parametricFilters").flatMap { try? JSONDecoder().decode([SoundFilter].self, from: $0) } ?? []).prefix(10))
+        parametricPreamp = min(max((store.object(forKey: "parametricPreamp") as? Double) ?? 0, -12), 12)
+        lastDriveBackup = store.string(forKey: "lastDriveBackup") ?? ""
     }
 }

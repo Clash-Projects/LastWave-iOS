@@ -587,6 +587,7 @@ private struct PlayerMoreMenu: View, Equatable {
             Section {
                 Button("Jam", systemImage: "person.2.wave.2.fill") { navigator.open(.jam) }
                 SpeedPicker()
+                PitchPicker()
                 Menu("Sleep Timer", systemImage: "moon.zzz") { SleepTimerOptions() }
                 Button("Between Songs", systemImage: "arrow.triangle.merge") { navigator.open(.mixing) }
             }

@@ -21,13 +21,13 @@ struct HeadphonesView: View {
             if let output {
                 current(output)
                 soundProfile(output)
-                search(output)
             } else {
                 ContentUnavailableView(
                     "No Headphones", systemImage: "headphones",
-                    description: Text("Connect your headphones to choose a profile for them. It comes back whenever you connect them again.")
+                    description: Text("Connect your headphones to save a profile for them. You can still search AutoEQ below and load a profile into the Parametric EQ.")
                 )
             }
+            search(output)
             savedProfiles
         }
         .navigationTitle("Headphones")
@@ -53,6 +53,13 @@ struct HeadphonesView: View {
         ConnectedGroup(title: output, footer: "Measurements by the AutoEq project. Works along with the equalizer, but not with Dolby Atmos.") {
             if let profile = services.settings.headphones[output] {
                 HeadphoneRow(model: profile.model) { Image(systemName: "checkmark").fontWeight(.bold).accessibilityLabel("In use") }
+                Button("Load into Parametric EQ") {
+                    services.settings.parametricFilters = Array(profile.filters.prefix(10))
+                    services.settings.parametricPreamp = min(max(profile.preamp, -12), 12)
+                    services.settings.parametricEnabled = true
+                    services.settings.headphones[output] = nil
+                }
+                .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget, alignment: .leading)
                 Button("Remove Profile", role: .destructive) { services.settings.headphones[output] = nil }
                     .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget, alignment: .leading)
             } else {
@@ -142,7 +149,7 @@ struct HeadphonesView: View {
         return EqualizerPreset.matching(equalizer.gains)?.name ?? "Custom EQ"
     }
 
-    private func search(_ output: String) -> some View {
+    private func search(_ output: String?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             WaveSectionTitle("Find a Profile")
             WaveSearchField(hint: "Brand and model", text: $query, isFocused: $isFocused, isBusy: isSearching)
@@ -182,11 +189,21 @@ struct HeadphonesView: View {
     }
 
     private func fetch() async {
-        guard let chosen, let output else { return }
+        guard let chosen else { return }
         do {
             let profile = try await services.headphones.profile(of: chosen)
             guard !Task.isCancelled else { return }
-            services.settings.headphones[output] = profile
+            if let output {
+                // Connected: the profile applies to these headphones. It is
+                // NOT also copied into Parametric EQ, or it would correct twice.
+                services.settings.headphones[output] = profile
+            } else {
+                // Nothing connected: load it into the Parametric EQ (first
+                // 10 filters) so it still applies and can be fine-tuned.
+                services.settings.parametricFilters = Array(profile.filters.prefix(10))
+                services.settings.parametricPreamp = min(max(profile.preamp, -12), 12)
+                services.settings.parametricEnabled = true
+            }
         } catch {
             guard !Task.isCancelled else { return }
             problem = error.localizedDescription

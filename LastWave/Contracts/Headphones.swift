@@ -2,7 +2,10 @@ import Foundation
 
 /// One filter of a headphone correction.
 struct SoundFilter: Codable, Hashable, Sendable {
-    enum Shape: Int, Codable, Sendable { case peak, lowShelf, highShelf }
+    enum Shape: Int, Codable, CaseIterable, Sendable {
+        case peak, lowShelf, highShelf
+        var title: String { switch self { case .peak: "Peak"; case .lowShelf: "Low Shelf"; case .highShelf: "High Shelf" } }
+    }
 
     static let flat = SoundFilter(shape: .peak, frequency: 1_000, gain: 0, quality: 1)
 
