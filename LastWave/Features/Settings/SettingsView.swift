@@ -267,6 +267,24 @@ struct SettingsFolderView: View {
 
     @ViewBuilder
     private var integrations: some View {
+        AppleGroup(title: "Recommendations", footer: services.settings.recommendationsProvider.detail + ". Spotify picks are matched to playable songs here; nothing is played from Spotify itself.") {
+            ValueRow(title: "Source") {
+                Menu {
+                    Picker("Recommendations Source", selection: Binding(get: { services.settings.recommendationsProvider }, set: { services.settings.recommendationsProvider = $0 })) {
+                        ForEach(RecommendationProvider.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(services.settings.recommendationsProvider.title)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .foregroundStyle(Color.waveSecondary)
+                    .contentShape(.rect)
+                }
+                .accessibilityLabel("Recommendations Source")
+                .accessibilityValue(services.settings.recommendationsProvider.title)
+            }
+        }
         AppleGroup(title: "Jam", footer: "Listen to the same songs with others at the same time.") {
             RouteRow(title: "Room", value: services.jam.room.map { $0.name.isEmpty ? $0.code : $0.name } ?? "None", route: .jam)
         }

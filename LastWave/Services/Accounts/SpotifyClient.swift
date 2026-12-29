@@ -130,6 +130,73 @@ actor SpotifyClient {
         )
     }
 
+    // MARK: Recommendations
+
+    /// Songs Spotify recommends for this listener, like the desktop app.
+    /// Rung A: Spotify's recommendations seeded by the listener's top
+    /// tracks. Rung B, when that endpoint refuses or gives nothing (it is
+    /// closed to newer apps): the personalized playlists Spotify already
+    /// made for them — Discover Weekly, Release Radar, Daily Mix and kin.
+    /// Throws only when both rungs give nothing, so the caller falls back
+    /// to YouTube Music.
+    func recommendations() async throws -> [RecommendedSong] {
+        if let songs = try? await recommendedFromTopTracks(), !songs.isEmpty { return songs }
+        let songs = try await recommendedFromPersonalizedPlaylists()
+        guard !songs.isEmpty else {
+            throw LastWaveError.notFound("Spotify has no recommendations for you yet.")
+        }
+        return songs
+    }
+
+    /// Rung A.
+    private func recommendedFromTopTracks() async throws -> [RecommendedSong] {
+        let top = try await api("me/top/tracks?limit=5&time_range=medium_term")
+        let seeds = top["items"].array.compactMap { $0["id"].string }.prefix(5)
+        guard !seeds.isEmpty else { return [] }
+        let answer = try await api("recommendations?limit=30&seed_tracks=\(seeds.joined(separator: ","))")
+        return Self.apiSongs(answer["tracks"])
+    }
+
+    /// Rung B.
+    private func recommendedFromPersonalizedPlaylists() async throws -> [RecommendedSong] {
+        let marks = ["discover weekly", "release radar", "daily mix", "on repeat",
+                     "repeat rewind", "your top songs", "daylist", "blend"]
+        let mine = try await playlists().filter { playlist in
+            marks.contains { playlist.title.lowercased().contains($0) }
+        }
+        var songs: [RecommendedSong] = []
+        var seen = Set<String>()
+        for playlist in mine.prefix(3) {
+            guard let list = try? await playlist(id: playlist.id) else { continue }
+            for row in list.rows where seen.insert("\(row.title)-\(row.artist)").inserted {
+                songs.append(RecommendedSong(
+                    title: row.title, artist: row.artist, album: row.album,
+                    duration: row.duration, artworkURL: playlist.artworkURL))
+            }
+            if songs.count >= 30 { break }
+        }
+        return Array(songs.prefix(30))
+    }
+
+    private static func apiSongs(_ tracks: JSONNode) -> [RecommendedSong] {
+        tracks.array.compactMap { track in
+            guard let title = track["name"].string, !title.isEmpty else { return nil }
+            return RecommendedSong(
+                title: title,
+                artist: track["artists"].array.compactMap { $0["name"].string }.joined(separator: ", "),
+                album: track["album", "name"].string,
+                duration: track["duration_ms"].double.map { $0 / 1_000 },
+                artworkURL: track["album", "images"].array.first?["url"].string.flatMap(URL.init(string:)),
+                sourceID: track["id"].string)
+        }
+    }
+
+    /// One call to Spotify's public API with the web player's token.
+    private func api(_ path: String) async throws -> JSONNode {
+        guard let url = URL(string: "https://api.spotify.com/v1/\(path)") else { throw URLError(.badURL) }
+        return JSONNode(try await send(URLRequest(url: url)))
+    }
+
     // MARK: Canvas
 
     func canvas(for song: SongIdentity) async throws -> CanvasLoop? {

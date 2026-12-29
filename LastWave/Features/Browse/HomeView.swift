@@ -16,6 +16,7 @@ struct HomeView: View {
                 HomeHeader()
                 JumpBackIn()
                 RecentlyPlayed()
+                SpotifyShelf()
                 MadeForYou(shelves: categorized(.madeForYou), seeAll: { seeAllShelf = $0 })
                 if let model {
                     ForEach(categorized(.newReleases, in: model)) { shelf in
@@ -784,37 +785,39 @@ private struct WrappedTeaser: View {
         NavigationLink(value: Route.stats) {
             ZStack(alignment: .bottomLeading) {
                 posterBackground
-                HStack(alignment: .bottom, spacing: 12) {
+                HStack(alignment: .bottom, spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("LASTWAVE WRAPPED", systemImage: "sparkles")
-                            .font(.caption.weight(.black)).tracking(2)
+                            .font(.caption.weight(.black)).tracking(1.2)
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(.black.opacity(0.5), in: .capsule)
-                        Text("Your Wrapped\nis ready")
-                            .font(.system(size: 32, weight: .black, design: .rounded))
-                            .lineLimit(2).minimumScaleFactor(0.7)
+                        Text("Your Wrapped is ready")
+                            .font(.system(size: 30, weight: .black, design: .rounded))
                             .fixedSize(horizontal: false, vertical: true)
                         Text("Top songs, minutes, persona — with music.")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.85))
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         Label("Play Wrapped", systemImage: "play.fill")
                             .font(.subheadline.weight(.black))
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(.black)
                             .padding(.horizontal, 16).padding(.vertical, 9)
                             .background(.white, in: .capsule)
                     }
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
                     if !covers.isEmpty {
                         ZStack {
                             ForEach(Array(covers.enumerated()), id: \.element.id) { i, track in
-                                Artwork(url: track.artworkURL, side: 84, track: track)
+                                Artwork(url: track.artworkURL, side: 68, track: track)
                                     .rotationEffect(.degrees(Double(i - 1) * 10))
-                                    .offset(x: CGFloat(i) * 26 - 26, y: CGFloat(i % 2) * 16 - 8)
+                                    .offset(x: CGFloat(i) * 18 - 18, y: CGFloat(i % 2) * 12 - 6)
                                     .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
                             }
                         }
-                        .frame(width: 138, height: 116)
+                        .frame(width: 104, height: 96)
                     }
                 }
                 .foregroundStyle(.white)

@@ -42,6 +42,7 @@ struct WrappedCard: View {
                     Button { showingStory = true } label: {
                         Label("Play Wrapped", systemImage: "play.fill")
                             .font(.headline.weight(.black))
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(Color.waveOnAccent)
                             .padding(.horizontal, 20).padding(.vertical, 12)
                             .background(Color.waveAccent, in: .capsule)
@@ -53,6 +54,7 @@ struct WrappedCard: View {
                     ShareLink(item: image, preview: SharePreview(title, image: image)) {
                         Label("Share", systemImage: "square.and.arrow.up")
                             .font(.headline.weight(.bold))
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(Color.waveAccent)
                             .padding(.horizontal, 18).padding(.vertical, 12)
                             .background(.white.opacity(0.16), in: .capsule)
@@ -75,23 +77,24 @@ struct WrappedCard: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("LASTWAVE WRAPPED", systemImage: "sparkles")
-                        .font(.caption.weight(.black)).tracking(2)
-                    Text("Your \(period)\nWrapped")
-                        .font(.system(size: 42, weight: .black, design: .rounded))
-                        .lineLimit(2).minimumScaleFactor(0.6)
+                        .font(.caption.weight(.black)).tracking(1.2)
+                        .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                    Text("Your \(period) Wrapped")
+                        .font(.system(size: 38, weight: .black, design: .rounded))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
                 if !covers.isEmpty {
                     ZStack {
                         ForEach(Array(covers.enumerated()), id: \.element.id) { i, song in
-                            Artwork(url: song.artworkURL, side: 62, track: song.track)
+                            Artwork(url: song.artworkURL, side: 52, track: song.track)
                                 .rotationEffect(.degrees(Double(i - 1) * 9))
-                                .offset(x: CGFloat(i) * 20 - 30, y: CGFloat(i % 2) * 14)
+                                .offset(x: CGFloat(i) * 15 - 22, y: CGFloat(i % 2) * 10)
                                 .shadow(color: .black.opacity(0.4), radius: 10, y: 6)
                         }
                     }
-                    .frame(width: 118, height: 92)
+                    .frame(width: 96, height: 80)
                 }
             }
             if stats.total.hasTime {
@@ -167,7 +170,8 @@ struct WrappedCard: View {
             Text(label.uppercased())
                 .font(.caption2.weight(.black)).tracking(1.5)
                 .foregroundStyle(.white.opacity(0.75))
-            Text(value).font(.title3.weight(.black)).lineLimit(2)
+            Text(value).font(.title3.weight(.black))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

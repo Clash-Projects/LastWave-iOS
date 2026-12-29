@@ -162,6 +162,11 @@ final class AccountStore: AccountManaging {
         }
     }
 
+    func spotifyRecommendations() async throws -> [RecommendedSong] {
+        let client = try spotifyClient()
+        return try await noticingExpiry(.spotify) { try await client.recommendations() }
+    }
+
     /// Nil without a working login.
     var connectedSpotify: SpotifyClient? {
         account(for: .spotify)?.isExpired == false ? try? spotifyClient() : nil

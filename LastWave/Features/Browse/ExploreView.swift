@@ -114,6 +114,7 @@ struct RadioView: View {
                     }
                     EditorialHairline()
                 }.padding(.horizontal, Metrics.margin)
+                SpotifyShelf()
                 let seeds = InfiniteRadio.seeds(liked: services.library.liked, history: services.library.history, on: .now)
                 if seeds.isEmpty {
                     ContentUnavailableView("Like or play a song first", systemImage:"dot.radiowaves.left.and.right", description:Text("Your Infinite Radio station builds itself from your taste."))

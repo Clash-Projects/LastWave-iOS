@@ -65,6 +65,29 @@ enum LoudnessLevel: String, CaseIterable, Identifiable, Sendable {
     var offset: Double { switch self { case .quiet: -4; case .normal: 0; case .loud: 3 } }
 }
 
+/// Where recommendations come from, like the desktop app: Spotify when
+/// connected, YouTube Music otherwise. `auto` is that desktop behaviour;
+/// the others pin one source (Spotify still falls back to YouTube when
+/// it is not connected or gives nothing).
+enum RecommendationProvider: String, CaseIterable, Identifiable, Sendable {
+    case auto, spotify, youTube
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .auto: "Auto"
+        case .spotify: "Spotify"
+        case .youTube: "YouTube Music"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .auto: "Spotify when connected, otherwise YouTube Music"
+        case .spotify: "From your Spotify taste, YouTube Music as fallback"
+        case .youTube: "YouTube Music only"
+        }
+    }
+}
+
 /// Where the listener's name and photo come from.
 enum ProfileSource: String, CaseIterable, Sendable {
     case youTube, device
@@ -131,6 +154,8 @@ final class AppSettings {
     /// What others in a Jam see.
     var jamName: String { didSet { store.set(jamName, forKey: "jamName") } }
     var profileSource: ProfileSource { didSet { store.set(profileSource.rawValue, forKey: "profileSource") } }
+    /// Recommendations source: Spotify when connected, YouTube fallback.
+    var recommendationsProvider: RecommendationProvider { didSet { store.set(recommendationsProvider.rawValue, forKey: "recommendationsProvider") } }
     /// Name and photo set on this device. The photo is a small JPEG.
     var profileName: String { didSet { store.set(profileName, forKey: "profileName") } }
     var profilePhoto: Data? { didSet { store.set(profilePhoto, forKey: "profilePhoto") } }
@@ -204,6 +229,7 @@ final class AppSettings {
         stereoWidth = min(max((store.object(forKey: "stereoWidth") as? Double) ?? 0, 0), 1)
         jamName = store.string(forKey: "jamName") ?? ""
         profileSource = value("profileSource", .youTube)
+        recommendationsProvider = value("recommendationsProvider", .auto)
         profileName = store.string(forKey: "profileName") ?? ""
         profilePhoto = store.data(forKey: "profilePhoto")
         liveActivities = flag("liveActivities", true)

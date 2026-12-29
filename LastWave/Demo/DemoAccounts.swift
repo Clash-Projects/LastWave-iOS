@@ -19,6 +19,12 @@ final class DemoAccounts: AccountManaging {
     func songs(of service: MusicService, playlist: String?) async throws -> ImportedList {
         ImportedList(title: "Night Drive", rows: [], tracks: DemoContent.tracks)
     }
+    func spotifyRecommendations() async throws -> [RecommendedSong] {
+        DemoContent.tracks.map {
+            RecommendedSong(title: $0.title, artist: $0.artistLine, album: $0.album?.title,
+                            duration: $0.duration, artworkURL: $0.artworkURL, sourceID: $0.id)
+        }
+    }
 }
 
 @MainActor
