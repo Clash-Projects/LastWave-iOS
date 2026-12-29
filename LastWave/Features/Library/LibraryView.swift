@@ -22,9 +22,9 @@ struct LibraryView: View {
                     filterField
                 }
                 if filter.isEmpty {
-                    categories(library)
                     recentlyAdded(library)
                     pinnedPlaylists(library)
+                    categories(library)
                     continueListening(library)
                     playlists(library)
                     savedAlbums(library)
@@ -107,14 +107,15 @@ struct LibraryView: View {
             categoryRow("Artists", "music.mic", counted(library.savedArtists.count, "artist"), .savedArtists)
             categoryRow("Podcasts", "mic.fill", counted(services.podcastStore.followed.count, "show"), .podcasts)
             categoryRow("Wrapped", "sparkles", "Your stats story", .stats)
-            hairline.padding(.leading, Metrics.margin + 42)
         }
+        .appleGroupCard()
+        .padding(.horizontal, Metrics.margin)
     }
 
     @ViewBuilder
     private func categoryRow(_ title: String, _ symbol: String, _ detail: String, _ route: Route?, isFirst: Bool = false) -> some View {
         let label = VStack(spacing: 0) {
-            if !isFirst { hairline.padding(.leading, Metrics.margin + 42) }
+            if !isFirst { hairline.padding(.leading, 58) }
             HStack(spacing: 14) {
                 Image(systemName: symbol)
                     .font(.system(size: 18))
@@ -128,8 +129,8 @@ struct LibraryView: View {
                 }
                 Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Color.waveSecondary.opacity(0.6)).accessibilityHidden(true)
             }
-            .padding(.horizontal, Metrics.margin)
-            .frame(minHeight: 44)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 50)
             .contentShape(.rect)
         }
 
@@ -177,10 +178,10 @@ struct LibraryView: View {
     private func recentlyAdded(_ library: any LibraryStoring) -> some View {
         let albums = Array(library.savedAlbums.prefix(4))
         let playlists = Array(library.playlists.prefix(2))
-        let liked = Array(library.liked.prefix(2))
+        let liked = Array(library.liked.prefix(4))
         if !albums.isEmpty || !playlists.isEmpty || !liked.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
-                sectionHeader("Recently Added")
+                sectionHeader("Recently Added") { seeAll("Liked Songs", route: .likedSongs) }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: sizeClass == .regular ? 4 : 2), spacing: 20) {
                     ForEach(albums) { album in
                         Button { navigator.open(.album(album)) } label: {
