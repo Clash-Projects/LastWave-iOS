@@ -14,27 +14,13 @@ struct HomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 32) {
                 HomeHeader()
-                JumpBackIn()
-                RecentlyPlayed()
-                SpotifyShelf()
-                MadeForYou(shelves: categorized(.madeForYou), seeAll: { seeAllShelf = $0 })
+                ForEach(visibleSections) { section in
+                    sectionView(section)
+                }
                 if let model {
-                    ForEach(categorized(.newReleases, in: model)) { shelf in
-                        ShelfView(shelf: shelf, seeAll: { seeAllShelf = shelf }, titleOverride: shelf.id == categorized(.newReleases, in: model).first?.id ? "New Releases" : nil)
-                    }
-                    ForEach(categorized(.topCharts, in: model)) { shelf in
-                        TopChartsShelf(shelf: shelf) { seeAllShelf = shelf }
-                    }
-                    WrappedTeaser()
-                    TopArtistsRow()
-                    ForEach(categorized(.editorial, in: model)) { shelf in
-                        ShelfView(shelf: shelf, seeAll: { seeAllShelf = shelf })
-                    }
                     continuation(model)
                 } else {
                     loader
-                    WrappedTeaser()
-                    TopArtistsRow()
                 }
             }
             .padding(.top, 8)
@@ -62,6 +48,57 @@ struct HomeView: View {
         .navigationDestination(item: $seeAllShelf) { ShelfDetailPage(shelf: $0) }
     }
 
+    /// Content Preferences: the listener's order, minus hidden sections
+    /// and the sections their hide switches turn off.
+    private var visibleSections: [HomeSection] {
+        let settings = services.settings
+        return settings.homeSectionOrder.filter { section in
+            if settings.homeHiddenSections.contains(section) { return false }
+            return switch section {
+            case .speedDial: settings.showSpeedDial
+            case .categoryChips: !settings.hideCategoryChips
+            case .recents: !settings.hideRecents
+            case .topPicks: !settings.hideTopPicks
+            case .findYourMood: !settings.hideFindYourMood
+            default: true
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sectionView(_ section: HomeSection) -> some View {
+        switch section {
+        case .speedDial: SpeedDial()
+        case .categoryChips: CategoryChips()
+        case .jumpBackIn: JumpBackIn()
+        case .recents: RecentlyPlayed()
+        case .spotify: SpotifyShelf()
+        case .madeForYou: MadeForYou(shelves: categorized(.madeForYou), seeAll: { seeAllShelf = $0 })
+        case .topPicks: TopPicks()
+        case .findYourMood: FindYourMood()
+        case .newReleases:
+            if let model {
+                ForEach(categorized(.newReleases, in: model)) { shelf in
+                    ShelfView(shelf: shelf, seeAll: { seeAllShelf = shelf }, titleOverride: shelf.id == categorized(.newReleases, in: model).first?.id ? "New Releases" : nil)
+                }
+            }
+        case .topCharts:
+            if let model {
+                ForEach(categorized(.topCharts, in: model)) { shelf in
+                    TopChartsShelf(shelf: shelf) { seeAllShelf = shelf }
+                }
+            }
+        case .wrapped: WrappedTeaser()
+        case .topArtists: TopArtistsRow()
+        case .editorial:
+            if let model {
+                ForEach(categorized(.editorial, in: model)) { shelf in
+                    ShelfView(shelf: shelf, seeAll: { seeAllShelf = shelf })
+                }
+            }
+        }
+    }
+
     private var heroArtworkURL: URL? {
         services.player.current?.artworkURL
             ?? services.library.history.first?.track.artworkURL
@@ -80,7 +117,17 @@ struct HomeView: View {
     /// A shelf is never relabelled into a section its own title does not
     /// support: unmatched shelves stay editorial, under their own names.
     private func categorized(_ kind: ShelfKind, in model: HomeModel) -> [Shelf] {
-        model.shelves.filter { shelf in
+        let shelves = services.settings.hideVideosFromHome
+            ? model.shelves.compactMap { shelf -> Shelf? in
+                var shelf = shelf
+                shelf.items = shelf.items.filter { item in
+                    if case .track(let track) = item { return !track.isVideo }
+                    return true
+                }
+                return shelf.items.isEmpty ? nil : shelf
+            }
+            : model.shelves
+        return shelves.filter { shelf in
             let text = (shelf.title + " " + (shelf.subtitle ?? "")).lowercased()
             let isChart = text.contains("chart") || text.contains("top songs") || text.contains("top 100") || text.contains("top tracks")
             let isNew = text.contains("new release") || text.contains("new music") || text.contains("latest release")
@@ -499,7 +546,7 @@ private struct JumpBackIn: View {
     }
 
     private func makeCards() -> [Card] {
-        let recent = recentTracks(services.library.history, limit: 8)
+        let recent = recentTracks(services.library.history, limit: 8).filter { !services.settings.hideVideosFromHome || !$0.isVideo }
         var cards: [Card] = recent.enumerated().map { .track($0.element, queue: recent, index: $0.offset) }
         // Albums and playlists woven in after the first two songs, as Apple
         // mixes kinds in this shelf rather than grouping them.
@@ -566,7 +613,7 @@ private struct JumpBackIn: View {
 private struct RecentlyPlayed: View {
     @Environment(AppServices.self) private var services
     var body: some View {
-        let tracks = recentTracks(services.library.history, limit: 16)
+        let tracks = recentTracks(services.library.history, limit: 16).filter { !services.settings.hideVideosFromHome || !$0.isVideo }
         if tracks.count > 2 {
             VStack(alignment: .leading, spacing: 12) {
                 HomeSectionHeader(title: "Recently Played", seeAllRoute: .history)
@@ -862,6 +909,150 @@ private struct WrappedTeaser: View {
                     context.stroke(path, with: .color(.white.opacity(0.07)), lineWidth: 14)
                 }
             }
+        }
+    }
+}
+
+/// Speed Dial: one-tap shortcuts to the places Home listeners jump to.
+private struct SpeedDial: View {
+    @Environment(AppServices.self) private var services
+    @Environment(Navigator.self) private var navigator
+
+    private var shortcuts: [(String, String, Route)] {
+        [
+            ("Liked Songs", "heart.fill", .likedSongs),
+            ("Downloads", "arrow.down.circle.fill", .downloads),
+            ("Local Music", "folder.fill", .localMusic),
+            ("History", "clock.fill", .history),
+            ("Name a Song", "waveform", .recognition),
+            ("Wrapped", "sparkles", .stats),
+        ]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HomeSectionHeader(title: "Speed Dial")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                ForEach(shortcuts, id: \.0) { shortcut in
+                    Button { navigator.open(shortcut.2) } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: shortcut.1)
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(Color.waveAccent)
+                                .accessibilityHidden(true)
+                            Text(shortcut.0).font(.footnote.weight(.semibold)).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 72)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .liquidGlassCard(radius: 14)
+                }
+            }
+            .padding(.horizontal, Metrics.margin)
+        }
+    }
+}
+
+/// Category chips: genres that open Search, like the native Home chips.
+private struct CategoryChips: View {
+    @Environment(Navigator.self) private var navigator
+
+    private static let categories = ["All", "Afrobeats", "Amapiano", "Hip-Hop", "R&B", "Pop", "Dance", "Gospel", "Reggae", "Rock", "Jazz", "Gengetone"]
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 8) {
+                ForEach(Self.categories, id: \.self) { category in
+                    Button(category) {
+                        navigator.searchQuery = category == "All" ? "" : "\(category) music"
+                        navigator.tab = .search
+                    }
+                    .buttonStyle(ChipStyle(isOn: category == "All"))
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden)
+        .safeAreaPadding(.horizontal, Metrics.margin)
+    }
+}
+
+/// Top Picks: the listener's own most-loved songs, front and centre.
+private struct TopPicks: View {
+    @Environment(AppServices.self) private var services
+
+    var body: some View {
+        let picks = Array((services.library.liked + recentTracks(services.library.history, limit: 16))
+            .filter { !services.settings.hideVideosFromHome || !$0.isVideo }
+            .reduce(into: [Track]()) { result, track in
+                if !result.contains(where: { $0.id == track.id }) { result.append(track) }
+            }
+            .prefix(12))
+        if picks.count > 2 {
+            VStack(alignment: .leading, spacing: 12) {
+                HomeSectionHeader(title: "Top Picks", seeAllRoute: .likedSongs)
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(picks.enumerated()), id: \.element.id) { index, track in
+                            Button { services.player.play(picks, startingAt: index) } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Artwork(url: track.artworkURL, side: Metrics.cardArtwork, track: track)
+                                        .editorialCorners()
+                                        .shadow(color: .black.opacity(0.16), radius: 10, y: 5)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                        Text(track.artistLine).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                                    }
+                                }
+                                .frame(width: Metrics.cardArtwork, alignment: .leading)
+                            }
+                            .buttonStyle(WaveCardStyle())
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.viewAligned)
+                .safeAreaPadding(.horizontal, Metrics.margin)
+            }
+        }
+    }
+}
+
+/// Find Your Mood: mood tiles that open Search for that mood.
+private struct FindYourMood: View {
+    @Environment(Navigator.self) private var navigator
+
+    private static let moods: [(String, String)] = [
+        ("Chill", "leaf.fill"), ("Focus", "brain.head.profile"), ("Workout", "figure.run"),
+        ("Party", "party.popper.fill"), ("Feel Good", "sun.max.fill"), ("Sleep", "moon.stars.fill"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HomeSectionHeader(title: "Find Your Mood")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                ForEach(Self.moods, id: \.0) { mood in
+                    Button {
+                        navigator.searchQuery = "\(mood.0) music"
+                        navigator.tab = .search
+                    } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: mood.1)
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(Color.waveAccent)
+                                .accessibilityHidden(true)
+                            Text(mood.0).font(.footnote.weight(.semibold)).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 72)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .liquidGlassCard(radius: 14)
+                }
+            }
+            .padding(.horizontal, Metrics.margin)
         }
     }
 }

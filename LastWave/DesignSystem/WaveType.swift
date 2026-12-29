@@ -41,7 +41,7 @@ enum WaveTextStyle: CaseIterable {
         }
     }
 
-    func uiFont(for size: DynamicTypeSize, isBold: Bool = false) -> UIFont {
+    func uiFont(for size: DynamicTypeSize, isBold: Bool = false, choice: WaveFontChoice = .rounded) -> UIFont {
         let spec = spec
         let weight: UIFont.Weight = switch spec.weight + (isBold ? 100 : 0) {
         case ..<550: .medium
@@ -49,8 +49,17 @@ enum WaveTextStyle: CaseIterable {
         case ..<750: .bold
         default: .heavy
         }
+        let base: UIFont
+        if let name = choice.fontName, let named = UIFont(name: name, size: spec.size) {
+            base = named
+        } else if let design = choice.design,
+                  let descriptor = UIFont.systemFont(ofSize: spec.size, weight: weight).fontDescriptor.withDesign(design) {
+            base = UIFont(descriptor: descriptor, size: spec.size)
+        } else {
+            base = .systemFont(ofSize: spec.size, weight: weight)
+        }
         return UIFontMetrics(forTextStyle: spec.relativeTo).scaledFont(
-            for: .systemFont(ofSize: spec.size, weight: weight), maximumPointSize: spec.limit,
+            for: base, maximumPointSize: spec.limit,
             compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
         )
     }
@@ -65,8 +74,37 @@ private struct WaveFontModifier: ViewModifier {
 
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.legibilityWeight) private var weight
+    @AppStorage("appFont") private var appFont = WaveFontChoice.rounded.rawValue
 
     func body(content: Content) -> some View {
-        content.font(Font(style.uiFont(for: size, isBold: weight == .bold))).tracking(style.tracking)
+        let choice = WaveFontChoice(rawValue: appFont) ?? .rounded
+        return content.font(Font(style.uiFont(for: size, isBold: weight == .bold, choice: choice))).tracking(style.tracking)
+    }
+}
+
+extension WaveFontChoice {
+    var design: UIFontDescriptor.SystemDesign? {
+        switch self {
+        case .rounded: .rounded
+        case .system: .default
+        case .serif: .serif
+        case .mono: .monospaced
+        default: nil
+        }
+    }
+
+    var fontDesign: Font.Design {
+        switch self {
+        case .serif: .serif
+        case .mono: .monospaced
+        case .system: .default
+        default: .rounded
+        }
+    }
+
+    /// At a point size, bold where the family allows it.
+    func font(size: CGFloat, weight: Font.Weight = .bold) -> Font {
+        if let fontName { return .custom(fontName, size: size) }
+        return .system(size: size, weight: weight, design: fontDesign)
     }
 }

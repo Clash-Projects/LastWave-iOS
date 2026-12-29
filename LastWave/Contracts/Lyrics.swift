@@ -35,7 +35,7 @@ struct Lyrics: Codable, Hashable, Sendable {
 
 /// Services that have lyrics, in the order the picker shows them.
 enum LyricsSource: String, CaseIterable, Identifiable, Sendable {
-    case lastWave, appleMusic, syllableSync, betterLyrics, qqMusic, kugou, netEase, lyricsPlus, unison, lrclib, youTubeMusic
+    case lastWave, appleMusic, syllableSync, betterLyrics, qqMusic, kugou, netEase, lyricsPlus, unison, simpMusic, lrclib, lyricsOvh, youTubeMusic
     var id: Self { self }
 
     var title: String {
@@ -49,7 +49,9 @@ enum LyricsSource: String, CaseIterable, Identifiable, Sendable {
         case .netEase: "NetEase"
         case .lyricsPlus: "LyricsPlus"
         case .unison: "Unison"
+        case .simpMusic: "SimpMusic"
         case .lrclib: "LRCLIB"
+        case .lyricsOvh: "Lyrics.ovh"
         case .youTubeMusic: "YouTube Music"
         }
     }
@@ -62,9 +64,57 @@ enum LyricsProviderMode: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum LyricsStyle: String, CaseIterable, Identifiable, Sendable {
-    case wave, old, halo
+    case wave, old, halo, bounce, pulse, karaoke, spotlight
     var id: Self { self }
     var title: String { rawValue.capitalized }
+    var detail: String {
+        switch self {
+        case .wave: "Letters lift as they are sung"
+        case .old: "Plain sweep, nothing moves"
+        case .halo: "Soft glow around the sung words"
+        case .bounce: "Bigger letter bounce"
+        case .pulse: "The current line glows and grows"
+        case .karaoke: "Hard karaoke fill, no glow"
+        case .spotlight: "Other lines blur away"
+        }
+    }
+}
+
+/// Fonts offered for the app, the full lyrics and the lyric line.
+/// All ship with iOS, so nothing is bundled or downloaded.
+enum WaveFontChoice: String, CaseIterable, Identifiable, Sendable {
+    case rounded, system, serif, mono, cursive, handwritten, chalkboard, marker, avenir, georgia, futura, didot
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .rounded: "Rounded"
+        case .system: "System"
+        case .serif: "Serif"
+        case .mono: "Mono"
+        case .cursive: "Cursive"
+        case .handwritten: "Handwritten"
+        case .chalkboard: "Chalkboard"
+        case .marker: "Marker"
+        case .avenir: "Avenir"
+        case .georgia: "Georgia"
+        case .futura: "Futura"
+        case .didot: "Didot"
+        }
+    }
+    /// PostScript name on iOS; nil for the system designs.
+    var fontName: String? {
+        switch self {
+        case .rounded, .system, .serif, .mono: nil
+        case .cursive: "SnellRoundhand-Bold"
+        case .handwritten: "BradleyHandITCTT-Bold"
+        case .chalkboard: "ChalkboardSE-Bold"
+        case .marker: "MarkerFelt-Wide"
+        case .avenir: "AvenirNext-DemiBold"
+        case .georgia: "Georgia-Bold"
+        case .futura: "Futura-Bold"
+        case .didot: "Didot-Bold"
+        }
+    }
 }
 
 enum LyricsAlignment: String, CaseIterable, Identifiable, Sendable {
@@ -73,11 +123,8 @@ enum LyricsAlignment: String, CaseIterable, Identifiable, Sendable {
     var title: String { rawValue.capitalized }
 }
 
-enum MiniLyricFont: String, CaseIterable, Identifiable, Sendable {
-    case cursive, rounded, serif
-    var id: Self { self }
-    var title: String { rawValue.capitalized }
-}
+/// The lyric line's font: every `WaveFontChoice`, cursive by default.
+typealias MiniLyricFont = WaveFontChoice
 
 /// Provider choice as the repository needs it, read without touching the
 /// main-actor settings object. Auto prioritises LastWave, then looks for
@@ -93,7 +140,7 @@ struct LyricsPreferences: Equatable, Sendable {
     static let auto = LyricsPreferences()
     static let autoOrder: [LyricsSource] = [
         .lastWave, .appleMusic, .syllableSync, .betterLyrics, .lyricsPlus,
-        .unison, .qqMusic, .kugou, .netEase, .lrclib, .youTubeMusic,
+        .unison, .simpMusic, .qqMusic, .kugou, .netEase, .lrclib, .lyricsOvh, .youTubeMusic,
     ]
 
     var resolvedOrder: [LyricsSource] {

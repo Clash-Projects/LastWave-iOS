@@ -88,7 +88,7 @@ struct NowPlayingView: View {
                 .ignoresSafeArea()
                 .animation(.smooth(duration: 0.8), value: palette)
         }
-        .statusBarHidden(services.settings.hideStatusBarInPlayer)
+        .statusBarHidden(services.settings.hideStatusBarInPlayer || services.settings.hideStatusBar)
         .persistentSystemOverlays(services.settings.hideStatusBarInPlayer ? .hidden : .automatic)
         .task(id: canvasKey(for: track)) {
             canvas = nil
@@ -258,13 +258,15 @@ struct NowPlayingView: View {
                 // Fixed, not flexible: a flexible spacer absorbed every
                 // height change while loading and moved the whole player.
                 Spacer().frame(height: 20)
-                SeekBar().frame(height: 38)
+                SeekBar().frame(height: services.settings.statsForNerds ? 58 : 38)
                 TransportRow()
                     .frame(height: 72)
                     .padding(.top, 8)
-                VolumeRow()
-                    .frame(height: 28)
-                    .padding(.top, 4)
+                if !services.settings.hideVolumeBar {
+                    VolumeRow()
+                        .frame(height: 28)
+                        .padding(.top, 4)
+                }
                 BottomRow()
                     .frame(height: 44)
                     .padding(.top, 8)
@@ -311,13 +313,15 @@ extension NowPlayingView {
                     .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
                     .frame(height: 64)
                 Spacer().frame(height: 12)
-                SeekBar().frame(height: 38)
+                SeekBar().frame(height: services.settings.statsForNerds ? 58 : 38)
                 TransportRow()
                     .frame(height: 72)
                     .padding(.top, 8)
-                VolumeRow()
-                    .frame(height: 28)
-                    .padding(.top, 4)
+                if !services.settings.hideVolumeBar {
+                    VolumeRow()
+                        .frame(height: 28)
+                        .padding(.top, 4)
+                }
                 BottomRow()
                     .frame(height: 44)
                     .padding(.top, 8)
@@ -382,10 +386,13 @@ private struct TopButtons: View {
     let track: Track?
 
     @Environment(Navigator.self) private var navigator
+    @Environment(AppServices.self) private var services
 
     var body: some View {
         ZStack {
-            Capsule().fill(Color.primary.opacity(0.35)).frame(width: 36, height: 5)
+            if !services.settings.hidePlayerHandle {
+                Capsule().fill(Color.primary.opacity(0.35)).frame(width: 36, height: 5)
+            }
             HStack {
                 Button("Close Player", systemImage: "chevron.down") { navigator.isNowPlayingOpen = false }
                     .buttonStyle(WaveCircleStyle(isGlass: true))

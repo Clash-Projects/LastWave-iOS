@@ -138,7 +138,7 @@ enum SettingsSnapshot {
         "accentIntensity", "iconThemeLinked", "colorTheme", "accentTheme", "artworkCorner", "playerBackground", "tabBarLabels", "reduceTransparency",
         "framelessPlayer", "hideStatusBarInPlayer",
         "lyricsProviderMode", "lyricsProviderOrder", "lyricsDisabledProviders", "lyricsStyle", "lyricsAlignment",
-        "miniLyricFont", "lyricsTranslationTogether", "contributeLyrics", "saveEnhancedLyricsWithDownloads",
+        "miniLyricFont", "lyricsFont", "appFont", "directSource", "homeSectionOrder", "homeHiddenSections", "showSpeedDial", "hideCategoryChips", "hideRecents", "hideVideosFromHome", "hideTopPicks", "hideFindYourMood", "squareVideoThumbnails", "playNextOnSwipe", "dontRepeatCurrentSession", "hideVolumeBar", "hidePlayerHandle", "keepScreenOn", "hideStatusBar", "showQueueHistory25", "hideSongStatus", "filterNonMusic", "localFolderAutoSync", "appleMusicLibrary", "smartAudioAlignment", "bestPartButton", "statsForNerds", "diagnosticLog", "shareAppUsage", "shareDiagnosticLog", "lyricsTranslationTogether", "contributeLyrics", "saveEnhancedLyricsWithDownloads",
     ]
 
     static func capture(store: UserDefaults = .standard) -> [String: String] {
@@ -147,7 +147,7 @@ enum SettingsSnapshot {
             "normalizeLoudness", "showRomanizedLyrics", "translatesLyrics", "showsLyricLine", "showsCanvas", "canvasMotion",
             "gesturePlayer", "liveActivities", "headphoneAutoApply", "iconThemeLinked", "reduceTransparency",
             "framelessPlayer", "hideStatusBarInPlayer", "lyricsTranslationTogether", "contributeLyrics",
-            "saveEnhancedLyricsWithDownloads"]
+            "saveEnhancedLyricsWithDownloads", "playNextOnSwipe", "dontRepeatCurrentSession", "hideVolumeBar", "hidePlayerHandle", "keepScreenOn", "hideStatusBar", "showQueueHistory25", "hideSongStatus", "filterNonMusic", "localFolderAutoSync", "appleMusicLibrary", "smartAudioAlignment", "bestPartButton", "statsForNerds", "diagnosticLog", "shareAppUsage", "shareDiagnosticLog", "showSpeedDial", "hideCategoryChips", "hideRecents", "hideVideosFromHome", "hideTopPicks", "hideFindYourMood", "squareVideoThumbnails"]
         for key in keys where store.object(forKey: key) != nil {
             if bools.contains(key) { out[key] = "\(store.bool(forKey: key))" }
             else if let list = store.stringArray(forKey: key) { out[key] = list.joined(separator: ",") }
@@ -161,7 +161,7 @@ enum SettingsSnapshot {
             if let bool = Bool(value) { store.set(bool, forKey: key) }
             else if let int = Int(value), ["smartCacheCapMB", "playCacheCapMB"].contains(key) { store.set(int, forKey: key) }
             else if let double = Double(value), ["crossfade", "vocalCut", "stereoWidth"].contains(key) { store.set(double, forKey: key) }
-            else if ["lyricsProviderOrder", "lyricsDisabledProviders"].contains(key) {
+            else if ["lyricsProviderOrder", "lyricsDisabledProviders", "homeSectionOrder", "homeHiddenSections"].contains(key) {
                 store.set(value.isEmpty ? [] : value.split(separator: ",").map(String.init), forKey: key)
             }
             else { store.set(value, forKey: key) }

@@ -42,9 +42,49 @@ extension LyricsSource {
             case "lrc": LRCParser.lines(from: text)
             default: LyricLine.plain(text)
             }
+        case .simpMusic: lines = try await Self.simpMusicLines(track.id, fetch)
+        case .lyricsOvh:
+            let path = [artist, song.title].map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0 }.joined(separator: "/")
+            let answer = try await Self.json("https://api.lyrics.ovh/v1/\(path)", [:], fetch)
+            lines = LyricLine.plain(answer["lyrics"].string ?? "")
         case .youTubeMusic: lines = try await Self.youTubeMusicLines(track.id, tube)
         }
         return Lyrics(lines, from: self)
+    }
+
+    /// SimpMusic's crowd database, keyed by the YouTube video ID itself,
+    /// so no title matching is needed. Rich sync when it has it.
+    private static func simpMusicLines(_ id: Track.ID, _ fetch: ServiceFetch) async throws -> [LyricLine] {
+        let answer = try await json("https://api-lyrics.simpmusic.org/v1/\(id)", [:], fetch)
+        let record = answer["data"].array.first ?? answer["data"]
+        for key in ["richSyncLyrics", "syncedLyrics"] {
+            let text = record[key].string ?? ""
+            if text.isEmpty { continue }
+            let timed = LRCParser.lines(from: text)
+            if !timed.isEmpty { return timed }
+            let rich = richSyncLines(text)
+            if !rich.isEmpty { return rich }
+        }
+        return LyricLine.plain(record["plainLyric"].string ?? record["plainLyrics"].string ?? "")
+    }
+
+    /// Rich sync as a JSON list of lines with word times, when it is not LRC.
+    static func richSyncLines(_ text: String) -> [LyricLine] {
+        let rows = JSONNode(Data(text.utf8)).array
+        let lines: [LyricLine] = rows.compactMap { row in
+            let words: [LyricWord] = row["words"].array.compactMap { word in
+                guard let piece = word["text"].string, !piece.isEmpty else { return nil }
+                let start = (word["startTimeMs"].double ?? word["start"].double ?? 0) / 1_000
+                let end = (word["endTimeMs"].double ?? word["end"].double ?? 0) / 1_000
+                return LyricWord(text: piece, start: start, end: max(start, end))
+            }
+            let body = row["text"].string ?? words.map(\.text).joined(separator: " ")
+            guard !body.isEmpty else { return nil }
+            let start = (row["startTimeMs"].double ?? row["start"].double ?? (words.first?.start ?? 0) * 1_000) / 1_000
+            let end = (row["endTimeMs"].double ?? row["end"].double ?? (words.last?.end ?? start + 5) * 1_000) / 1_000
+            return LyricLine(id: 0, text: body, start: start, end: max(start, end), words: words)
+        }
+        return LyricLine.numbered(lines.sorted { $0.start < $1.start })
     }
 
     // MARK: Apple Music, Kugou, NetEase, YouTube Music

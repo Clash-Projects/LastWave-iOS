@@ -29,7 +29,7 @@ struct Artwork: View {
             .clipShape(shape)
             .overlay { if hasCorners { shape.stroke(.primary.opacity(0.08), lineWidth: 0.5) } }
             .accessibilityHidden(true)
-            .task(id: track?.id) { if let track { await services?.covers.lookUp(track) } }
+            .task(id: track?.id) { if let track, !track.isLocal { await services?.covers.lookUp(track) } }
             .task(id: shownURL) {
                 guard let url = shownURL, url.scheme != "demo" else { return loaded = nil }
                 let image = await ArtworkLoader.shared.image(for: url, side: pixelSide)
@@ -150,6 +150,24 @@ final class ArtworkLoader {
         try? FileManager.default.removeItem(at: fileURL(for: url))
         for key in keysByURL.removeValue(forKey: url.absoluteString) ?? [] {
             cache.removeObject(forKey: key as NSString)
+        }
+    }
+
+    /// Bytes of saved cover images on disk.
+    var imageCacheBytes: Int64 {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.reduce(0) { total, name in
+            total + Int64((try? folder.appending(path: name).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+    }
+
+    /// Clears memory and disk cover images. Downloaded songs keep
+    /// playing; their covers simply fetch again when online.
+    func clearImageCache() {
+        cache.removeAllObjects()
+        keysByURL = [:]
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            try? FileManager.default.removeItem(at: folder.appending(path: name))
         }
     }
 

@@ -29,7 +29,8 @@ extension AppServices {
             podcastStore: DemoPodcastStore(),
             recognizer: DemoRecognizer(),
             jam: DemoJam(),
-            covers: CoverStore(finder: CoverFinder(catalog: DemoCatalog()))
+            covers: CoverStore(finder: CoverFinder(catalog: DemoCatalog())),
+            localMusic: LocalMusicStore(folder: .temporaryDirectory.appending(path: "DemoLocalMusic"))
         )
     }
 }

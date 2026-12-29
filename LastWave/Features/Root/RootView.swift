@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     let initialScreen: LaunchOptions.Screen?
@@ -17,6 +18,10 @@ struct RootView: View {
             }
         }
         .environment(navigator)
+        .statusBarHidden(services.settings.hideStatusBar)
+        .onChange(of: services.player.isPlaying) { updateIdleTimer() }
+        .onChange(of: services.settings.keepScreenOn) { updateIdleTimer() }
+        .onAppear { updateIdleTimer() }
         .task(id: scenePhase) {
             // Only while the app is on screen; each of them leaves a pause of its own.
             while scenePhase == .active, !Task.isCancelled {
@@ -29,10 +34,23 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lastWaveOpenWrapped)) { _ in openWrapped() }
         .onAppear { if PlaybackCommandRouter.pendingWrapped { openWrapped() } }
         .task { await UpdateChecker.shared.checkIfDue() }
+        .task {
+            if services.settings.localFolderAutoSync {
+                await services.localMusic.syncNow(filterNonMusic: services.settings.filterNonMusic)
+            }
+            if services.settings.diagnosticLog {
+                DiagnosticLog.record("App opened")
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             // Re-arm Background App Refresh whenever we leave the screen.
             if phase == .background { BackgroundRefresh.schedule() }
         }
+    }
+
+    /// Keep Screen On: the display stays awake while a song plays.
+    private func updateIdleTimer() {
+        UIApplication.shared.isIdleTimerDisabled = services.settings.keepScreenOn && services.player.isPlaying
     }
 
     private func openWrapped() {

@@ -221,7 +221,9 @@ private struct RepeatButton: View {
 
 /// Shuffle | AirPlay | Lyrics | Queue | Repeat, equal widths like Apple Music.
 struct BottomRow: View {
+    @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
+    @State private var findingBestPart = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -243,6 +245,18 @@ struct BottomRow: View {
             .buttonStyle(BottomIconStyle(isOn: panel == .queue))
             .accessibilityAddTraits(panel == .queue ? .isSelected : [])
             RepeatButton()
+            if services.settings.bestPartButton {
+                Button("Best Part", systemImage: findingBestPart ? "hourglass" : "flame.fill") {
+                    findingBestPart = true
+                    Task {
+                        _ = await services.player.jumpToBestPart()
+                        findingBestPart = false
+                    }
+                }
+                .buttonStyle(BottomIconStyle(isOn: findingBestPart))
+                .disabled(findingBestPart)
+                .accessibilityHint("Jumps to the loudest part of the song")
+            }
         }
         .frame(height: 44)
     }
@@ -334,7 +348,7 @@ struct SeekBar: View {
                     .fixedSize()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .allowsHitTesting(false)
-                QualityLabel().layoutPriority(1)
+                Group { if !services.settings.hideSongStatus { QualityLabel() } }.layoutPriority(1)
                 Text(duration > 0 ? "-" + playbackTime(duration.rounded(.down) - position.rounded(.down)) : "--:--")
                     .fixedSize()
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -343,10 +357,19 @@ struct SeekBar: View {
             .font(.caption.monospacedDigit())
             .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
             .frame(height: 20)
+            if services.settings.statsForNerds {
+                Text(nerdLine)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(height: 14)
+                    .accessibilityLabel("Stats for nerds: \(nerdLine)")
+            }
         }
         // Bar (12) + spacing (6) + times/quality row (20): reserved whether or
         // not the quality chip has loaded yet, so controls never shift.
-        .frame(height: 38)
+        .frame(height: services.settings.statsForNerds ? 58 : 38)
         .onChange(of: drag) { old, new in
             guard new == nil, let old, old.target != old.origin else { return }
             player.seek(to: old.target)
@@ -391,6 +414,17 @@ struct SeekBar: View {
             @unknown default: break
             }
         }
+    }
+
+    private var nerdLine: String {
+        let player = services.player
+        var parts: [String] = []
+        if let quality = player.streamQuality { parts.append(quality.detail) }
+        if let provider = player.streamProvider { parts.append(provider) }
+        parts.append("\(playbackTime(player.position))/\(playbackTime(player.duration))")
+        parts.append("rate \(player.rate.formatted(.number.precision(.fractionLength(2))))x")
+        if let index = player.currentIndex { parts.append("queue \(index + 1)/\(player.queue.count)") }
+        return parts.joined(separator: " · ")
     }
 
     private func spoken(_ seconds: TimeInterval) -> String {

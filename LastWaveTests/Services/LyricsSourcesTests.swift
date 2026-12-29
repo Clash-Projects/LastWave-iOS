@@ -180,4 +180,24 @@ struct LyricsTranslatorTests {
         #expect(["en-GB", "zh-Hans-CN", "zh-TW", "he-IL", "nb-NO", "hi"].map { LyricsLanguage.target("", device: $0) } == ["en", "zh-CN", "zh-TW", "iw", "no", "hi"])
         #expect(LyricsLanguage.all.count > 90)
     }
+
+    @Test func simpMusicRichSyncWords() {
+        let lines = LyricsSource.richSyncLines("""
+        [{"text":"Hello world","startTimeMs":1000,"endTimeMs":3000,"words":[
+          {"text":"Hello","startTimeMs":1000,"endTimeMs":2000},
+          {"text":"world","startTimeMs":2000,"endTimeMs":3000}]}]
+        """)
+        #expect(lines.map(\.text) == ["Hello world"])
+        #expect(lines[0].words.map(\.start) == [1, 2])
+        #expect(Lyrics(lines, from: .simpMusic)?.sync == Lyrics.Sync.word)
+    }
+
+    @Test func newProvidersStylesAndFontsExist() {
+        #expect(LyricsSource.allCases.contains(.simpMusic))
+        #expect(LyricsSource.allCases.contains(.lyricsOvh))
+        #expect(LyricsPreferences.autoOrder.contains(.simpMusic))
+        #expect(LyricsStyle.allCases.count == 7)
+        #expect(WaveFontChoice.allCases.count == 12)
+        #expect(DirectSourceMode.allCases.map(\.title) == ["Off", "Queue only", "Always"])
+    }
 }

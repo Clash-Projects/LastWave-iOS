@@ -16,3 +16,15 @@ struct FallbackStreamResolver: StreamResolving {
         throw failure
     }
 }
+
+/// A source that loses its turn after `limit`, so the fallback can play.
+struct DeadlineStreamResolver: StreamResolving {
+    let source: any StreamResolving
+    let limit: Duration
+
+    func stream(for track: Track, quality: AudioQuality, fresh: Bool) async throws -> AudioStream {
+        try await ServiceHTTP.withDeadline(limit) { [source] in
+            try await source.stream(for: track, quality: quality, fresh: fresh)
+        }
+    }
+}

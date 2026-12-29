@@ -174,7 +174,7 @@ private struct LyricsList: View {
 
     private func row(for line: LyricLine, scroller: ScrollViewProxy) -> some View {
         let style = services.settings.lyricsStyle
-        let distance = style != .old && isTimed && isFollowing && contrast == .standard ? abs(line.id - (current.focus ?? 0)) : 0
+        let distance = style != .old && style != .karaoke && isTimed && isFollowing && contrast == .standard ? abs(line.id - (current.focus ?? 0)) : 0
         return LyricRow(
             line: line, romanized: services.settings.showRomanizedLyrics ? line.romanized ?? reading.romanized[line.id] : nil,
             translation: reading.translated[line.id], isTimed: isTimed, isLit: !isTimed || current.lit.contains(line.id),
@@ -184,8 +184,8 @@ private struct LyricsList: View {
             services.player.seek(to: line.start)
             resume(with: scroller)
         }
-        .blur(radius: min(3, max(0, Double(distance - 1)) * 0.8))
-        .modifier(TrailingBehind(focus: current.focus, lines: style != .old && isTimed && isFollowing && !reduceMotion ? line.id - (current.focus ?? 0) : 0))
+        .blur(radius: style == .spotlight ? min(5, max(0, Double(distance - 1)) * 1.6) : min(3, max(0, Double(distance - 1)) * 0.8))
+        .modifier(TrailingBehind(focus: current.focus, lines: style != .old && style != .karaoke && isTimed && isFollowing && !reduceMotion ? line.id - (current.focus ?? 0) : 0))
     }
 
     private func resume(with scroller: ScrollViewProxy) {
@@ -266,6 +266,21 @@ private struct LyricRow: View {
         }
     }
 
+    @Environment(AppServices.self) private var services
+
+    private var lyricFont: Font {
+        services.settings.lyricsFont.font(size: line.role == .background ? 20 : isTimed ? 34 : 22)
+    }
+
+    private var scale: CGFloat {
+        switch style {
+        case .old, .karaoke: 1
+        case .pulse: isLit ? 1.04 : 0.9
+        case .spotlight: isLit ? 1 : 0.82
+        default: isLit ? 1 : 0.88
+        }
+    }
+
     private func content(isDuet: Bool) -> some View {
         let centered = alignment == .center
         let side: HorizontalAlignment = centered ? .center : isDuet ? .trailing : .leading
@@ -276,11 +291,11 @@ private struct LyricRow: View {
         return VStack(alignment: side, spacing: 4) {
             if translationOnly, let translation {
                 Text(translation)
-                    .waveFont(line.role == .background ? .section : isTimed ? .display : .title)
+                    .font(lyricFont)
                     .foregroundStyle(Color.primary.opacity(isLit ? 1 : PlayerInk.otherLyric))
             } else {
                 LyricText(line: line, isLit: isLit, style: style)
-                    .waveFont(line.role == .background ? .section : isTimed ? .display : .title)
+                    .font(lyricFont)
                 if let romanized, !romanized.isEmpty {
                     Text(romanized)
                         .font(.body)
@@ -295,7 +310,7 @@ private struct LyricRow: View {
         }
         .multilineTextAlignment(centered ? .center : isDuet ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: frame)
-        .scaleEffect(style == .old || isLit ? 1 : 0.88, anchor: centered ? .center : isDuet ? .trailing : .leading)
+        .scaleEffect(scale, anchor: centered ? .center : isDuet ? .trailing : .leading)
         // Half of the 24 pt between lines on each side, so that the gaps are tappable too.
         .padding(.vertical, 12)
         .contentShape(.rect)
@@ -324,6 +339,16 @@ private struct LyricText: View {
     private let words: [LyricWord]
     private let movesLetters: Bool
 
+    private var liftAmount: CGFloat {
+        guard movesLetters else { return 0 }
+        return switch style {
+        case .wave, .spotlight: lift
+        case .bounce: lift * 2
+        case .halo, .pulse: lift / 2
+        case .old, .karaoke: 0
+        }
+    }
+
     var body: some View {
         // Unsynced lyrics have no times at all.
         let sweeps = isLit && line.end > line.start
@@ -334,10 +359,10 @@ private struct LyricText: View {
                 text { $0.customAttribute(LyricWordIndex(value: $1)) }
                     .textRenderer(LyricRenderer(
                         fills: fills,
-                        swells: sweeps && !reduceMotion && style != .old ? words.map { LyricsTiming.swell(from: $0.start, to: $0.end, at: time) } : [],
-                        lift: style == .wave && movesLetters ? lift : style == .halo && movesLetters ? lift / 2 : 0,
-                        glow: style == .old ? 0 : style == .halo ? (scheme == .dark ? 1.4 : 0.6) : (scheme == .dark ? 0.7 : 0.25),
-                        unsung: isLit ? PlayerInk.unsungWord : PlayerInk.otherLyric, sung: isLit ? 1 : 0
+                        swells: sweeps && !reduceMotion && style != .old && style != .karaoke ? words.map { LyricsTiming.swell(from: $0.start, to: $0.end, at: time) } : [],
+                        lift: liftAmount,
+                        glow: switch style { case .old, .karaoke: 0; case .halo, .pulse: scheme == .dark ? 1.4 : 0.6; default: scheme == .dark ? 0.7 : 0.25 },
+                        unsung: isLit ? (style == .karaoke ? 0.18 : PlayerInk.unsungWord) : PlayerInk.otherLyric, sung: isLit ? 1 : 0
                     ))
             } else {
                 // Whole words light up instead of being swept.
@@ -572,11 +597,8 @@ struct CurrentLyricLine: View {
     }
 
     private var miniFont: Font {
-        switch services.settings.miniLyricFont {
-        case .cursive: .custom("SnellRoundhand-Bold", size: 19)
-        case .rounded: .system(size: 15, weight: .semibold, design: .rounded)
-        case .serif: .system(size: 16, weight: .semibold, design: .serif)
-        }
+        let choice = services.settings.miniLyricFont
+        return choice.font(size: choice.fontName == nil ? 15 : 19, weight: .semibold)
     }
 
     private var line: some View {

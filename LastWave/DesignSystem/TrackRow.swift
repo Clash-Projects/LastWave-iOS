@@ -49,7 +49,7 @@ struct TrackRow: View {
                             if track.isExplicit { ExplicitBadge() }
                         }
                         HStack(spacing: 4) {
-                            if services.playCache.isCached(track.id),
+                            if !services.settings.hideSongStatus, services.playCache.isCached(track.id),
                                services.downloads.state(for: track.id) == nil {
                                 Image(systemName: "bolt.circle.fill")
                                     .imageScale(.small)
@@ -67,7 +67,7 @@ struct TrackRow: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
 
-            downloadProgress
+            if !services.settings.hideSongStatus { downloadProgress }
 
             Menu { TrackMenu(track: track) } label: {
                 Image(systemName: "ellipsis")

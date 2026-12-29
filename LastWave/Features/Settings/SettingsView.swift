@@ -13,8 +13,10 @@ struct SettingsView: View {
         WaveScrollPage {
             ProfileCard()
             UpdateBanner()
-            folderGroup([.playback, .audio, .library])
-            folderGroup([.appearance, .integrations, .about])
+            folderGroup([.playback, .audio])
+            folderGroup([.library, .content, .storage])
+            folderGroup([.appearance, .miscellaneous, .advanced])
+            folderGroup([.integrations, .about])
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
@@ -76,6 +78,10 @@ struct SettingsFolderView: View {
             case .audio: audio(settings: settings)
             case .library: library(settings: settings)
             case .appearance: appearance(settings: settings)
+            case .content: ContentPreferencesGroup(settings: settings)
+            case .storage: StorageGroup(settings: settings)
+            case .miscellaneous: MiscellaneousGroup(settings: settings)
+            case .advanced: AdvancedGroup(settings: settings)
             case .integrations: integrations
             case .about: AboutSection()
             }
@@ -111,6 +117,25 @@ struct SettingsFolderView: View {
         ) {
             QualityRow(title: "Wi-Fi Streaming", quality: Binding(get: { settings.wifiQuality }, set: { settings.wifiQuality = $0 }))
             QualityRow(title: "Cellular Streaming", quality: Binding(get: { settings.cellularQuality }, set: { settings.cellularQuality = $0 }))
+            ValueRow(title: "Direct Source") {
+                Menu {
+                    Picker("Direct Source", selection: Binding(get: { settings.directSource }, set: { settings.directSource = $0 })) {
+                        ForEach(DirectSourceMode.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(settings.directSource.title)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .foregroundStyle(Color.waveSecondary)
+                    .contentShape(.rect)
+                }
+                .accessibilityLabel("Direct Source")
+                .accessibilityValue(settings.directSource.title)
+            }
+            Text(settings.directSource.detail)
+                .font(.footnote)
+                .foregroundStyle(Color.waveSecondary)
             RouteRow(title: "Equalizer", value: equalizerSummary(settings.equalizer), route: .equalizer)
             RouteRow(title: "Headphones", value: settings.headphones.isEmpty ? "None" : settings.headphones.count.formatted(), route: .headphones)
             RouteRow(title: "Between Songs", value: settings.transition.rawValue.capitalized, route: .mixing)
@@ -209,6 +234,23 @@ struct SettingsFolderView: View {
                 .padding(.horizontal, 16)
                 .accessibilityAddTraits(.isHeader)
             WaveSegments(options: AppearanceMode.allCases, selection: Binding(get: { settings.appearance }, set: { settings.appearance = $0 })) { $0.rawValue.capitalized }
+        }
+        AppleGroup(title: "Font", footer: "The font across the app. Rounded is the original LastWave look. Lyrics have their own font in Lyrics Options.") {
+            ForEach(WaveFontChoice.allCases) { choice in
+                Button {
+                    settings.appFont = choice
+                } label: {
+                    HStack {
+                        Text(choice.title).font(choice.font(size: 17, weight: .semibold))
+                        Spacer(minLength: 0)
+                        Text("LastWave").font(choice.font(size: 17, weight: .semibold)).foregroundStyle(Color.waveSecondary)
+                        Image(systemName: "checkmark").fontWeight(.semibold).opacity(settings.appFont == choice ? 1 : 0).accessibilityHidden(true)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(settings.appFont == choice ? .isSelected : [])
+            }
         }
         ThemePickerGroup(settings: settings)
         AppleGroup(title: "Accent Intensity", footer: "How strong the theme colour reads. The colour itself comes from the theme above — one place, one tap. Long-press your avatar on Home to switch themes from anywhere.") {
@@ -386,7 +428,7 @@ private struct QualityRow: View {
 /// one card with a small corner radius, standard rows split by hairlines
 /// inset to the label, and a footnote under the card. Each view in
 /// `content` becomes one row, as `ConnectedGroup` does elsewhere.
-private struct AppleGroup<Content: View>: View {
+struct AppleGroup<Content: View>: View {
     var title: String?
     var footer: String?
     @ViewBuilder let content: Content
@@ -420,7 +462,7 @@ private struct AppleGroup<Content: View>: View {
     }
 }
 
-private struct AppleGroupRow<Row: View>: View {
+struct AppleGroupRow<Row: View>: View {
     let row: Row
     let index: Int
 
@@ -438,7 +480,7 @@ private struct AppleGroupRow<Row: View>: View {
 }
 
 /// `Group(subviews:)` for iOS 17.
-private struct AppleGroupRows: _VariadicView_MultiViewRoot {
+struct AppleGroupRows: _VariadicView_MultiViewRoot {
     func body(children: _VariadicView.Children) -> some View {
         ForEach(Array(children.enumerated()), id: \.element.id) { AppleGroupRow(row: $1, index: $0) }
     }

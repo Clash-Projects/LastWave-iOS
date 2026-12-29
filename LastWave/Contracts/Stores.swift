@@ -94,6 +94,8 @@ protocol PlayerControlling: AnyObject, Observable {
     /// Re-resolves the current song from YouTube, keeping queue and position.
     func restoreYouTubeQuality()
     func clearQualityMessage()
+    /// Seeks to the estimated best part (loudest sustained stretch).
+    func jumpToBestPart() async -> Bool
 }
 
 extension PlayerControlling {
@@ -103,6 +105,7 @@ extension PlayerControlling {
     func upgradeToLossless() {}
     func restoreYouTubeQuality() {}
     func clearQualityMessage() {}
+    func jumpToBestPart() async -> Bool { false }
 
     var current: Track? { currentEntry?.track }
     var currentEntry: QueueEntry? {

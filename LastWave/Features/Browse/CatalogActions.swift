@@ -111,11 +111,15 @@ extension View {
     /// The context menu of a card or row that stands for a catalogue item.
     func itemActions(_ item: CatalogItem) -> some View { modifier(ItemActions(item: item)) }
 
-    /// Swipe right to queue a song, as in Apple Music.
-    func queueSwipe(_ track: Track, player: any PlayerControlling) -> some View {
-        swipeActions(edge: .leading) {
+    /// Swipe right to queue a song, as in Apple Music. With Play Next on
+    /// Swipe on, a full swipe queues it next straight away; off, both
+    /// actions wait for a tap.
+    func queueSwipe(_ track: Track, player: any PlayerControlling, playNextOnSwipe: Bool = true) -> some View {
+        swipeActions(edge: .leading, allowsFullSwipe: playNextOnSwipe) {
             Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext([track]) }.tint(.indigo)
-            Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { player.append([track]) }.tint(.orange)
+            if !playNextOnSwipe {
+                Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { player.append([track]) }.tint(.orange)
+            }
         }
     }
 }

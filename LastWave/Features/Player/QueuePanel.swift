@@ -126,10 +126,10 @@ private struct QueueList: View {
             List {
                 // Headings are rows: a pinned header would float over the songs with nothing behind it.
                 Group {
-                    if !sections.history.isEmpty {
+                    if services.settings.showQueueHistory25, !sections.history.isEmpty {
                         heading("History")
-                        rows(sections.history, canMove: false)
-                            .onDelete { remove($0, from: sections.history) }
+                        rows(Array(sections.history.suffix(25)), canMove: false)
+                            .onDelete { remove($0, from: Array(sections.history.suffix(25))) }
                     }
                     heading("Playing Next").id(Anchor.upNext)
                     if sections.upNext.isEmpty, sections.autoplay.isEmpty {

@@ -10,8 +10,8 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: "2.12.0"
-    CURRENT_PROJECT_VERSION: "49"
+    MARKETING_VERSION: "2.13.0"
+    CURRENT_PROJECT_VERSION: "50"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
@@ -41,6 +41,9 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: LastWave listens for a few seconds to find out which song is playing.
+        NSAppleMusicUsageDescription: LastWave shows your Apple Music library so you can play those songs here.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UIBackgroundModes: [audio, fetch, processing]
         BGTaskSchedulerPermittedIdentifiers:
           - in.clashprojects.lastwave.refresh

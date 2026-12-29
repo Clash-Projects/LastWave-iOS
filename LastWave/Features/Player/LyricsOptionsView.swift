@@ -159,6 +159,8 @@ struct LyricsReadingRows: View {
         }
         menu("Lyric Style", value: settings.lyricsStyle.title, selection: $settings.lyricsStyle,
              options: LyricsStyle.allCases) { $0.title }
+        menu("Lyrics Font", value: settings.lyricsFont.title, selection: $settings.lyricsFont,
+             options: WaveFontChoice.allCases) { $0.title }
         menu("Alignment", value: settings.lyricsAlignment.title, selection: $settings.lyricsAlignment,
              options: LyricsAlignment.allCases) { $0.title }
         Toggle("Lyric Line on Player", isOn: $settings.showsLyricLine).waveToggle()

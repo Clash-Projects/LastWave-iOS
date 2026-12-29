@@ -184,6 +184,13 @@ struct ItemCard: View {
     let play: () -> Void
 
     @Environment(Navigator.self) private var navigator
+    @Environment(AppServices.self) private var services
+
+    /// Video thumbnails are square, or 16:9 when Square Video
+    /// Thumbnails is off in Content Preferences.
+    private var artworkHeight: CGFloat {
+        item.track?.isVideo == true && !services.settings.squareVideoThumbnails ? side * 9 / 16 : side
+    }
 
     var body: some View {
         Button {
@@ -191,6 +198,8 @@ struct ItemCard: View {
         } label: {
             VStack(alignment: item.isArtist ? .center : .leading, spacing: 6) {
                 Artwork(url: item.artworkURL, side: side, isCircle: item.isArtist, track: item.track)
+                    .frame(width: side, height: artworkHeight)
+                    .clipped()
                     .modifier(EditorialArtworkCorners(isCircle: item.isArtist))
                 CardText(item: item, pageArtist: pageArtist)
             }

@@ -326,7 +326,7 @@ private struct SearchResultsView: View {
             let row = ItemRow(item: item) { open(item) }
                 .hairlineBelow(inset: 72, isVisible: index < items.count - 1)
                 .bareListRow()
-            if case .track(let track) = item { row.queueSwipe(track, player: services.player) } else { row }
+            if case .track(let track) = item { row.queueSwipe(track, player: services.player, playNextOnSwipe: services.settings.playNextOnSwipe) } else { row }
         }
         .listStyle(.plain)
         .listRowSpacing(0)

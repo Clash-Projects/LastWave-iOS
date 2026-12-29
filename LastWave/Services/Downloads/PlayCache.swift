@@ -33,7 +33,7 @@ final class PlayCache {
 
     init(
         settings: AppSettings,
-        folder: URL = .applicationSupportDirectory.appending(path: "PlayCache")
+        folder: URL = .documentsDirectory.appending(path: "CachedSongs")
     ) {
         self.settings = settings
         self.folder = folder
@@ -42,6 +42,8 @@ final class PlayCache {
         prune()
     }
 
+    /// Where cached songs live; visible in Files under LastWave.
+    var folderURL: URL { folder }
     var count: Int { entries.count }
     var totalBytes: Int64 { entries.values.reduce(0) { $0 + $1.bytes } }
     var capBytes: Int64 { Int64(settings.playCacheCapMB) * 1_000_000 }
@@ -144,6 +146,13 @@ final class PlayCache {
 
     private func prepareFolder() {
         let files = FileManager.default
+        // One-time move from Application Support so the folder shows in Files.
+        let legacy = URL.applicationSupportDirectory.appending(path: "PlayCache")
+        if legacy.path != folder.path, files.fileExists(atPath: legacy.path),
+           !files.fileExists(atPath: folder.path) {
+            try? files.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? files.moveItem(at: legacy, to: folder)
+        }
         try? files.removeItem(at: partialFolder)
         try? files.createDirectory(at: songsFolder, withIntermediateDirectories: true)
         try? files.createDirectory(at: partialFolder, withIntermediateDirectories: true)

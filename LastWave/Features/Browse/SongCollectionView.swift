@@ -91,7 +91,7 @@ struct SongCollectionView: View {
             // TrackRow leading padding (12) + number (28) or artwork (48) + gap (12).
             .hairlineBelow(inset: isAlbum ? 52 : 72, isVisible: index < tracks.count - 1)
             .bareListRow()
-            .queueSwipe(track, player: services.player)
+            .queueSwipe(track, player: services.player, playNextOnSwipe: services.settings.playNextOnSwipe)
         }
     }
 

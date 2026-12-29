@@ -94,6 +94,7 @@ struct LibraryView: View {
         return VStack(spacing: 0) {
             categoryRow("Liked Songs", "heart.fill", songCount(library.liked.count), .likedSongs, isFirst: true)
             categoryRow("Downloads", "arrow.down.circle.fill", songCount(downloaded), .downloads)
+            categoryRow("Local Music", "folder.fill", songCount(services.localMusic.tracks.count), .localMusic)
             categoryRow("History", "clock.fill", counted(library.history.count, "play"), .history)
             categoryRow("Playlists", "music.note.list", counted(library.playlists.count, "playlist"), nil)
             categoryRow("Albums", "square.stack.fill", counted(library.savedAlbums.count, "album"), .savedAlbums)

@@ -88,6 +88,8 @@ final class PlayerEngine: PlayerControlling {
     @ObservationIgnored private var radio: Task<Void, Never>?
     /// Last song radio had nothing new for.
     @ObservationIgnored private var exhaustedSeed: Track.ID?
+    /// Songs heard since launch, for Don't Repeat Current Session.
+    @ObservationIgnored private var sessionPlayed: Set<String> = []
     @ObservationIgnored private var continuesWithRadio = false
     @ObservationIgnored private var sleep: Task<Void, Never>?
     @ObservationIgnored private var failures = 0
@@ -356,6 +358,7 @@ final class PlayerEngine: PlayerControlling {
 
     private func move(to index: Int) {
         list.select(index)
+        if let track = list.current?.track { sessionPlayed.formUnion(Self.identities(of: track)) }
         guard let upcoming, upcoming.entryID == list.current?.id, upcoming.item.status != .failed,
               (deck ?? player).items().contains(upcoming.item) else {
             return startCurrent()
@@ -429,15 +432,38 @@ final class PlayerEngine: PlayerControlling {
         player.removeAllItems()
     }
 
+    /// Direct source: addons are the higher-priority source, YouTube
+    /// Music the fallback. Always waits up to 12 seconds for an addon;
+    /// Queue only asks addons for the next song, not the tapped one;
+    /// Off plays YouTube Music straight away.
+    private func automaticResolver(fromBackup: Bool, isQueuedNext: Bool) -> any StreamResolving {
+        if fromBackup { return backup ?? resolver }
+        guard let addonResolver, let backup else { return resolver }
+        let addonFirst = FallbackStreamResolver(sources: [
+            DeadlineStreamResolver(source: addonResolver, limit: .seconds(12)), backup,
+        ])
+        let youTubeFirst = FallbackStreamResolver(sources: [backup, addonResolver])
+        return switch settings.directSource {
+        case .off: youTubeFirst
+        case .queueOnly: isQueuedNext ? addonFirst : youTubeFirst
+        case .always: addonFirst
+        }
+    }
+
     private func prepare(
-        _ entry: QueueEntry, fresh: Bool, fromBackup: Bool = false, source: QualitySource? = nil
+        _ entry: QueueEntry, fresh: Bool, fromBackup: Bool = false, source: QualitySource? = nil,
+        isQueuedNext: Bool = false
     ) async throws -> PreparedSong {
+        // Local files play from disk, offline, whatever the source settings.
+        if let local = LocalMusicFiles.stream(for: entry.track) {
+            return await PreparedSong(entry, stream: local, isFresh: true)
+        }
         // A manual override applies to its own queue entry only.
         let source = source ?? (entry.id == qualityOverrideEntry ? qualitySource : .automatic)
         let resolver: any StreamResolving = switch source {
         case .addonLossless: addonResolver ?? self.resolver
         case .youTube: backup ?? self.resolver
-        case .automatic: fromBackup ? backup ?? self.resolver : self.resolver
+        case .automatic: automaticResolver(fromBackup: fromBackup, isQueuedNext: isQueuedNext)
         }
         // An override means "not the file already on disk": skip the
         // download and the play cache so the chosen source really serves it.
@@ -541,7 +567,7 @@ final class PlayerEngine: PlayerControlling {
         }
         guard let target, upcoming == nil, preload == nil, suspect != target.id else { return }
         preload = (target.id, Task {
-            let prepared = try? await prepare(target, fresh: false)
+            let prepared = try? await prepare(target, fresh: false, isQueuedNext: true)
             guard !Task.isCancelled else { return }
             preload = nil
             guard let prepared, song != nil else {
@@ -665,7 +691,7 @@ final class PlayerEngine: PlayerControlling {
     private var mixStyle: MixStyle {
         // At another speed the tempos no longer say anything.
         settings.transition == .automix
-            ? .automatic(length: settings.automixLength, matchesBeats: settings.matchesBeats && rate == 1, intensity: settings.automixIntensity) : .fade(settings.crossfade)
+            ? .automatic(length: settings.automixLength, matchesBeats: (settings.matchesBeats || settings.smartAudioAlignment) && rate == 1, intensity: settings.automixIntensity) : .fade(settings.crossfade)
     }
 
     /// Listens to both songs shortly before it is needed, and again when the settings change.
@@ -930,11 +956,39 @@ final class PlayerEngine: PlayerControlling {
         lastTick = .now
     }
 
+    /// Best Part: analyses the song's energy and seeks to its loudest
+    /// sustained stretch (the chorus, usually). Estimated from audio
+    /// energy, not from song structure metadata. Cached per song.
+    private var bestParts: [Track.ID: TimeInterval] = [:]
+    func jumpToBestPart() async -> Bool {
+        guard let entry = list.current, entry.track.podcast == nil else { return false }
+        if let known = bestParts[entry.track.id] { seek(to: known); return true }
+        guard let prepared = try? await prepare(entry, fresh: false) else { return false }
+        let total = Self.duration(of: prepared.stream, track: entry.track, item: prepared.item.duration.seconds)
+        guard total >= 60, total <= 900 else { return false }
+        let song = SongListener.Song(track: entry.track, source: prepared.stream.source, media: prepared.media, duration: total)
+        guard let samples = try? await SongListener.samples(of: song, in: 0...total),
+              let analysis = await Task.detached(priority: .utility) { SongAnalyzer.analyze(samples, from: 0) }.value,
+              !analysis.energy.isEmpty else { return false }
+        var best: (time: TimeInterval, energy: Double)?
+        var start = 15.0
+        while start + 15 <= total {
+            if let mean = analysis.meanEnergy(in: start...(start + 15)), best == nil || mean > best!.energy {
+                best = (start, mean)
+            }
+            start += 5
+        }
+        guard let best else { return false }
+        bestParts[entry.track.id] = best.time
+        seek(to: best.time)
+        return true
+    }
+
     // MARK: Autoplay
 
     private func extendWithRadio() {
         guard settings.autoplay, allowsAutoplay, list.repeatMode == .off, radio == nil, let index = list.index, index >= list.entries.count - 2,
-              let seed = list.entries.last?.track, seed.id != exhaustedSeed, seed.podcast == nil
+              let seed = list.entries.last?.track, seed.id != exhaustedSeed, seed.podcast == nil, !seed.isLocal
         else { return }
         radio = Task {
             let found = try? await catalog.radio(for: seed)
@@ -942,6 +996,7 @@ final class PlayerEngine: PlayerControlling {
             // Whoever changed the queue meanwhile has their own ending to extend.
             if let found, list.entries.last?.track.id == seed.id {
                 var known = Set(list.entries.flatMap { Self.identities(of: $0.track) })
+                if settings.dontRepeatCurrentSession { known.formUnion(sessionPlayed) }
                 let new = found.filter { track in
                     let names = Self.identities(of: track)
                     guard known.isDisjoint(with: names) else { return false }

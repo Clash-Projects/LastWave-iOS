@@ -6,6 +6,7 @@ struct LastWaveApp: App {
     @State private var services: AppServices
     @AppStorage(AccentTheme.defaultsKey) private var accentTheme = AccentTheme.neutral.rawValue
     @AppStorage(WaveTheme.defaultsKey) private var colorTheme = ""
+    @AppStorage("appFont") private var appFont = WaveFontChoice.rounded.rawValue
 
     init() {
         let options = LaunchOptions()
@@ -23,7 +24,7 @@ struct LastWaveApp: App {
                 .environment(services)
                 .preferredColorScheme(services.settings.appearance.colorScheme)
                 .tint(Color.waveAccent)
-                .fontDesign(.rounded)
+                .fontDesign((WaveFontChoice(rawValue: appFont) ?? .rounded).fontDesign)
                 // Theme/accent taps crossfade the whole app instead of
                 // snapping: colours are cached values, so this animates
                 // colour changes only, with no rebuild storm behind it.
