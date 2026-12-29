@@ -22,10 +22,10 @@ struct TrackRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var justFinished = false
 
-    private var isCurrent: Bool
+    private var isCurrent: Bool { services.player.current?.id == track.id }
     private var isDownloaded: Bool {
         if case .done = services.downloads.state(for: track.id) { true } else { false }
-    } { services.player.current?.id == track.id }
+    }
 
     /// Where the title starts: leading padding, the cover or number, the gap.
     private var hairlineInset: CGFloat {
