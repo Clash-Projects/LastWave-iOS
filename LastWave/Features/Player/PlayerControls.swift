@@ -396,66 +396,113 @@ struct SeekBar: View {
 
 private struct QualityLabel: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsDetail = false
     @State private var showsMix = LaunchOptions().screen == .mixDetail
 
-    /// Fixed slot, loaded or not: the chip appearing must not grow the seek row.
-    static let slotWidth: CGFloat = 104
+    /// Fixed slot, loaded or not: invisible while the stream resolves
+    /// (BitChord hides its badge until quality is known), so the chip
+    /// appearing must not grow or shift the seek row.
+    static let slotWidth: CGFloat = 112
 
     var body: some View {
         let mix = services.player.runningMix
-        Group {
+        let quality = services.player.streamQuality
+        ZStack {
+            Color.clear
             if let mix {
-                Button { showsMix = true } label: { chip { Text(mix.name) }.modifier(SlowPulse(isOn: services.player.isPlaying)) }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Shows how the songs are mixed")
-                    .transition(.opacity)
-            } else {
-                quality.transition(.opacity)
+                Button { showsMix = true } label: {
+                    QualityChip(text: mix.name, symbol: "arrow.triangle.merge", isLossless: false)
+                        .modifier(SlowPulse(isOn: services.player.isPlaying))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows how the songs are mixed")
+                .transition(chipTransition)
+            } else if let quality {
+                Button { showsDetail = true } label: {
+                    QualityChip(text: quality.bitChordBadge, symbol: "waveform", isLossless: quality.isLossless)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows the quality passport")
+                .transition(chipTransition)
+                // A new tier (next song, fallback) springs in again.
+                .id(quality.bitChordBadge)
             }
+            // No quality yet: nothing. No placeholder, no dots.
         }
         .frame(width: Self.slotWidth, height: 20)
-        .animation(.smooth, value: mix == nil)
-        // Outside, so that it stays open when the mix is over.
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.72),
+                   value: quality?.bitChordBadge)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.72),
+                   value: mix == nil)
         .sheet(isPresented: $showsMix) { MixSheet() }
+        .sheet(isPresented: $showsDetail) { QualityPassportView() }
     }
 
-    /// BitChord-style quality badge: outlined rounded rect, bold letterspaced
-    /// uppercase label (for example "HI-RES 96k"), no fill — matching the
-    /// BitChord player's `.badge` (11pt/700, 0.04em tracking, 6pt radius,
-    /// hairline border, secondary ink). Fixed slot, so no layout shift.
-    private func chip(@ViewBuilder _ text: () -> some View) -> some View {
-        text()
-            .font(.system(size: 11, weight: .bold))
-            .tracking(0.44)
-            .textCase(.uppercase)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .frame(width: Self.slotWidth - 18, height: 14)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(.primary.opacity(0.04), in: .rect(cornerRadius: 6, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(.primary.opacity(0.35), lineWidth: 1)
-            }
-            .contentShape(Rectangle().inset(by: -13))
+    private var chipTransition: AnyTransition {
+        reduceMotion ? .opacity
+            : .scale(scale: 0.72).combined(with: .opacity)
+                .combined(with: .offset(y: 4))
     }
+}
 
-    @ViewBuilder
-    private var quality: some View {
-        if let quality = services.player.streamQuality {
-            Button { showsDetail = true } label: {
-                chip { Text(quality.bitChordBadge) }
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Shows the quality passport")
-            .sheet(isPresented: $showsDetail) { QualityPassportView() }
-        } else {
-            // Placeholder in the exact chip slot while the stream resolves.
-            chip { Text("···") }
-                .foregroundStyle(Color.primary.opacity(0.45))
+/// BitChord-style quality pill: glass capsule (its `.np-pill-row` /
+/// `.badge`), bold letterspaced uppercase tier + sample rate, e.g.
+/// "HI-RES 96k". Animates in with a spring, a one-shot shimmer sweep,
+/// and a brief accent pulse on the border for lossless tiers.
+private struct QualityChip: View {
+    let text: String
+    let symbol: String
+    let isLossless: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shimmer: CGFloat = -1
+    @State private var pulse = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .bold))
                 .accessibilityHidden(true)
+            Text(text)
+                .font(.system(size: 11, weight: .bold))
+                .tracking(0.44)
+                .textCase(.uppercase)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+        }
+        .foregroundStyle(Color.primary.opacity(0.88))
+        .padding(.horizontal, 9)
+        .frame(height: 20)
+        .background(.primary.opacity(0.10), in: .capsule)
+        .overlay {
+            Capsule().strokeBorder(
+                isLossless && pulse ? Color.waveAccent.opacity(0.85) : Color.primary.opacity(0.22),
+                lineWidth: isLossless && pulse ? 1.4 : 0.8
+            )
+        }
+        .overlay {
+            // One shimmer sweep across the pill as it lands.
+            if !reduceMotion {
+                GeometryReader { proxy in
+                    LinearGradient(
+                        colors: [.clear, .white.opacity(0.35), .clear],
+                        startPoint: .leading, endPoint: .trailing
+                    )
+                    .frame(width: proxy.size.width * 0.55)
+                    .offset(x: shimmer * proxy.size.width)
+                }
+                .clipShape(.capsule)
+                .allowsHitTesting(false)
+            }
+        }
+        .contentShape(Rectangle().inset(by: -12))
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 0.75).delay(0.08)) { shimmer = 1.15 }
+            if isLossless {
+                withAnimation(.easeInOut(duration: 0.32).repeatCount(3, autoreverses: true)) { pulse = true }
+            }
         }
     }
 }
@@ -518,5 +565,156 @@ struct SleepTimerOptions: View {
         if player.sleepTimer != nil {
             Button("Turn Off Timer", systemImage: "xmark", role: .destructive) { player.setSleepTimer(nil) }
         }
+    }
+}
+
+// MARK: - Download button with on-button progress
+
+/// The player's download button: progress lives on the button itself —
+/// a ring around the percent while downloading, a check when done.
+/// Tap while queued/downloading cancels; tap when done offers removal.
+struct DownloadProgressButton: View {
+    let track: Track
+
+    @Environment(AppServices.self) private var services
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var taps = 0
+    @State private var justFinished = false
+
+    var body: some View {
+        let state = services.downloads.state(for: track.id)
+        Group {
+            if case .done = state {
+                Menu {
+                    Button("Remove Download", systemImage: "trash", role: .destructive) {
+                        services.downloads.remove(track.id)
+                    }
+                } label: {
+                    face(state)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Downloaded")
+                .accessibilityHint("Options to remove the download")
+            } else {
+                Button {
+                    taps += 1
+                    switch state {
+                    case nil, .failed: services.downloads.download([track])
+                    case .queued, .downloading: services.downloads.remove(track.id)
+                    case .done: break
+                    }
+                } label: {
+                    face(state)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(label(state))
+                .accessibilityValue(value(state))
+                .accessibilityHint(hint(state))
+            }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .onChange(of: isDone(state)) { _, done in
+            guard done else { return }
+            justFinished = true
+            Task {
+                try? await Task.sleep(for: .seconds(1.2))
+                justFinished = false
+            }
+        }
+    }
+
+    private func isDone(_ state: DownloadItem.State?) -> Bool {
+        if case .done = state { true } else { false }
+    }
+
+    private func label(_ state: DownloadItem.State?) -> String {
+        switch state {
+        case nil: "Download"
+        case .queued: "Download Queued"
+        case .downloading: "Downloading"
+        case .done: "Downloaded"
+        case .failed: "Download Failed, Retry"
+        }
+    }
+
+    private func value(_ state: DownloadItem.State?) -> String {
+        if case .downloading(let fraction) = state {
+            return "\(Int((fraction * 100).rounded())) percent"
+        }
+        return ""
+    }
+
+    private func hint(_ state: DownloadItem.State?) -> String {
+        switch state {
+        case .queued, .downloading: "Tap to cancel the download"
+        case .failed: "Tap to try again"
+        default: "Downloads this song for offline listening"
+        }
+    }
+
+    @ViewBuilder
+    private func face(_ state: DownloadItem.State?) -> some View {
+        ZStack {
+            Circle().fill(Color.primary.opacity(0.10))
+            switch state {
+            case nil:
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 17, weight: .semibold))
+            case .queued:
+                ring(fraction: 0.08, spinning: true)
+                Image(systemName: "clock")
+                    .font(.system(size: 13, weight: .semibold))
+            case .downloading(let fraction):
+                ring(fraction: fraction, spinning: false)
+                Text("\(Int((fraction * 100).rounded()))%")
+                    .font(.system(size: 10, weight: .bold).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion ? nil : .snappy, value: fraction)
+            case .done:
+                Image(systemName: "checkmark")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Color.waveAccent)
+                    .scaleEffect(justFinished && !reduceMotion ? 1.25 : 1)
+                    .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.55), value: justFinished)
+                Circle().strokeBorder(Color.waveAccent.opacity(0.55), lineWidth: 1.6)
+            case .failed:
+                Image(systemName: "exclamationmark.arrow.circlepath")
+                    .font(.system(size: 16, weight: .semibold))
+            }
+        }
+        .foregroundStyle(Color.primary)
+        .frame(width: 44, height: 44)
+        .contentShape(.circle)
+    }
+
+    private func ring(fraction: Double, spinning: Bool) -> some View {
+        DownloadRing(fraction: fraction, spinning: spinning)
+            .frame(width: 38, height: 38)
+    }
+}
+
+/// Progress ring for the download button; spins while queued.
+private struct DownloadRing: View {
+    let fraction: Double
+    let spinning: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var angle: Double = 0
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.16), lineWidth: 3)
+            Circle()
+                .trim(from: 0, to: max(0.02, min(1, fraction)))
+                .stroke(Color.waveAccent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .rotationEffect(.degrees(-90 + angle))
+                .animation(reduceMotion ? nil : .snappy, value: fraction)
+        }
+        .onAppear {
+            guard spinning, !reduceMotion else { return }
+            withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) { angle = 360 }
+        }
+        .accessibilityHidden(true)
     }
 }

@@ -9,7 +9,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Metrics.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: 28) {
                 Greeting()
                 let seeds = InfiniteRadio.seeds(liked: services.library.liked, history: services.library.history, on: .now)
                 if !seeds.isEmpty { InfiniteRadio(seeds: seeds).padding(.horizontal, Metrics.margin) }
@@ -20,7 +20,7 @@ struct HomeView: View {
                 WrappedTeaser()
                 if let model { shelves(model) } else { loader }
             }
-            .padding(.top, Metrics.gridGap)
+            .padding(.top, 4)
             .padding(.bottom, Metrics.sectionGap)
             .readableWidth()
         }
@@ -69,39 +69,36 @@ private struct Greeting: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            HStack(spacing: 12) {
-                WaveMark()
-                    .fill(.primary)
-                    .aspectRatio(WaveMark.ratio, contentMode: .fit)
-                    .frame(height: Metrics.minTapTarget)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    WaveMark()
+                        .fill(Color.waveAccent)
+                        .aspectRatio(WaveMark.ratio, contentMode: .fit)
+                        .frame(height: 24)
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                    if services.hasProfile {
+                        NavigationLink(value: Route.settings) { ProfilePicture(side: 36) }
+                            .buttonStyle(WaveCardStyle())
+                            .accessibilityLabel("Settings")
+                    } else {
+                        NavigationLink(value: Route.settings) { Label("Settings", systemImage: "gearshape.fill") }
+                            .buttonStyle(WaveCircleStyle(side: 36, isGlass: true))
+                    }
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(context.date, format: .dateTime.weekday(.wide).month(.wide).day())
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.waveSecondary)
                     Text(Self.text(for: context.date))
-                        .waveFont(.display)
+                        .font(.largeTitle.weight(.bold))
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
-                    Text(context.date, format: .dateTime.weekday(.wide).month(.wide).day())
-                        .font(.subheadline)
-                        .foregroundStyle(Color.waveSecondary)
                 }
-                Spacer(minLength: 0)
-                if services.hasProfile {
-                    NavigationLink(value: Route.settings) { ProfilePicture(side: Metrics.minTapTarget) }
-                        .buttonStyle(WaveCardStyle())
-                        .accessibilityLabel("Settings")
-                } else {
-                    NavigationLink(value: Route.settings) { Label("Settings", systemImage: "gearshape.fill") }
-                        .buttonStyle(WaveCircleStyle(isGlass: true))
-                }
+                EditorialHairline()
             }
         }
-        .padding(Metrics.margin)
-        .background(
-            LinearGradient(colors: [Color.waveAccent.opacity(0.85), Color.waveAccent.opacity(0.35), Color.waveCard],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: .rect(cornerRadius: 28, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 1) }
         .padding(.horizontal, Metrics.margin)
     }
 
@@ -146,26 +143,25 @@ struct InfiniteRadio: View {
     }
 
     var body: some View {
-        CoverColors(url: seeds.first?.artworkURL) { tint in
-            Button(action: play) {
-                Group {
-                    if sizeClass == .regular, !typeSize.isAccessibilitySize {
-                        HStack(spacing: Metrics.sectionGap) {
-                            words
-                            fan
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 18) {
-                            if !typeSize.isAccessibilitySize { fan.frame(maxWidth: .infinity) }
-                            words
-                        }
+        Button(action: play) {
+            Group {
+                if sizeClass == .regular, !typeSize.isAccessibilitySize {
+                    HStack(spacing: Metrics.sectionGap) {
+                        words
+                        fan
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if !typeSize.isAccessibilitySize { fan.frame(maxWidth: .infinity) }
+                        words
                     }
                 }
-                .padding(Metrics.margin)
-                .posterCard(tint.poster, isMoving: services.player.isPlaying)
             }
-            .buttonStyle(WaveCardStyle())
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.waveCard, in: .rect(cornerRadius: 12, style: .continuous))
         }
+        .buttonStyle(WaveCardStyle())
         .disabled(isStarting)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
@@ -177,23 +173,23 @@ struct InfiniteRadio: View {
 
     private var startsWith: String { "Starts with \(seeds.first?.title ?? "")" }
 
-    private var fan: some View { CoverFan(tracks: seeds) }
+    private var fan: some View { CoverFan(tracks: seeds, side: 104) }
 
     private var words: some View {
         HStack(spacing: Metrics.gridGap) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Infinite Radio").waveFont(.display).lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.7)
-                Text(startsWith).font(.subheadline).foregroundStyle(.primary.opacity(0.8)).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Infinite Radio").font(.title2.weight(.bold)).lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.7)
+                Text(startsWith).font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             }
             .foregroundStyle(Color.primary)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "play.fill")
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .opacity(isStarting ? 0 : 1)
                 .overlay { if isStarting { ProgressView().tint(Color.waveOnAccent) } }
                 .foregroundStyle(Color.waveOnAccent)
-                .frame(width: 58, height: 58)
+                .frame(width: 44, height: 44)
                 .background(Color.waveAccent, in: .circle)
         }
     }
@@ -217,8 +213,8 @@ private struct QuickAccess: View {
     @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat = 132
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            WaveSectionTitle("Quick Access").padding(.horizontal, Metrics.margin)
+        VStack(alignment: .leading, spacing: 10) {
+            ShelfHeader(title: "Quick Access").padding(.horizontal, Metrics.margin)
             if sizeClass == .regular {
                 tiles(width: nil).padding(.horizontal, Metrics.margin)
             } else {
@@ -242,19 +238,17 @@ private struct QuickAccess: View {
 
     private func tile(_ title: String, _ symbol: String, _ color: Color, _ detail: String, _ route: Route, _ width: CGFloat?) -> some View {
         NavigationLink(value: route) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
                 QuietField(color: color)
-                    .frame(height: 76)
+                    .frame(height: 72)
                     .overlay { Image(systemName: symbol).font(.title2.weight(.semibold)).accessibilityHidden(true) }
-                    .clipShape(.rect(cornerRadius: Metrics.cardRadius - 10, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
+                    .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.subheadline.weight(.semibold))
                     Text(detail).font(.footnote).foregroundStyle(Color.waveSecondary)
                 }
                 .lineLimit(1)
-                .padding([.horizontal, .bottom], 4)
             }
-            .waveCard(padding: 10)
         }
         .buttonStyle(.plain)
         .frame(width: width)
@@ -330,7 +324,7 @@ private struct HomePills: View {
     @Environment(Navigator.self) private var navigator
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 pill("Liked", "heart.fill", .likedSongs)
                 pill("Downloads", "arrow.down.circle.fill", .downloads)
                 NavigationLink(value: Route.stats) { Label("Wrapped", systemImage: "sparkles") }
@@ -356,22 +350,25 @@ private struct ContinueListening: View {
                 (services.library.history.first { $0.track.id == b.id }?.playedAt ?? .distantPast)
             }.prefix(12))
         if !tracks.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                WaveSectionTitle("Continue Listening").padding(.horizontal, Metrics.margin)
+            VStack(alignment: .leading, spacing: 10) {
+                ShelfHeader(title: "Continue Listening").padding(.horizontal, Metrics.margin)
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: 14) {
+                    LazyHStack(spacing: 12) {
                         ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                             Button { services.player.play(tracks, startingAt: index) } label: {
-                                VStack(alignment: .leading, spacing: 8) {
+                                VStack(alignment: .leading, spacing: 6) {
                                     Artwork(url: track.artworkURL, side: 132, track: track)
+                                        .editorialCorners()
                                         .overlay(alignment: .bottomTrailing) {
-                                            Image(systemName: "play.fill").font(.caption.weight(.bold))
+                                            Image(systemName: "play.fill").font(.caption2.weight(.bold))
                                                 .foregroundStyle(Color.waveOnAccent)
-                                                .frame(width: 34, height: 34)
-                                                .background(Color.waveAccent, in: .circle).padding(8)
+                                                .frame(width: 28, height: 28)
+                                                .background(Color.waveAccent, in: .circle).padding(6)
                                         }
-                                    Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    Text(track.artistLine).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                        Text(track.artistLine).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                                    }
                                 }.frame(width: 132)
                             }.buttonStyle(WaveCardStyle())
                         }
@@ -387,16 +384,15 @@ private struct TopArtistsRow: View {
     var body: some View {
         let artists = Array(services.library.savedArtists.prefix(12))
         if !artists.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                WaveSectionTitle("Your Artists").padding(.horizontal, Metrics.margin)
+            VStack(alignment: .leading, spacing: 10) {
+                ShelfHeader(title: "Your Artists").padding(.horizontal, Metrics.margin)
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: 14) {
+                    LazyHStack(spacing: 12) {
                         ForEach(artists) { artist in
                             NavigationLink(value: Route.artist(artist)) {
-                                VStack(spacing: 8) {
+                                VStack(spacing: 6) {
                                     Artwork(url: artist.artworkURL, side: 76, isCircle: true)
-                                        .overlay { Circle().strokeBorder(Color.waveAccent.opacity(0.5), lineWidth: 2) }
-                                    Text(artist.name).font(.footnote.weight(.medium)).lineLimit(1).frame(width: 84)
+                                    Text(artist.name).font(.footnote).lineLimit(1).frame(width: 84)
                                 }
                             }.buttonStyle(.plain)
                         }
@@ -411,23 +407,26 @@ private struct WrappedTeaser: View {
     @Environment(Navigator.self) private var navigator
     var body: some View {
         NavigationLink(value: Route.stats) {
-            HStack(spacing: 14) {
-                Image(systemName: "sparkles").font(.title2.weight(.bold))
-                    .foregroundStyle(Color.waveOnAccent)
-                    .frame(width: 52, height: 52).background(.white.opacity(0.22), in: .circle)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Your Wrapped is ready").font(.headline)
-                    Text("Top songs, minutes, persona — with music.").font(.subheadline).opacity(0.85)
+            VStack(alignment: .leading, spacing: 12) {
+                EditorialHairline()
+                HStack(spacing: 12) {
+                    Image(systemName: "sparkles").font(.title3.weight(.semibold))
+                        .foregroundStyle(Color.waveAccent)
+                        .frame(width: 44, height: 44)
+                        .background(Color.waveControl, in: .rect(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Your Wrapped is ready").font(.headline)
+                        Text("Top songs, minutes, persona — with music.")
+                            .font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.waveSecondary)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.headline.weight(.bold))
+                EditorialHairline()
             }
-            .foregroundStyle(Color.waveOnAccent)
-            .padding(Metrics.margin)
-            .background(LinearGradient(colors: [Color.waveAccent, Color.waveAccent.opacity(0.55)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: .rect(cornerRadius: 24, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 1) }
+            .padding(.vertical, 2)
+            .contentShape(.rect)
         }
         .buttonStyle(WaveCardStyle())
         .padding(.horizontal, Metrics.margin)

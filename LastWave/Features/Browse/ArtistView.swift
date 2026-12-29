@@ -14,7 +14,7 @@ struct ArtistView: View {
     var body: some View {
         CoverPage(artworkURL: shown.artworkURL ?? summary.artworkURL, title: shown.name) { gap in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: Metrics.sectionGap) {
+                LazyVStack(alignment: .leading, spacing: 28) {
                     header.padding(.top, gap)
                     if let detail {
                         if !songs.isEmpty { topSongs }
@@ -52,8 +52,8 @@ struct ArtistView: View {
                 Artwork(url: shown.artworkURL ?? summary.artworkURL, side: Metrics.detailArtwork, isCircle: true)
             }
             VStack(alignment: .leading, spacing: Metrics.gridGap) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(shown.name).waveFont(.display).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(shown.name).font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
                     Text(shown.subtitle ?? "Artist").font(.subheadline).foregroundStyle(Color.waveSecondary)
                 }
                 PlayBar(tracks: songs, canDownload: false)
@@ -67,12 +67,13 @@ struct ArtistView: View {
         // shortcut: opens in place, until there is a route for a plain list of songs.
         let visible = showsAllSongs ? songs : Array(songs.prefix(5))
         let toggle = (title: showsAllSongs ? "Show Less" : "See All", action: { withAnimation(.snappy) { showsAllSongs.toggle() } })
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 6) {
             ShelfHeader(title: "Top Songs", button: songs.count > 5 ? toggle : nil)
-            LazyVStack(spacing: Metrics.connectedGap) {
+            LazyVStack(spacing: 0) {
                 ForEach(Array(visible.enumerated()), id: \.offset) { index, track in
+                    // TrackRow leading padding (12) + artwork (48) + gap (12).
                     TrackRow(track: track) { services.player.play(songs, startingAt: index) }
-                        .tintedRow(index: index, count: visible.count)
+                        .hairlineBelow(inset: 72, isVisible: index < visible.count - 1)
                 }
             }
         }
@@ -80,11 +81,11 @@ struct ArtistView: View {
     }
 
     private func about(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             ShelfHeader(title: "About")
             ExpandableText(text: text)
-                .padding(Metrics.margin)
-                .tintedRow(index: 0, count: 1)
+                .font(.subheadline)
+                .foregroundStyle(Color.waveSecondary)
         }
         .padding(.horizontal, Metrics.margin)
     }

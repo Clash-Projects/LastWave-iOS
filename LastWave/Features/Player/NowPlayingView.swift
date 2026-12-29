@@ -372,13 +372,15 @@ private struct TrackHeading: View {
                     if track.isExplicit { ExplicitBadge() }
                 }
                 subtitle
-                    .font(.body)
+                    .font(.subheadline)
                     .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(height: 24, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            DownloadProgressButton(track: track)
 
             Button(isLiked ? "Remove from Liked Songs" : "Like", systemImage: isLiked ? "heart.fill" : "heart") {
                 services.library.setLiked(track, !isLiked)

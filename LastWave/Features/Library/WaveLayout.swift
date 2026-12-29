@@ -52,7 +52,7 @@ private struct CardRow: ViewModifier {
         // The system puts its delete and move controls near the screen edge, so the card grows to hold them.
         let margin: CGFloat = editMode?.wrappedValue.isEditing == true ? 8 : Metrics.margin
         let side = Metrics.margin + (isPadded ? 0 : 12)
-        let edge: CGFloat = isPadded ? 0 : 4
+        let edge: CGFloat = 0
         content
             .listRowInsets(EdgeInsets(top: edge, leading: side, bottom: edge, trailing: side))
             .listRowBackground(Color.clear.connectedRow(index: index, count: count).padding(.horizontal, margin))
@@ -96,8 +96,16 @@ struct ConnectedGroup<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let title { WaveSectionTitle(title) }
+        VStack(alignment: .leading, spacing: 8) {
+            if let title {
+                // iOS grouped-list header: small, secondary, uppercase.
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Color.waveSecondary)
+                    .padding(.leading, 16)
+                    .accessibilityAddTraits(.isHeader)
+            }
             VStack(spacing: Metrics.connectedGap) {
                 if #available(iOS 18, *) {
                     Group(subviews: content) { rows in
@@ -107,7 +115,7 @@ struct ConnectedGroup<Content: View>: View {
                     _VariadicView.Tree(GroupRows()) { content }
                 }
             }
-            if let footer { Text(footer).font(.footnote).foregroundStyle(Color.waveSecondary) }
+            if let footer { Text(footer).font(.footnote).foregroundStyle(Color.waveSecondary).padding(.leading, 16) }
         }
     }
 }
@@ -121,7 +129,7 @@ private struct GroupRow<Row: View>: View {
         row
             .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget, alignment: .leading)
             .padding(.horizontal, 16)
-            .padding(.vertical, 6)
+            .padding(.vertical, 4)
             .connectedRow(index: index, count: count)
     }
 }

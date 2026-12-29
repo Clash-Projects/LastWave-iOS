@@ -42,13 +42,14 @@ struct SongCollectionView: View {
                         Text(length)
                             .font(.footnote)
                             .foregroundStyle(Color.waveSecondary)
-                            .padding(.vertical, Metrics.gridGap)
+                            .padding(.top, 12)
+                            .padding(.bottom, Metrics.gridGap)
                             .bareListRow()
                     }
                 }
             }
             .listStyle(.plain)
-            .listRowSpacing(Metrics.connectedGap)
+            .listRowSpacing(0)
             .environment(\.defaultMinListRowHeight, 0)
         }
         .toolbar {
@@ -87,7 +88,9 @@ struct SongCollectionView: View {
             TrackRow(track: track, leading: isAlbum ? .number(index + 1) : .artwork) {
                 services.player.play(tracks, startingAt: index)
             }
-            .tintedListRow(index: index, count: tracks.count)
+            // TrackRow leading padding (12) + number (28) or artwork (48) + gap (12).
+            .hairlineBelow(inset: isAlbum ? 52 : 72, isVisible: index < tracks.count - 1)
+            .bareListRow()
             .queueSwipe(track, player: services.player)
         }
     }
@@ -107,21 +110,30 @@ struct SongCollectionView: View {
     }
 
     private var details: some View {
-        VStack(alignment: .leading, spacing: Metrics.gridGap) {
-            VStack(alignment: .leading, spacing: 4) {
+        // Apple's album header centres on a phone and leads on wider screens,
+        // where the artwork sits beside it.
+        let isCentred = sizeClass != .regular
+        return VStack(alignment: isCentred ? .center : .leading, spacing: Metrics.gridGap) {
+            VStack(alignment: isCentred ? .center : .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(shown.title).waveFont(.display).accessibilityAddTraits(.isHeader)
+                    Text(shown.title).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
                     if shown.isExplicit { ExplicitBadge() }
                 }
-                if !artists.isEmpty { artistButton.font(.title3.weight(.semibold)) }
-                Text(meta).font(.subheadline).foregroundStyle(Color.waveSecondary)
+                .multilineTextAlignment(isCentred ? .center : .leading)
+                if !artists.isEmpty {
+                    artistButton
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Color.waveAccent)
+                }
+                Text(meta).font(.footnote).foregroundStyle(Color.waveSecondary)
             }
             PlayBar(tracks: tracks)
             if let text = page?.about {
                 ExpandableText(text: text).font(.footnote).foregroundStyle(Color.waveSecondary)
             }
+            EditorialHairline()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: isCentred ? .center : .leading)
     }
 
     @ViewBuilder

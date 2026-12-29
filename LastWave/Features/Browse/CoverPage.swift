@@ -21,7 +21,7 @@ struct CoverTint {
         if let color = palette.accent(for: scheme) { accent = Color(color) }
         let colors = palette.background(for: scheme).map { Color($0) }
         if scheme == .dark {
-            page = .waveBackground.blended(with: colors[0], by: 0.5)
+            page = .waveBackground.blended(with: colors[0], by: 0.35)
             card = page.blended(with: .white, by: 0.08)
             field = colors.map { $0.blended(with: .black, by: 0.12) }
         } else {
@@ -182,7 +182,7 @@ private struct MeltingCover: View {
             .clipped()
             .mask {
                 LinearGradient(
-                    stops: [.init(color: .black, location: 0.45), .init(color: .black.opacity(CoverTint.coverBehindName), location: 0.78), .init(color: .clear, location: 0.96)],
+                    stops: [.init(color: .black, location: 0.38), .init(color: .black.opacity(CoverTint.coverBehindName), location: 0.72), .init(color: .clear, location: 0.94)],
                     startPoint: .top, endPoint: .bottom
                 )
             }
@@ -214,7 +214,8 @@ private extension View {
     }
 }
 
-/// Play as a wide pill, shuffle and download as circles beside it.
+/// Play and Shuffle as twin rounded-10 blocks, download as a quiet square
+/// beside them — Apple's album-page arrangement in the LastWave accent.
 struct PlayBar: View {
     let tracks: [Track]
     var canDownload = true
@@ -224,15 +225,33 @@ struct PlayBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button("Play", systemImage: "play.fill") { start(shuffled: false) }
-                .buttonStyle(WavePillStyle(fillsWidth: true))
-            Button("Shuffle", systemImage: "shuffle") { start(shuffled: true) }
-                .buttonStyle(WaveCircleStyle(side: 50))
-            if canDownload { DownloadButton(tracks: tracks).buttonStyle(WaveCircleStyle(side: 50)) }
+            Button { start(shuffled: false) } label: { block("Play", symbol: "play.fill") }
+            Button { start(shuffled: true) } label: { block("Shuffle", symbol: "shuffle") }
+            if canDownload {
+                DownloadButton(tracks: tracks)
+                    .labelStyle(.iconOnly)
+                    .font(.headline)
+                    .foregroundStyle(Color.waveAccent)
+                    .frame(width: 44, height: 44)
+                    .background(Color.waveControl, in: .rect(cornerRadius: 10, style: .continuous))
+                    .contentShape(.rect)
+            }
         }
+        .buttonStyle(.plain)
         .disabled(tracks.isEmpty)
-        .frame(maxWidth: 420)
+        .opacity(tracks.isEmpty ? 0.4 : 1)
+        .frame(maxWidth: 520)
         .sensoryFeedback(.impact(weight: .light), trigger: starts)
+    }
+
+    private func block(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.headline)
+            .foregroundStyle(Color.waveAccent)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Color.waveControl, in: .rect(cornerRadius: 10, style: .continuous))
+            .contentShape(.rect)
     }
 
     private func start(shuffled: Bool) {
@@ -248,11 +267,16 @@ struct ExpandableText: View {
 
     var body: some View {
         Button { withAnimation(.snappy) { isExpanded.toggle() } } label: {
-            Text(text)
-                .lineLimit(isExpanded ? nil : 3)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget, alignment: .leading)
-                .contentShape(.rect)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                    .lineLimit(isExpanded ? nil : 3)
+                    .multilineTextAlignment(.leading)
+                Text(isExpanded ? "less" : "more")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.waveAccent)
+            }
+            .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget, alignment: .leading)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
     }

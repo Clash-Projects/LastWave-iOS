@@ -1,7 +1,10 @@
 import SwiftUI
 
-/// Library, overhauled 1.7.0: hero, quick tiles with real counts, filter,
-/// continue listening, playlist grid, saved albums/artists, smart cache, Wrapped.
+/// Library in the Apple Music shape, in LastWave's accent: a large title, a
+/// plain category list with accent symbols and hairlines, then shelves and
+/// grids whose artwork takes a small corner radius under a bold section
+/// header ruled off with a hairline. Same routes, counts and actions as
+/// before; only the layout changed.
 struct LibraryView: View {
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
@@ -12,22 +15,23 @@ struct LibraryView: View {
     var body: some View {
         let library = services.library
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Metrics.sectionGap) {
-                hero(library)
-                filterField
+            LazyVStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 14) {
+                    header(library)
+                    filterField
+                }
                 if filter.isEmpty {
-                    quickTiles(library)
+                    categories(library)
                     continueListening(library)
                     playlists(library)
                     savedAlbums(library)
                     savedArtists(library)
-                    smartCache
-                    wrapped
+                    moreRows
                 } else {
                     filtered(library)
                 }
             }
-            .padding(.top, Metrics.gridGap)
+            .padding(.top, 8)
             .padding(.bottom, Metrics.sectionGap)
             .readableWidth()
         }
@@ -35,48 +39,41 @@ struct LibraryView: View {
         .navigationTitle("Library")
     }
 
-    // MARK: Hero
+    // MARK: Header
 
-    private func hero(_ library: any LibraryStoring) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private func header(_ library: any LibraryStoring) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Library").waveFont(.display).accessibilityAddTraits(.isHeader)
-                    Text("Everything you have saved, in one place.")
-                        .font(.subheadline).opacity(0.85)
-                }
+                Text("Library").font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                NavigationLink(value: Route.settings) { Label("Settings", systemImage: "gearshape.fill") }
-                    .buttonStyle(WaveCircleStyle(isGlass: true))
-                    .accessibilityLabel("Settings")
+                NavigationLink(value: Route.settings) {
+                    Image(systemName: "gearshape")
+                        .font(.title3)
+                        .foregroundStyle(Color.waveAccent)
+                        .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
             }
-            HStack(spacing: 18) {
-                figure(library.liked.count, "Liked")
-                figure(library.playlists.count, "Playlists")
-                figure(library.savedAlbums.count, "Albums")
-                figure(DownloadGroups(services.downloads.items).finished.count, "Offline")
-            }
+            Text(summary(library))
+                .font(.subheadline)
+                .foregroundStyle(Color.waveSecondary)
         }
-        .foregroundStyle(Color.waveOnAccent)
-        .padding(Metrics.margin)
-        .background(
-            LinearGradient(colors: [Color.waveAccent, Color.waveAccent.opacity(0.45)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: .rect(cornerRadius: 28, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 1) }
         .padding(.horizontal, Metrics.margin)
     }
 
-    private func figure(_ value: Int, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value.formatted()).waveFont(.section)
-            Text(label).font(.caption).opacity(0.8)
-        }
+    private func summary(_ library: any LibraryStoring) -> String {
+        let offline = DownloadGroups(services.downloads.items).finished.count
+        return "\(library.liked.count.formatted()) Liked · \(library.playlists.count.formatted()) Playlists · \(library.savedAlbums.count.formatted()) Albums · \(offline.formatted()) Offline"
     }
 
     private var filterField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Color.waveSecondary)
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.waveSecondary)
+                .accessibilityHidden(true)
             TextField("Filter your library", text: $filter)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -86,65 +83,85 @@ struct LibraryView: View {
                     .accessibilityLabel("Clear filter")
             }
         }
-        .padding(.horizontal, 16)
-        .frame(minHeight: Metrics.minTapTarget)
-        .waveCard(padding: 0)
+        .padding(.horizontal, 10)
+        .frame(minHeight: 36)
+        .background(Color.waveControl, in: .rect(cornerRadius: 10, style: .continuous))
         .padding(.horizontal, Metrics.margin)
     }
 
-    // MARK: Quick tiles
+    // MARK: Categories
 
-    private func quickTiles(_ library: any LibraryStoring) -> some View {
+    /// The Apple Music category list: accent symbol, plain title, the count
+    /// quiet at the trailing edge, hairlines inset to the title.
+    private func categories(_ library: any LibraryStoring) -> some View {
         let downloaded = DownloadGroups(services.downloads.items).finished.count
-        let columns = typeSize.isAccessibilitySize ? 1 : sizeClass == .regular ? 4 : 2
-        return VStack(alignment: .leading, spacing: 12) {
-            WaveSectionTitle("Quick Access").padding(.horizontal, Metrics.margin)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
-                tile("Liked Songs", "heart.fill", songCount(library.liked.count), .likedSongs, covers: library.liked)
-                tile("Downloads", "arrow.down.circle.fill", songCount(downloaded), .downloads, covers: [])
-                tile("History", "clock.fill", counted(library.history.count, "play"), .history, covers: lastPlayed(library.history))
-                tile("Playlists", "music.note.list", counted(library.playlists.count, "playlist"), nil, covers: library.playlists.flatMap { Array($0.tracks.prefix(1)) })
-                tile("Albums", "square.stack.fill", counted(library.savedAlbums.count, "album"), .savedAlbums, covers: [])
-                tile("Artists", "music.mic", counted(library.savedArtists.count, "artist"), .savedArtists, covers: [])
-                tile("Podcasts", "mic.fill", counted(services.podcastStore.followed.count, "show"), .podcasts, covers: [])
-                tile("Wrapped", "sparkles", "Your stats story", .stats, covers: [])
-            }
-            .padding(.horizontal, Metrics.margin)
+        return VStack(spacing: 0) {
+            categoryRow("Liked Songs", "heart.fill", songCount(library.liked.count), .likedSongs, isFirst: true)
+            categoryRow("Downloads", "arrow.down.circle.fill", songCount(downloaded), .downloads)
+            categoryRow("History", "clock.fill", counted(library.history.count, "play"), .history)
+            categoryRow("Playlists", "music.note.list", counted(library.playlists.count, "playlist"), nil)
+            categoryRow("Albums", "square.stack.fill", counted(library.savedAlbums.count, "album"), .savedAlbums)
+            categoryRow("Artists", "music.mic", counted(library.savedArtists.count, "artist"), .savedArtists)
+            categoryRow("Podcasts", "mic.fill", counted(services.podcastStore.followed.count, "show"), .podcasts)
+            categoryRow("Wrapped", "sparkles", "Your stats story", .stats)
+            hairline.padding(.leading, Metrics.margin + 42)
         }
     }
 
     @ViewBuilder
-    private func tile(_ title: String, _ symbol: String, _ detail: String, _ route: Route?, covers: [Track]) -> some View {
-        let label = VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: symbol).font(.headline)
-                    .foregroundStyle(Color.waveOnAccent)
-                    .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
-                    .background(Color.waveAccent, in: .rect(cornerRadius: 14, style: .continuous))
+    private func categoryRow(_ title: String, _ symbol: String, _ detail: String, _ route: Route?, isFirst: Bool = false) -> some View {
+        let label = VStack(spacing: 0) {
+            if !isFirst { hairline.padding(.leading, Metrics.margin + 42) }
+            HStack(spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20))
+                    .foregroundStyle(Color.waveAccent)
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+                Text(title).font(.body)
                 Spacer(minLength: 0)
-                if !covers.isEmpty, !typeSize.isAccessibilitySize {
-                    HStack(spacing: -26) {
-                        ForEach(Array(covers.prefix(3).enumerated()), id: \.element.id) { index, track in
-                            Artwork(track: track, side: 52).zIndex(Double(-index))
-                        }
-                    }
+                if !typeSize.isAccessibilitySize {
+                    Text(detail).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
                 }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).waveFont(.section).lineLimit(1).minimumScaleFactor(0.7)
-                Text(detail).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
-            }
+            .padding(.horizontal, Metrics.margin)
+            .frame(minHeight: 50)
+            .contentShape(.rect)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .waveCard(padding: 16)
-        .contentShape(.rect)
 
         if let route {
-            NavigationLink(value: route) { label }.buttonStyle(WaveCardStyle())
+            NavigationLink(value: route) { label }.buttonStyle(.plain)
                 .accessibilityLabel("\(title), \(detail)")
         } else {
             label.accessibilityLabel("\(title), \(detail)")
         }
+    }
+
+    // MARK: Section headers
+
+    private var hairline: some View {
+        Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 0.5)
+    }
+
+    private func sectionHeader<Trailing: View>(_ title: String, @ViewBuilder trailing: () -> Trailing) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(title).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                trailing()
+            }
+            hairline
+        }
+        .padding(.horizontal, Metrics.margin)
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        sectionHeader(title) { EmptyView() }
+    }
+
+    private func seeAll(_ title: String, route: Route) -> some View {
+        NavigationLink(value: route) { Text(title).font(.subheadline) }
+            .foregroundStyle(Color.waveAccent)
     }
 
     // MARK: Continue
@@ -153,30 +170,25 @@ struct LibraryView: View {
     private func continueListening(_ library: any LibraryStoring) -> some View {
         let tracks = lastPlayed(library.history)
         if !tracks.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    WaveSectionTitle("Continue Listening")
-                    Spacer(minLength: 0)
-                    NavigationLink(value: Route.history) { Text("History").font(.subheadline.weight(.semibold)) }
-                        .foregroundStyle(Color.waveAccent)
-                }
-                .padding(.horizontal, Metrics.margin)
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader("Continue Listening") { seeAll("History", route: .history) }
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: 14) {
+                    LazyHStack(alignment: .top, spacing: 16) {
                         ForEach(Array(tracks.prefix(12).enumerated()), id: \.element.id) { index, track in
                             Button { services.player.play(Array(tracks.prefix(12)), startingAt: index) } label: {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Artwork(url: track.artworkURL, side: 132, track: track)
-                                        .overlay(alignment: .bottomTrailing) {
-                                            Image(systemName: "play.fill").font(.caption.weight(.bold))
-                                                .foregroundStyle(Color.waveOnAccent)
-                                                .frame(width: 34, height: 34)
-                                                .background(Color.waveAccent, in: .circle).padding(8)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Artwork(url: track.artworkURL, side: 148, track: track)
+                                        .clipShape(.rect(cornerRadius: 8, style: .continuous))
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                                         }
-                                    Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    Text(track.artistLine).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
-                                }.frame(width: 132)
-                            }.buttonStyle(WaveCardStyle())
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(track.title).font(.subheadline).lineLimit(1)
+                                        Text(track.artistLine).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                                    }
+                                }.frame(width: 148)
+                            }.buttonStyle(.plain)
                         }
                     }
                 }.scrollIndicators(.hidden).safeAreaPadding(.horizontal, Metrics.margin)
@@ -193,19 +205,16 @@ struct LibraryView: View {
     // MARK: Playlists
 
     private func playlists(_ library: any LibraryStoring) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                WaveSectionTitle("Your Playlists")
-            }
-            .padding(.horizontal, Metrics.margin)
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader("Your Playlists")
 
             if library.playlists.isEmpty {
                 Text("No playlists yet. Create one, or import a playlist you already have.")
                     .font(.subheadline).foregroundStyle(Color.waveSecondary)
                     .padding(.horizontal, Metrics.margin)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
-                                         count: sizeClass == .regular ? 4 : 2), spacing: 18) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top),
+                                         count: sizeClass == .regular ? 4 : 2), spacing: 20) {
                     ForEach(library.playlists) { playlist in
                         PlaylistCard(playlist: playlist)
                     }
@@ -213,17 +222,38 @@ struct LibraryView: View {
                 .padding(.horizontal, Metrics.margin)
             }
 
-            NewPlaylistButton { name in
-                navigator.open(.userPlaylist(library.createPlaylist(named: name, tracks: []).id))
+            VStack(spacing: 0) {
+                NewPlaylistButton { name in
+                    navigator.open(.userPlaylist(library.createPlaylist(named: name, tracks: []).id))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 2)
+                hairline.padding(.leading, 76)
+                Button { navigator.open(.importing) } label: {
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.waveControl)
+                            .frame(width: Metrics.rowArtwork, height: Metrics.rowArtwork)
+                            .overlay {
+                                Image(systemName: "square.and.arrow.down")
+                                    .font(.title3)
+                                    .foregroundStyle(Color.waveAccent)
+                            }
+                            .accessibilityHidden(true)
+                        Text("Import Playlist").font(.body)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.waveSecondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 60)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
             }
-            .waveCard(padding: 12)
-            .padding(.horizontal, Metrics.margin)
-            Button { navigator.open(.importing) } label: {
-                Label("Import Playlist", systemImage: "square.and.arrow.down")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.waveAccent)
-            }
-            .buttonStyle(.plain)
+            .appleGroupCard()
             .padding(.horizontal, Metrics.margin)
         }
     }
@@ -233,14 +263,8 @@ struct LibraryView: View {
     @ViewBuilder
     private func savedAlbums(_ library: any LibraryStoring) -> some View {
         if !library.savedAlbums.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    WaveSectionTitle("Saved Albums")
-                    Spacer(minLength: 0)
-                    NavigationLink(value: Route.savedAlbums) { Text("See All").font(.subheadline.weight(.semibold)) }
-                        .foregroundStyle(Color.waveAccent)
-                }
-                .padding(.horizontal, Metrics.margin)
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader("Saved Albums") { seeAll("See All", route: .savedAlbums) }
                 AlbumGrid(albums: Array(library.savedAlbums.prefix(sizeClass == .regular ? 8 : 4))) { _ in }
                     .padding(.horizontal, Metrics.margin)
             }
@@ -250,22 +274,15 @@ struct LibraryView: View {
     @ViewBuilder
     private func savedArtists(_ library: any LibraryStoring) -> some View {
         if !library.savedArtists.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    WaveSectionTitle("Saved Artists")
-                    Spacer(minLength: 0)
-                    NavigationLink(value: Route.savedArtists) { Text("See All").font(.subheadline.weight(.semibold)) }
-                        .foregroundStyle(Color.waveAccent)
-                }
-                .padding(.horizontal, Metrics.margin)
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader("Saved Artists") { seeAll("See All", route: .savedArtists) }
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: 14) {
+                    LazyHStack(alignment: .top, spacing: 16) {
                         ForEach(Array(library.savedArtists.prefix(15))) { artist in
                             NavigationLink(value: Route.artist(artist)) {
-                                VStack(spacing: 8) {
+                                VStack(spacing: 6) {
                                     Artwork(url: artist.artworkURL, side: 76, isCircle: true)
-                                        .overlay { Circle().strokeBorder(Color.waveAccent.opacity(0.5), lineWidth: 2) }
-                                    Text(artist.name).font(.footnote.weight(.medium)).lineLimit(1).frame(width: 84)
+                                    Text(artist.name).font(.subheadline).lineLimit(1).frame(width: 84)
                                 }
                             }.buttonStyle(.plain)
                         }
@@ -277,24 +294,47 @@ struct LibraryView: View {
 
     // MARK: Smart cache + Wrapped
 
-    private var smartCache: some View {
-        NavigationLink(value: Route.downloads) {
-            HStack(spacing: 14) {
-                Image(systemName: "arrow.down.circle.fill").font(.title2)
-                    .foregroundStyle(Color.waveAccent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(services.settings.smartCacheEnabled ? "Smart Cache on" : "Smart Cache off")
-                        .font(.headline)
-                    Text(cacheDetail).font(.subheadline).foregroundStyle(Color.waveSecondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(Color.waveSecondary)
+    /// Two plain rows in one grouped card, the way Settings lists them.
+    private var moreRows: some View {
+        VStack(spacing: 0) {
+            NavigationLink(value: Route.downloads) {
+                moreRow(symbol: "arrow.down.circle.fill",
+                        title: services.settings.smartCacheEnabled ? "Smart Cache on" : "Smart Cache off",
+                        detail: cacheDetail)
             }
-            .waveCard(padding: 16)
-            .contentShape(.rect)
+            .buttonStyle(.plain)
+            hairline.padding(.leading, 58)
+            NavigationLink(value: Route.stats) {
+                moreRow(symbol: "sparkles",
+                        title: "Your Wrapped",
+                        detail: "Stats, heatmap and your story — with music.")
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(WaveCardStyle())
+        .appleGroupCard()
         .padding(.horizontal, Metrics.margin)
+    }
+
+    private func moreRow(symbol: String, title: String, detail: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(Color.waveAccent)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.body)
+                Text(detail).font(.footnote).foregroundStyle(Color.waveSecondary).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.waveSecondary)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 56)
+        .contentShape(.rect)
     }
 
     private var cacheDetail: String {
@@ -304,30 +344,6 @@ struct LibraryView: View {
             return "\(size) offline · limit \(cap)"
         }
         return "\(size) offline · tap to manage downloads"
-    }
-
-    private var wrapped: some View {
-        NavigationLink(value: Route.stats) {
-            HStack(spacing: 14) {
-                Image(systemName: "sparkles").font(.title2.weight(.bold))
-                    .foregroundStyle(Color.waveOnAccent)
-                    .frame(width: 52, height: 52).background(.white.opacity(0.22), in: .circle)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Your Wrapped").font(.headline)
-                    Text("Stats, heatmap and your story — with music.").font(.subheadline).opacity(0.85)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.headline.weight(.bold))
-            }
-            .foregroundStyle(Color.waveOnAccent)
-            .padding(Metrics.margin)
-            .background(LinearGradient(colors: [Color.waveAccent, Color.waveAccent.opacity(0.55)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: .rect(cornerRadius: 24, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 1) }
-        }
-        .buttonStyle(WaveCardStyle())
-        .padding(.horizontal, Metrics.margin)
     }
 
     // MARK: Filter results
@@ -350,60 +366,96 @@ struct LibraryView: View {
                 .padding(.horizontal, Metrics.margin)
         }
         if !playlists.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                WaveSectionTitle("Playlists").padding(.horizontal, Metrics.margin)
-                ForEach(playlists) { playlist in
-                    Button { navigator.open(.userPlaylist(playlist.id)) } label: { PlaylistRow(playlist: playlist) }
-                        .buttonStyle(.plain).waveCard(padding: 12)
-                        .padding(.horizontal, Metrics.margin)
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader("Playlists")
+                VStack(spacing: 0) {
+                    ForEach(Array(playlists.enumerated()), id: \.element.id) { index, playlist in
+                        if index > 0 { hairline.padding(.leading, 76) }
+                        Button { navigator.open(.userPlaylist(playlist.id)) } label: { PlaylistRow(playlist: playlist) }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 2)
+                    }
                 }
+                .appleGroupCard()
+                .padding(.horizontal, Metrics.margin)
             }
         }
         if !liked.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                WaveSectionTitle("Liked Songs").padding(.horizontal, Metrics.margin)
-                ForEach(Array(liked.prefix(20).enumerated()), id: \.element.id) { index, track in
-                    Button { services.player.play(Array(liked.prefix(20)), startingAt: index) } label: {
-                        HStack(spacing: 12) {
-                            Artwork(track: track, side: Metrics.rowArtwork)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(track.title).lineLimit(1)
-                                Text(track.artistLine).font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader("Liked Songs")
+                VStack(spacing: 0) {
+                    ForEach(Array(liked.prefix(20).enumerated()), id: \.element.id) { index, track in
+                        if index > 0 { hairline.padding(.leading, 76) }
+                        Button { services.player.play(Array(liked.prefix(20)), startingAt: index) } label: {
+                            HStack(spacing: 12) {
+                                Artwork(track: track, side: Metrics.rowArtwork)
+                                    .clipShape(.rect(cornerRadius: 6, style: .continuous))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                                    }
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(track.title).font(.callout).lineLimit(1)
+                                    Text(track.artistLine).font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "play.fill").font(.footnote).foregroundStyle(Color.waveAccent)
+                                    .accessibilityHidden(true)
                             }
-                            Spacer(minLength: 0)
-                            Image(systemName: "play.fill").foregroundStyle(Color.waveAccent)
-                        }.contentShape(.rect)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 60)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain).waveCard(padding: 12)
-                    .padding(.horizontal, Metrics.margin)
                 }
+                .appleGroupCard()
+                .padding(.horizontal, Metrics.margin)
             }
         }
         if !albums.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                WaveSectionTitle("Albums").padding(.horizontal, Metrics.margin)
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader("Albums")
                 AlbumGrid(albums: albums) { _ in }.padding(.horizontal, Metrics.margin)
             }
         }
         if !artists.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                WaveSectionTitle("Artists").padding(.horizontal, Metrics.margin)
-                ForEach(artists) { artist in
-                    Button { navigator.open(.artist(artist)) } label: {
-                        HStack(spacing: 12) {
-                            Artwork(url: artist.artworkURL, side: Metrics.rowArtwork, isCircle: true)
-                            Text(artist.name)
-                            Spacer(minLength: 0)
-                        }.contentShape(.rect)
+            VStack(alignment: .leading, spacing: 14) {
+                sectionHeader("Artists")
+                VStack(spacing: 0) {
+                    ForEach(Array(artists.enumerated()), id: \.element.id) { index, artist in
+                        if index > 0 { hairline.padding(.leading, 76) }
+                        Button { navigator.open(.artist(artist)) } label: {
+                            HStack(spacing: 12) {
+                                Artwork(url: artist.artworkURL, side: Metrics.rowArtwork, isCircle: true)
+                                Text(artist.name).font(.body).lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 60)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain).waveCard(padding: 12)
-                    .padding(.horizontal, Metrics.margin)
                 }
+                .appleGroupCard()
+                .padding(.horizontal, Metrics.margin)
             }
         }
     }
 }
 
+private extension View {
+    /// One grouped inset card: the small radius iOS Settings and Apple Music
+    /// lists use, instead of the app's large card radius.
+    func appleGroupCard() -> some View {
+        background(Color.waveCard, in: .rect(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// A playlist in the grid: small-radius cover, name and count under it,
+/// the way Recently Added lays albums and playlists out.
 private struct PlaylistCard: View {
     let playlist: UserPlaylist
 
@@ -413,16 +465,24 @@ private struct PlaylistCard: View {
 
     var body: some View {
         Button { navigator.open(.userPlaylist(playlist.id)) } label: {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 ZStack {
                     if playlist.tracks.isEmpty {
-                        RoundedRectangle(cornerRadius: Metrics.cardRadius - 8, style: .continuous)
-                            .fill(LinearGradient(colors: [Color.waveAccent.opacity(0.8), Color.waveAccent.opacity(0.35)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.waveControl)
                             .aspectRatio(1, contentMode: .fit)
-                            .overlay { Image(systemName: "music.note.list").font(.largeTitle).foregroundStyle(Color.waveOnAccent) }
+                            .overlay {
+                                Image(systemName: "music.note.list")
+                                    .font(.title)
+                                    .foregroundStyle(Color.waveAccent)
+                            }
                     } else {
                         Artwork(track: playlist.tracks.first)
+                            .clipShape(.rect(cornerRadius: 8, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                            }
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
@@ -430,15 +490,15 @@ private struct PlaylistCard: View {
                         Button { services.player.play(playlist.tracks, startingAt: 0) } label: {
                             Image(systemName: "play.fill").font(.caption.weight(.bold))
                                 .foregroundStyle(Color.waveOnAccent)
-                                .frame(width: 36, height: 36)
+                                .frame(width: 32, height: 32)
                                 .background(Color.waveAccent, in: .circle)
                         }
                         .buttonStyle(.plain)
-                        .padding(8)
+                        .padding(6)
                         .accessibilityLabel("Play \(playlist.name)")
                     }
                 }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 1) {
                     Text(playlist.name).font(.subheadline.weight(.semibold)).lineLimit(2)
                     Text(songCount(playlist.tracks.count))
                         .font(.footnote).foregroundStyle(Color.waveSecondary)
@@ -446,7 +506,7 @@ private struct PlaylistCard: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(WaveCardStyle())
+        .buttonStyle(.plain)
         .contextMenu {
             if !playlist.tracks.isEmpty {
                 Button("Play", systemImage: "play.fill") { services.player.play(playlist.tracks, startingAt: 0) }

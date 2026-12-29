@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     /// A rounded block of content.
-    func waveCard(padding: CGFloat = 20) -> some View {
+    func waveCard(padding: CGFloat = 16) -> some View {
         self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.waveCard, in: .rect(cornerRadius: Metrics.cardRadius, style: .continuous))
@@ -11,6 +11,13 @@ extension View {
     /// One row of a connected list: large corners at the ends of the group, small ones inside. Stack rows with `Metrics.connectedGap`.
     func connectedRow(index: Int, count: Int) -> some View {
         background(Color.waveCard, in: connectedShape(isFirst: index == 0, isLast: index == count - 1))
+            .overlay(alignment: .bottom) {
+                // Apple grouped-list hairline between rows, inset to the text.
+                if index < count - 1 {
+                    Rectangle().fill(Color.primary.opacity(0.09)).frame(height: 0.5)
+                        .padding(.leading, 16)
+                }
+            }
     }
 
     /// With the neutral accent a switch would be white on white in dark mode.
@@ -36,11 +43,11 @@ struct WavePillStyle: ButtonStyle {
                 .labelStyle(PillLabelStyle())
                 .waveFont(.button)
                 .foregroundStyle(isProminent ? Color.waveOnAccent : Color.primary)
-                .padding(.horizontal, 22)
-                .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 50)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 44)
                 .background(
                     isProminent ? AnyShapeStyle(Color.waveAccentGradient) : AnyShapeStyle(Color.waveControl),
-                    in: .rect(cornerRadius: configuration.isPressed ? 16 : 25, style: .continuous)
+                    in: .capsule
                 )
         }
     }
@@ -107,7 +114,7 @@ struct WaveSegments<Option: Hashable>: View {
     let title: (Option) -> String
 
     var body: some View {
-        HStack(spacing: Metrics.connectedGap) {
+        HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.element) { index, option in
                 let isOn = option == selection
                 Button { withAnimation(.snappy) { selection = option } } label: {
@@ -115,27 +122,27 @@ struct WaveSegments<Option: Hashable>: View {
                         .waveFont(.label)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        .foregroundStyle(isOn ? Color.waveOnAccent : Color.primary)
+                        .foregroundStyle(Color.primary)
                         .padding(.horizontal, 8)
-                        .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget)
-                        .background(isOn ? Color.waveAccent : Color.waveControl, in: shape(at: index, isOn: isOn))
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background {
+                            if isOn {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color(light: 0xFFFFFF, dark: 0x636366))
+                                    .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                            }
+                        }
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
+        .padding(2)
+        .background(Color.waveControl, in: .rect(cornerRadius: 9, style: .continuous))
         .sensoryFeedback(.selection, trigger: selection)
     }
 
-    private func shape(at index: Int, isOn: Bool) -> UnevenRoundedRectangle {
-        let leading: CGFloat = isOn || index == 0 ? 22 : Metrics.innerRadius
-        let trailing: CGFloat = isOn || index == options.count - 1 ? 22 : Metrics.innerRadius
-        return UnevenRoundedRectangle(
-            topLeadingRadius: leading, bottomLeadingRadius: leading, bottomTrailingRadius: trailing, topTrailingRadius: trailing,
-            style: .continuous
-        )
-    }
 }
 
 extension Text {
@@ -173,10 +180,10 @@ struct WaveSearchField: View {
                 .padding(.trailing, -12)
             }
         }
-        .padding(.horizontal, 18)
-        .frame(minHeight: 52)
-        .liquidGlass(or: .waveControl)
-        .contentShape(.capsule)
+        .padding(.horizontal, 10)
+        .frame(minHeight: 36)
+        .background(Color.waveControl, in: .rect(cornerRadius: 10, style: .continuous))
+        .contentShape(.rect(cornerRadius: 10, style: .continuous))
         .onTapGesture { isFocused.wrappedValue = true }
     }
 }
@@ -211,4 +218,35 @@ struct WaveSectionTitle: View {
     init(_ title: String) { self.title = title }
 
     var body: some View { Text(title).waveFont(.section).accessibilityAddTraits(.isHeader) }
+}
+
+/// Apple Music section header: bold title, optional See All, hairline below.
+struct WaveSectionHeader: View {
+    let title: String
+    var seeAll: (() -> Void)?
+
+    init(_ title: String, seeAll: (() -> Void)? = nil) {
+        self.title = title
+        self.seeAll = seeAll
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).waveFont(.section).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 12)
+                if let seeAll {
+                    Button(action: seeAll) {
+                        HStack(spacing: 2) {
+                            Text("See All").font(.subheadline)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(Color.waveAccent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 0.5)
+        }
+    }
 }

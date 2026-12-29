@@ -39,8 +39,8 @@ private struct QueueModes: View {
         let player = services.player
         let settings = services.settings
         VStack(spacing: 8) {
-            // Three equal pills: same capsule, same height, full labels.
-            HStack(spacing: 8) {
+            // One glass capsule, three equal segments (BitChord pill row).
+            HStack(spacing: 0) {
                 Button { settings.smartArrange.toggle() } label: { label("Smart Arrange", symbol: "wand.and.stars", isOn: settings.smartArrange) }
                     .buttonStyle(QueueModePillStyle(isOn: settings.smartArrange))
                     .accessibilityAddTraits(settings.smartArrange ? .isSelected : [])
@@ -55,6 +55,8 @@ private struct QueueModes: View {
                     .accessibilityAddTraits(player.sleepTimer != nil ? .isSelected : [])
                     .accessibilityValue(player.sleepTimer != nil ? "On" : "Off")
             }
+            .background(Color.primary.opacity(0.10), in: .capsule)
+            .overlay { Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.8) }
             .padding(.horizontal, Metrics.margin)
             if settings.smartArrange, let note = player.smartArrangeNote {
                 Text(note)
@@ -91,11 +93,14 @@ private struct QueueModePillStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(isOn ? Color.waveOnAccent : Color.primary)
+            .foregroundStyle(isOn ? Color.primary : Color.primary.opacity(0.72))
             .frame(maxWidth: .infinity)
-            .frame(height: 58)
-            .background(isOn ? Color.waveAccent : Color.primary.opacity(0.1), in: .capsule)
-            .overlay { Capsule().stroke(Color.primary.opacity(isOn ? 0 : 0.12), lineWidth: 1) }
+            .frame(height: 52)
+            .background {
+                if isOn {
+                    Capsule().fill(Color.primary.opacity(0.16)).padding(4)
+                }
+            }
             .contentShape(.capsule)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)

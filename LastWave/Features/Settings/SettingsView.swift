@@ -1,7 +1,10 @@
 import SwiftUI
 
-/// Settings as folders (BitChord-style): one row per folder, each opening
-/// its own subpage. Every previous setting lives in exactly one folder.
+/// Settings in the iOS Settings shape: a large title, the profile card,
+/// then grouped inset lists of folders — white outline symbols, standard
+/// rows, chevrons, hairlines inset to the label — each folder opening its
+/// own subpage of the same grouped lists. Every previous setting lives in
+/// exactly one folder.
 struct SettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
@@ -10,38 +13,54 @@ struct SettingsView: View {
         WaveScrollPage {
             ProfileCard()
             UpdateBanner()
-            WaveSectionTitle("Settings")
-            VStack(spacing: 0) {
-                ForEach(Array(SettingsFolder.allCases.enumerated()), id: \.element) { index, folder in
-                    if index > 0 {
-                        Divider().padding(.leading, 62).opacity(0.5)
-                    }
-                    Button { navigator.open(.settingsFolder(folder)) } label: {
-                        HStack(spacing: 16) {
-                            Image(systemName: folder.symbol)
-                                .font(.system(size: 22, weight: .light))
-                                .foregroundStyle(Color.primary)
-                                .frame(width: 28)
-                                .accessibilityHidden(true)
-                            Text(folder.title)
-                                .foregroundStyle(Color.primary)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Color.waveSecondary)
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.horizontal, 18)
-                        .frame(minHeight: 56)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .background(Color.waveCard, in: .rect(cornerRadius: Metrics.cardRadius, style: .continuous))
+            folderGroup([.playback, .audio, .library])
+            folderGroup([.appearance, .integrations, .about])
         }
         .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
+    }
+}
+
+extension SettingsView {
+    /// One grouped inset list of folders, as iOS Settings groups its rows:
+    /// white outline symbol, title with its detail under it, chevron, and a
+    /// hairline between rows inset to the title.
+    private func folderGroup(_ folders: [SettingsFolder]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(folders.enumerated()), id: \.element) { index, folder in
+                if index > 0 {
+                    Divider().padding(.leading, 58).opacity(0.6)
+                }
+                Button { navigator.open(.settingsFolder(folder)) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: folder.symbol)
+                            .font(.system(size: 21, weight: .light))
+                            .foregroundStyle(Color.primary)
+                            .frame(width: 28)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(folder.title)
+                                .font(.body)
+                                .foregroundStyle(Color.primary)
+                            Text(folder.detail)
+                                .font(.footnote)
+                                .foregroundStyle(Color.waveSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.waveSecondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 56)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .background(Color.waveCard, in: .rect(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -67,17 +86,17 @@ struct SettingsFolderView: View {
 
     @ViewBuilder
     private func playback(settings: AppSettings) -> some View {
-        ConnectedGroup(title: "Player", footer: "Gesture Player: swipe the cover for next or previous, double-tap or pinch it for lyrics, shake to toggle shuffle. Moving covers are short loops from Spotify when you're signed in there, otherwise from Apple Music; without a loop, the cover drifts slowly instead.") {
+        AppleGroup(title: "Player", footer: "Gesture Player: swipe the cover for next or previous, double-tap or pinch it for lyrics, shake to toggle shuffle. Moving covers are short loops from Spotify when you're signed in there, otherwise from Apple Music; without a loop, the cover drifts slowly instead.") {
             Toggle("Gesture Player", isOn: Binding(get: { settings.gesturePlayer }, set: { settings.gesturePlayer = $0 })).waveToggle()
             Toggle("Moving Covers", isOn: Binding(get: { settings.showsCanvas }, set: { settings.showsCanvas = $0 })).waveToggle()
             Toggle("Cover Motion Without Canvas", isOn: Binding(get: { settings.canvasMotion }, set: { settings.canvasMotion = $0 })).waveToggle()
             Toggle("Autoplay", isOn: Binding(get: { settings.autoplay }, set: { settings.autoplay = $0 })).waveToggle()
         }
-        ConnectedGroup(title: "Lyrics", footer: LyricsReadingRows.footer) { LyricsReadingRows(settings: settings) }
-        ConnectedGroup(title: "Live Activities", footer: "Also in the Dynamic Island, on iPhones that have one.") {
+        AppleGroup(title: "Lyrics", footer: LyricsReadingRows.footer) { LyricsReadingRows(settings: settings) }
+        AppleGroup(title: "Live Activities", footer: "Also in the Dynamic Island, on iPhones that have one.") {
             Toggle("Show on Lock Screen", isOn: Binding(get: { settings.liveActivities }, set: { settings.liveActivities = $0 })).waveToggle()
         }
-        ConnectedGroup(title: "Siri & Shortcuts", footer: "Try: Play my liked songs in LastWave, Next song in LastWave, Open my Wrapped in LastWave.") {
+        AppleGroup(title: "Siri & Shortcuts", footer: "Try: Play my liked songs in LastWave, Next song in LastWave, Open my Wrapped in LastWave.") {
             ValueRow(title: "Voice Shortcuts") {
                 Image(systemName: "mic.fill").foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
             }
@@ -86,7 +105,7 @@ struct SettingsFolderView: View {
 
     @ViewBuilder
     private func audio(settings: AppSettings) -> some View {
-        ConnectedGroup(
+        AppleGroup(
             title: "Audio",
             footer: "Lossless and higher use much more data. Vocal Cut lowers centred vocals for karaoke (mid-side, not stem separation); Stereo Width widens the image. Both also live in the player menu."
         ) {
@@ -103,7 +122,7 @@ struct SettingsFolderView: View {
 
     @ViewBuilder
     private func library(settings: AppSettings) -> some View {
-        ConnectedGroup(
+        AppleGroup(
             title: "Downloads",
             footer: "Smart Cache keeps your most played songs downloaded for offline listening, removing the oldest downloads past the size limit."
         ) {
@@ -130,7 +149,7 @@ struct SettingsFolderView: View {
         }
         .onChange(of: settings.smartCacheEnabled) { SmartCache.refresh(services: services) }
         .onChange(of: settings.smartCacheCapMB) { SmartCache.refresh(services: services) }
-        ConnectedGroup(
+        AppleGroup(
             title: "Play Cache",
             footer: "Songs you stream are kept on this device, so they play again offline without downloading them. Least recently played songs are removed past the size limit; downloads are never removed. Live (HLS) streams can't be cached, and nothing is cached on Data Saver cellular quality."
         ) {
@@ -166,11 +185,15 @@ struct SettingsFolderView: View {
 
     @ViewBuilder
     private func appearance(settings: AppSettings) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            WaveSectionTitle("Theme")
+        VStack(alignment: .leading, spacing: 8) {
+            Text("THEME")
+                .font(.footnote)
+                .foregroundStyle(Color.waveSecondary)
+                .padding(.horizontal, 16)
+                .accessibilityAddTraits(.isHeader)
             WaveSegments(options: AppearanceMode.allCases, selection: Binding(get: { settings.appearance }, set: { settings.appearance = $0 })) { $0.rawValue.capitalized }
         }
-        ConnectedGroup(title: "Accent", footer: "Accent colours are curated per icon colour. Turn off the link to pick an accent independently of the app icon.") {
+        AppleGroup(title: "Accent", footer: "Accent colours are curated per icon colour. Turn off the link to pick an accent independently of the app icon.") {
             Toggle("Link Accent to App Icon", isOn: Binding(get: { settings.iconThemeLinked }, set: { settings.iconThemeLinked = $0 })).waveToggle()
             if !settings.iconThemeLinked {
                 ValueRow(title: "Accent Colour") {
@@ -204,7 +227,7 @@ struct SettingsFolderView: View {
                 }
             }
         }
-        ConnectedGroup(title: "Player", footer: "Cover Motion drifts the artwork slowly when no real Canvas loop exists.") {
+        AppleGroup(title: "Player", footer: "Cover Motion drifts the artwork slowly when no real Canvas loop exists.") {
             ValueRow(title: "Player Background") {
                 Menu {
                     Picker("Player Background", selection: Binding(get: { settings.playerBackground }, set: { settings.playerBackground = $0 })) {
@@ -221,7 +244,7 @@ struct SettingsFolderView: View {
             Toggle("Moving Covers (Canvas)", isOn: Binding(get: { settings.showsCanvas }, set: { settings.showsCanvas = $0 })).waveToggle()
             Toggle("Cover Motion Without Canvas", isOn: Binding(get: { settings.canvasMotion }, set: { settings.canvasMotion = $0 })).waveToggle()
         }
-        ConnectedGroup(title: "Layout", footer: "Tab labels apply to the in-app dock; the system tab bar keeps its own labels.") {
+        AppleGroup(title: "Layout", footer: "Tab labels apply to the in-app dock; the system tab bar keeps its own labels.") {
             ValueRow(title: "Artwork Corners") {
                 Menu {
                     Picker("Artwork Corners", selection: Binding(get: { settings.artworkCorner }, set: { settings.artworkCorner = $0 })) {
@@ -255,19 +278,19 @@ struct SettingsFolderView: View {
 
     @ViewBuilder
     private var integrations: some View {
-        ConnectedGroup(title: "Jam", footer: "Listen to the same songs with others at the same time.") {
+        AppleGroup(title: "Jam", footer: "Listen to the same songs with others at the same time.") {
             RouteRow(title: "Room", value: services.jam.room.map { $0.name.isEmpty ? $0.code : $0.name } ?? "None", route: .jam)
         }
-        ConnectedGroup(title: "Accounts", footer: "Playlists and liked songs from YouTube Music and Spotify.") {
+        AppleGroup(title: "Accounts", footer: "Playlists and liked songs from YouTube Music and Spotify.") {
             RouteRow(title: "Connected", value: connectedAccounts, route: .accounts)
         }
-        ConnectedGroup(title: "Addons", footer: "Addons find songs in other places, often in better quality.") {
+        AppleGroup(title: "Addons", footer: "Addons find songs in other places, often in better quality.") {
             RouteRow(title: "Installed", value: services.addons.addons.count.formatted(), route: .addons)
         }
-        ConnectedGroup(title: "Scrobbling", footer: "Sends what you play to your listening profile.") {
+        AppleGroup(title: "Scrobbling", footer: "Sends what you play to your listening profile.") {
             RouteRow(title: "Connected", value: connectedServices, route: .scrobbling)
         }
-        ConnectedGroup(title: "Open Links", footer: "Open a YouTube link in LastWave with lastwave://open?url=<link>, or search with lastwave://search?q=<words>.") {
+        AppleGroup(title: "Open Links", footer: "Open a YouTube link in LastWave with lastwave://open?url=<link>, or search with lastwave://search?q=<words>.") {
             ValueRow(title: "Link Scheme") {
                 Text("lastwave://").foregroundStyle(Color.waveSecondary)
             }
@@ -317,9 +340,9 @@ struct RouteRow: View {
     var body: some View {
         Button { navigator.open(route) } label: {
             ValueRow(title: title) {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text(value)
-                    Image(systemName: "chevron.right").font(.footnote.bold()).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).accessibilityHidden(true)
                 }
                 .foregroundStyle(Color.waveSecondary)
             }
@@ -343,10 +366,73 @@ private struct QualityRow: View {
                     Text(quality.title)
                     Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                 }
-                .waveChip()
+                .foregroundStyle(Color.waveSecondary)
+                .contentShape(.rect)
             }
             .accessibilityLabel(title)
             .accessibilityValue(quality.title)
         }
+    }
+}
+
+/// A grouped inset list in the iOS Settings shape: a small uppercase header,
+/// one card with a small corner radius, standard rows split by hairlines
+/// inset to the label, and a footnote under the card. Each view in
+/// `content` becomes one row, as `ConnectedGroup` does elsewhere.
+private struct AppleGroup<Content: View>: View {
+    var title: String?
+    var footer: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title {
+                Text(title.uppercased())
+                    .font(.footnote)
+                    .foregroundStyle(Color.waveSecondary)
+                    .padding(.horizontal, 16)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            VStack(spacing: 0) {
+                if #available(iOS 18, *) {
+                    Group(subviews: content) { rows in
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { AppleGroupRow(row: $1, index: $0) }
+                    }
+                } else {
+                    _VariadicView.Tree(AppleGroupRows()) { content }
+                }
+            }
+            .background(Color.waveCard, in: .rect(cornerRadius: 12, style: .continuous))
+            if let footer {
+                Text(footer)
+                    .font(.footnote)
+                    .foregroundStyle(Color.waveSecondary)
+                    .padding(.horizontal, 16)
+            }
+        }
+    }
+}
+
+private struct AppleGroupRow<Row: View>: View {
+    let row: Row
+    let index: Int
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if index > 0 {
+                Divider().padding(.leading, 16).opacity(0.6)
+            }
+            row
+                .frame(maxWidth: .infinity, minHeight: Metrics.minTapTarget, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+        }
+    }
+}
+
+/// `Group(subviews:)` for iOS 17.
+private struct AppleGroupRows: _VariadicView_MultiViewRoot {
+    func body(children: _VariadicView.Children) -> some View {
+        ForEach(Array(children.enumerated()), id: \.element.id) { AppleGroupRow(row: $1, index: $0) }
     }
 }

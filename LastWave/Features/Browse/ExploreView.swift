@@ -20,7 +20,7 @@ struct ExploreView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Metrics.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: 28) {
                 header
                 grid("Genres", Self.genres) { search("\($0) music") }
                 grid("Moods", Self.moods) { search("\($0) music") }
@@ -31,7 +31,7 @@ struct ExploreView: View {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                 }
             }
-            .padding(.top, Metrics.gridGap).padding(.bottom, Metrics.sectionGap).readableWidth()
+            .padding(.top, 4).padding(.bottom, Metrics.sectionGap).readableWidth()
         }
         .refreshable { await load() }
         .task { if !loaded { await load() } }
@@ -39,26 +39,30 @@ struct ExploreView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Explore").waveFont(.display)
-            Text("Genres, moods, charts and new music.").font(.subheadline).foregroundStyle(Color.waveSecondary)
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Explore").font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Text("Genres, moods, charts and new music.").font(.subheadline).foregroundStyle(Color.waveSecondary)
+            }
+            EditorialHairline()
         }.padding(.horizontal, Metrics.margin)
     }
 
     private func grid(_ title: String, _ items: [(String,String,Color)], _ action: @escaping (String)->Void) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            WaveSectionTitle(title).padding(.horizontal, Metrics.margin)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
+            ShelfHeader(title: title).padding(.horizontal, Metrics.margin)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                 ForEach(items, id: \.0) { item in
                     Button { action(item.0) } label: {
-                        VStack(alignment: .leading) {
-                            Image(systemName: item.1).font(.title2.weight(.semibold))
-                            Spacer(minLength: 12)
-                            Text(item.0).waveFont(.button)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Image(systemName: item.1).font(.title3.weight(.semibold)).accessibilityHidden(true)
+                            Spacer(minLength: 0)
+                            Text(item.0).font(.headline).lineLimit(1)
                         }
-                        .padding(Metrics.gridGap).frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+                        .padding(12).frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
                         .background { QuietField(color: item.2) }
-                        .clipShape(.rect(cornerRadius: Metrics.groupRadius, style: .continuous))
+                        .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                        .contentShape(.rect)
                     }.buttonStyle(.plain)
                 }
             }.padding(.horizontal, Metrics.margin)
@@ -66,17 +70,27 @@ struct ExploreView: View {
     }
 
     private var categories: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            WaveSectionTitle("Browse").padding(.horizontal, Metrics.margin)
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
+            ShelfHeader(title: "Browse").padding(.horizontal, Metrics.margin)
+            HStack(spacing: 10) {
                 cat("New Releases","sparkles") { search("new releases 2026") }
                 cat("Top Charts","chart.bar.fill") { search("top charts hits") }
                 cat("Podcasts","mic.fill") { navigator.open(.podcasts) }
             }.padding(.horizontal, Metrics.margin)
         }
     }
-    private func cat(_ t:String,_ s:String,_ a:@escaping ()->Void) -> some View {
-        Button(action:a){ VStack(spacing:8){ Image(systemName:s).font(.title3.weight(.bold)).foregroundStyle(Color.waveAccent); Text(t).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }.frame(maxWidth:.infinity).waveCard(padding:14) }.buttonStyle(.plain)
+    private func cat(_ t: String, _ s: String, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            VStack(spacing: 6) {
+                Image(systemName: s).font(.title3.weight(.semibold)).foregroundStyle(Color.waveAccent)
+                    .accessibilityHidden(true)
+                Text(t).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity)
+            .background(Color.waveCard, in: .rect(cornerRadius: 10, style: .continuous))
+            .contentShape(.rect)
+        }.buttonStyle(.plain)
     }
     private func search(_ q:String){ navigator.searchQuery = q; navigator.tab = .search }
     private func load() async {
@@ -90,10 +104,13 @@ struct RadioView: View {
     @Environment(AppServices.self) private var services
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Metrics.sectionGap) {
-                VStack(alignment:.leading, spacing:6){
-                    Text("Radio").waveFont(.display)
-                    Text("Endless stations built from what you love.").font(.subheadline).foregroundStyle(Color.waveSecondary)
+            LazyVStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Radio").font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
+                        Text("Endless stations built from what you love.").font(.subheadline).foregroundStyle(Color.waveSecondary)
+                    }
+                    EditorialHairline()
                 }.padding(.horizontal, Metrics.margin)
                 let seeds = InfiniteRadio.seeds(liked: services.library.liked, history: services.library.history, on: .now)
                 if seeds.isEmpty {
@@ -101,7 +118,7 @@ struct RadioView: View {
                 } else {
                     InfiniteRadio(seeds: seeds).padding(.horizontal, Metrics.margin)
                 }
-            }.padding(.top, Metrics.gridGap).padding(.bottom, Metrics.sectionGap).readableWidth()
+            }.padding(.top, 4).padding(.bottom, Metrics.sectionGap).readableWidth()
         }.tabScreen().navigationTitle("Radio")
     }
 }

@@ -76,10 +76,10 @@ enum AccentTheme: String, CaseIterable, Identifiable {
 /// LastWave's surfaces. Neutral in both appearances unless an accent theme is chosen:
 /// then `waveAccent` (and text on it) follows the selected app icon colour.
 extension Color {
-    static let waveBackground = Color(light: 0xF6F6F8, dark: 0x0C0C0E)
-    static let waveCard = Color(light: 0xFFFFFF, dark: 0x161619)
+    static let waveBackground = Color(light: 0xFFFFFF, dark: 0x000000)
+    static let waveCard = Color(light: 0xF2F2F7, dark: 0x1C1C1E)
     /// Controls and chips, on the background or on a card.
-    static let waveControl = Color(light: 0xE9E9ED, dark: 0x232328)
+    static let waveControl = Color(light: 0xE9E9EB, dark: 0x2C2C2E)
     /// The themed accent: near black/white by default, the icon colour when themed.
     static var waveAccent: Color {
         let accent = AccentTheme.current.accent

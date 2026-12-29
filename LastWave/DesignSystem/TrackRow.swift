@@ -5,7 +5,11 @@ extension Color {
     static let waveSecondary = Color.primary.opacity(0.7)
 }
 
-/// The song row used on every list. Tapping it runs `action`; the context menu and ellipsis share `TrackMenu`.
+/// The song row used on every list, in the Apple Music shape: 48-point
+/// cover with a small corner radius, a 16-point title (semibold and in the
+/// accent for the song that is playing), the artist quiet under it, a
+/// hairline along the foot inset to the title, and a subtle ellipsis.
+/// Tapping it runs `action`; the context menu and ellipsis share `TrackMenu`.
 /// It brings its own padding, so `connectedRow` or `tintedListRow` goes straight on it.
 struct TrackRow: View {
     enum Leading { case artwork, number(Int) }
@@ -18,15 +22,24 @@ struct TrackRow: View {
 
     private var isCurrent: Bool { services.player.current?.id == track.id }
 
+    /// Where the title starts: leading padding, the cover or number, the gap.
+    private var hairlineInset: CGFloat {
+        switch leading {
+        case .artwork: 76
+        case .number: 56
+        }
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             Button(action: action) {
                 HStack(spacing: 12) {
                     leadingView
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
                             Text(track.title)
-                                .font(.body.weight(isCurrent ? .bold : .medium))
+                                .font(.callout.weight(isCurrent ? .semibold : .regular))
+                                .foregroundStyle(isCurrent ? Color.waveAccent : Color.primary)
                                 .lineLimit(1)
                             if track.isExplicit { ExplicitBadge() }
                         }
@@ -52,21 +65,28 @@ struct TrackRow: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
 
+            downloadProgress
+
             Menu { TrackMenu(track: track) } label: {
                 Image(systemName: "ellipsis")
-                    .font(.footnote.weight(.bold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.waveSecondary)
-                    .frame(width: 30, height: 30)
-                    .background(Color.primary.opacity(0.07), in: .circle)
                     .frame(width: Metrics.minTapTarget, height: Metrics.minTapTarget)
                     .contentShape(.rect)
             }
             .accessibilityLabel("More options for \(track.title)")
         }
-        .padding(.leading, 12)
+        .padding(.leading, 16)
         .padding(.trailing, 4)
-        .padding(.vertical, 8)
-        .frame(minHeight: 64)
+        .padding(.vertical, 6)
+        .frame(minHeight: 60)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.primary.opacity(0.10))
+                .frame(height: 0.5)
+                .padding(.leading, hairlineInset)
+                .accessibilityHidden(true)
+        }
         .contextMenu { TrackMenu(track: track) }
     }
 
@@ -75,23 +95,63 @@ struct TrackRow: View {
         switch leading {
         case .artwork:
             Artwork(track: track, side: Metrics.rowArtwork)
+                .clipShape(.rect(cornerRadius: 6, style: .continuous))
                 .overlay {
                     if isCurrent {
-                        RoundedRectangle(cornerRadius: Metrics.artworkRadius(for: Metrics.rowArtwork), style: .continuous)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(.black.opacity(0.45))
                         PlayingIndicator().foregroundStyle(.white)
                     }
                 }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                }
         case .number(let number):
             Group {
                 if isCurrent {
-                    PlayingIndicator()
+                    PlayingIndicator().foregroundStyle(Color.waveAccent)
                 } else {
                     Text(number, format: .number).foregroundStyle(Color.waveSecondary).monospacedDigit()
                 }
             }
             .frame(width: 28)
         }
+    }
+
+    /// While a download waits or runs: a small ring and its percent, where
+    /// Apple Music shows them. A finished download keeps its badge in the
+    /// artist line instead.
+    @ViewBuilder
+    private var downloadProgress: some View {
+        switch services.downloads.state(for: track.id) {
+        case .downloading(let fraction):
+            progressRing(fraction, label: "Downloading, \(Int((min(1, max(0, fraction)) * 100).rounded())) percent")
+        case .queued:
+            progressRing(0, label: "Queued for download")
+        case .done, .failed, nil:
+            EmptyView()
+        }
+    }
+
+    private func progressRing(_ fraction: Double, label: String) -> some View {
+        HStack(spacing: 5) {
+            ZStack {
+                Circle().stroke(Color.primary.opacity(0.15), lineWidth: 2)
+                Circle()
+                    .trim(from: 0, to: CGFloat(min(1, max(0, fraction))))
+                    .stroke(Color.waveAccent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: 18, height: 18)
+            Text(min(1, max(0, fraction)), format: .percent.precision(.fractionLength(0)))
+                .font(.caption2)
+                .monospacedDigit()
+                .foregroundStyle(Color.waveSecondary)
+        }
+        .animation(.smooth, value: fraction)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
     }
 }
 
