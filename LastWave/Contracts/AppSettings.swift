@@ -122,16 +122,16 @@ final class AppSettings {
     var playCacheCapMB: Int { didSet { store.set(playCacheCapMB, forKey: "playCacheCapMB") } }
     /// Keeps playing similar songs when the queue ends.
     var autoplay: Bool { didSet { store.set(autoplay, forKey: "autoplay") } }
-    var transition: SongTransition { didSet { store.set(transition.rawValue, forKey: "transition") } }
+    var transition: SongTransition { didSet { store.set(SongTransition.gapless.rawValue, forKey: "transition") } }
     /// In seconds.
     var crossfade: Double { didSet { store.set(crossfade, forKey: "crossfade") } }
     /// In seconds; nil lets Automix decide.
     var automixLength: Double? { didSet { store.set(automixLength, forKey: "automixLength") } }
-    var matchesBeats: Bool { didSet { store.set(matchesBeats, forKey: "matchesBeats") } }
+    var matchesBeats: Bool { didSet { store.set(true, forKey: "matchesBeats") } }
     /// How boldly Automix blends: subtle, balanced, or DJ.
-    var automixIntensity: AutomixIntensity { didSet { store.set(automixIntensity.rawValue, forKey: "automixIntensity") } }
+    var automixIntensity: AutomixIntensity { didSet { store.set(AutomixIntensity.balanced.rawValue, forKey: "automixIntensity") } }
     /// Spotify-style: order the queue by tempo/key/energy so transitions land.
-    var smartArrange: Bool { didSet { store.set(smartArrange, forKey: "smartArrange") } }
+    var smartArrange: Bool { didSet { store.set(false, forKey: "smartArrange") } }
     var normalizeLoudness: Bool { didSet { store.set(normalizeLoudness, forKey: "normalizeLoudness") } }
     /// Overall level normalized songs are brought to.
     var loudnessLevel: LoudnessLevel { didSet { store.set(loudnessLevel.rawValue, forKey: "loudnessLevel") } }
@@ -232,11 +232,11 @@ final class AppSettings {
             automixIntensity = .balanced
             matchesBeats = true
             smartArrange = false
-            store.set(transition.rawValue, forKey: "transition")
+            store.set(SongTransition.gapless.rawValue, forKey: "transition")
             store.removeObject(forKey: "automixLength")
-            store.set(automixIntensity.rawValue, forKey: "automixIntensity")
-            store.set(matchesBeats, forKey: "matchesBeats")
-            store.set(smartArrange, forKey: "smartArrange")
+            store.set(AutomixIntensity.balanced.rawValue, forKey: "automixIntensity")
+            store.set(true, forKey: "matchesBeats")
+            store.set(false, forKey: "smartArrange")
         }
         normalizeLoudness = flag("normalizeLoudness", true)
         loudnessLevel = value("loudnessLevel", .normal)
