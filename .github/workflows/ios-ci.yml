@@ -20,7 +20,7 @@ env:
 jobs:
   test:
     name: Unit tests
-    runs-on: blacksmith-12vcpu-macos-26
+    runs-on: blacksmith-6vcpu-macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
@@ -68,7 +68,7 @@ jobs:
   package:
     name: Unsigned IPA
     if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["main", "feat/native-swiftui", "native/ci", "native/integration"]'), github.ref_name)
-    runs-on: blacksmith-12vcpu-macos-26
+    runs-on: blacksmith-6vcpu-macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
