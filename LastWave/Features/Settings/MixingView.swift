@@ -21,13 +21,24 @@ struct MixingView: View {
                 ConnectedGroup(title: "Length", footer: settings.automixLength == nil
                     ? "Longer when two songs fit well, shorter when they don’t."
                     : settings.matchesBeats ? "Mixes on the beat are rounded to whole bars." : nil) {
-                    Toggle("Automatic", isOn: Binding { settings.automixLength == nil } set: { settings.automixLength = $0 ? nil : 12 }).waveToggle()
+                    Toggle("Automatic", isOn: Binding { settings.automixLength == nil } set: { settings.automixLength = $0 ? nil : 8 }).waveToggle()
                     if let length = settings.automixLength {
                         LengthRow(length: Binding { length } set: { settings.automixLength = $0 }, range: 4...30)
                     }
                 }
                 ConnectedGroup(footer: "Brings the next song to the tempo of this one when they are close, then lets it return to its own. Without it, songs only fade.") {
                     Toggle("Match the Beat", isOn: $settings.matchesBeats).waveToggle()
+                }
+                ConnectedGroup(title: "Intensity", footer: intensityNote(for: settings.automixIntensity)) {
+                    WaveSegments(options: AutomixIntensity.allCases, selection: $settings.automixIntensity) {
+                        $0 == .dj ? "DJ" : $0.rawValue.capitalized
+                    }
+                }
+                ConnectedGroup(title: "Smart Arrange", footer: "Like Spotify: orders what is coming next by tempo, key and energy so Automix transitions land. Albums played in order are left alone.") {
+                    Toggle("Smart Arrange", isOn: $settings.smartArrange).waveToggle()
+                    if settings.smartArrange, let note = services.player.smartArrangeNote {
+                        Text(note).font(.footnote).foregroundStyle(Color.waveSecondary)
+                    }
                 }
             }
             if let mix = services.player.lastMix {
@@ -41,6 +52,14 @@ struct MixingView: View {
         .navigationBarTitleDisplayMode(.inline)
         .animation(.snappy, value: settings.transition)
         .animation(.snappy, value: settings.automixLength == nil)
+    }
+
+    private func intensityNote(for intensity: AutomixIntensity) -> String {
+        switch intensity {
+        case .subtle: "Short, gentle blends. Songs are barely stretched and the bass barely moves."
+        case .balanced: "The original Automix: short blends of up to 8 bars, only when both beats are certain and the tempos are close."
+        case .dj: "Longer blends of up to 12 bars, with a wider tempo stretch and deeper bass swap."
+        }
     }
 
     private func note(for transition: SongTransition) -> String {

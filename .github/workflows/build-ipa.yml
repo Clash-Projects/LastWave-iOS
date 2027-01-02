@@ -1,0 +1,67 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  XCODEGEN_VERSION: 2.49.1
+  XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+
+jobs:
+  package:
+    name: Unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      # Optional: without the secret the script warns and exits 0; signed addons refuse the build.
+      - name: Embed secrets
+        env:
+          ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
+        run: python3 scripts/embed_secrets.py
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build unsigned device app
+        run: |
+          xcodebuild build -project LastWave.xcodeproj -scheme LastWave -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Package unsigned IPA
+        run: |
+          APP=build/device/Build/Products/Release-iphoneos/LastWave.app
+          xcrun assetutil -i phone -p sRGB -i pad -p sRGB -o "$RUNNER_TEMP/Assets.car" "$APP/Assets.car"
+          mv "$RUNNER_TEMP/Assets.car" "$APP/Assets.car"
+          codesign --force --sign - --entitlements LastWaveWidgets/LastWaveWidgets.entitlements "$APP/PlugIns/LastWaveWidgets.appex"
+          codesign --force --sign - --entitlements LastWave/LastWave.entitlements "$APP"
+          mkdir -p Payload && ditto "$APP" Payload/LastWave.app
+          zip -9 -qry LastWave.ipa Payload
+          ls -lh LastWave.ipa
+
+      - name: Check the IPA
+        env:
+          ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
+        run: python3 scripts/check_ipa.py LastWave.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LastWave-ipa
+          path: LastWave.ipa
+          retention-days: 30

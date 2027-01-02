@@ -277,7 +277,7 @@ private struct ChannelPicker: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.waveBackground)
+            .themePageBackdrop()
             .navigationTitle("Channel")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

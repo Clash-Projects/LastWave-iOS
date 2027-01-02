@@ -4,6 +4,7 @@ import AVFoundation
 @MainActor
 struct PreparedSong {
     let entryID: QueueEntry.ID
+    let trackID: Track.ID
     let stream: AudioStream
     /// True when it was resolved past every cache, so another try would change nothing.
     let isFresh: Bool
@@ -15,6 +16,7 @@ struct PreparedSong {
 
     init(_ entry: QueueEntry, stream: AudioStream, isFresh: Bool) async {
         entryID = entry.id
+        trackID = entry.track.id
         self.stream = stream
         self.isFresh = isFresh
         equalizer = EqualizerControl()
@@ -38,6 +40,8 @@ struct PreparedSong {
         case .remote(let url, let headers):
             return loaded(StreamedMedia(url, headers: headers))
         case .hybrid(let plan):
+            return loaded(StreamedMedia(plan))
+        case .dash(let plan):
             return loaded(StreamedMedia(plan))
         case .sabr(let plan):
             return loaded(StreamedMedia(plan))

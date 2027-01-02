@@ -10,6 +10,16 @@ enum PlaybackState: Hashable, Sendable {
 
 enum RepeatMode: String, Codable, CaseIterable, Sendable { case off, all, one }
 
+/// Where the current song's stream was forced to come from, when the
+/// listener overrode the automatic addon-then-YouTube ladder for it.
+enum QualitySource: Hashable, Sendable {
+    case automatic
+    /// Re-resolved through an addon at lossless-or-better.
+    case addonLossless
+    /// Re-resolved from YouTube, the original provider.
+    case youTube
+}
+
 enum SleepTimer: Hashable, Sendable {
     case at(Date)
     case endOfTrack
@@ -39,8 +49,16 @@ protocol PlayerControlling: AnyObject, Observable {
     var sleepTimer: SleepTimer? { get }
     var streamQuality: StreamQuality? { get }
     var streamProvider: String? { get }
+    /// A manual quality override for the current song, if one is in force.
+    var qualitySource: QualitySource { get }
+    /// True while an upgrade/restore re-resolve is in flight.
+    var isSwitchingQuality: Bool { get }
+    /// Why the last quality switch failed, for an alert; nil when it worked.
+    var qualityMessage: String? { get }
     /// The mix that is running, or else the last one.
     var lastMix: MixStatus? { get }
+    /// Shown in the queue when Smart Arrange has ordered what is coming next.
+    var smartArrangeNote: String? { get }
     /// False while others choose the music, whatever the setting says.
     var allowsAutoplay: Bool { get set }
     /// True in a room: iOS must not freeze the app in the background between two songs.
@@ -68,9 +86,27 @@ protocol PlayerControlling: AnyObject, Observable {
     func setRepeatMode(_ mode: RepeatMode)
     func setRate(_ rate: Float)
     func setSleepTimer(_ timer: SleepTimer?)
+
+    /// Re-resolves the current song through an addon at lossless-or-better,
+    /// keeping the queue and the playback position. The current stream keeps
+    /// playing until the better one is ready; on failure it is left alone.
+    func upgradeToLossless()
+    /// Re-resolves the current song from YouTube, keeping queue and position.
+    func restoreYouTubeQuality()
+    func clearQualityMessage()
+    /// Seeks to the estimated best part (loudest sustained stretch).
+    func jumpToBestPart() async -> Bool
 }
 
 extension PlayerControlling {
+    var qualitySource: QualitySource { .automatic }
+    var isSwitchingQuality: Bool { false }
+    var qualityMessage: String? { nil }
+    func upgradeToLossless() {}
+    func restoreYouTubeQuality() {}
+    func clearQualityMessage() {}
+    func jumpToBestPart() async -> Bool { false }
+
     var current: Track? { currentEntry?.track }
     var currentEntry: QueueEntry? {
         guard let currentIndex, queue.indices.contains(currentIndex) else { return nil }
@@ -152,6 +188,15 @@ protocol DownloadManaging: AnyObject, Observable {
     func remove(_ trackID: Track.ID)
     func removeAll()
     func localStream(for trackID: Track.ID) -> AudioStream?
+    /// The downloaded file on disk, for sharing or export.
+    func fileURL(for trackID: Track.ID) -> URL?
+    /// Deletes oldest finished downloads (never `keeping`) until the total fits the cap.
+    func prune(toCapBytes cap: Int64, keeping: Set<Track.ID>)
+}
+
+extension DownloadManaging {
+    func fileURL(for trackID: Track.ID) -> URL? { nil }
+    func prune(toCapBytes cap: Int64, keeping: Set<Track.ID>) {}
 }
 
 struct InstalledAddon: Codable, Hashable, Identifiable, Sendable {
@@ -163,6 +208,13 @@ struct InstalledAddon: Codable, Hashable, Identifiable, Sendable {
     var isEnabled: Bool
 
     var host: String { baseURL.host() ?? "Addon" }
+}
+
+/// The last health check of one addon: how long the manifest took and what it said.
+struct AddonCheck: Hashable, Sendable {
+    var latencyMilliseconds: Int?
+    var checkedAt: Date
+    var detail: String
 }
 
 enum AddonHealth: Hashable, Sendable {
@@ -184,4 +236,9 @@ protocol AddonManaging: AnyObject, Observable {
     func setEnabled(_ id: InstalledAddon.ID, _ enabled: Bool)
     func move(fromOffsets source: IndexSet, toOffset destination: Int)
     func checkHealth(of id: InstalledAddon.ID) async
+    func lastCheck(of id: InstalledAddon.ID) -> AddonCheck?
+}
+
+extension AddonManaging {
+    func lastCheck(of id: InstalledAddon.ID) -> AddonCheck? { nil }
 }

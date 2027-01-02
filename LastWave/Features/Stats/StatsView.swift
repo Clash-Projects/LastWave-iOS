@@ -78,7 +78,12 @@ struct StatsView: View {
         }
     }
 
-    private var title: some View { Text("Stats").waveFont(.display).accessibilityAddTraits(.isHeader) }
+    private var title: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Replay").font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
+            Text("Your listening, ranked.").font(.subheadline).foregroundStyle(Color.waveSecondary)
+        }
+    }
 
     private var sourceMenu: some View {
         Menu {
@@ -153,14 +158,20 @@ private struct StatsContent: View {
             LazyVStack(alignment: .leading, spacing: 12) {
                 HeroCard(stats: stats, isComplete: snapshot.isComplete, poster: tint.poster)
                 StatTiles {
+                    StatTile(stats.total.plays.formatted(), label: "Plays")
                     StatTile(stats.songCount.formatted(), label: "Songs")
                     StatTile(stats.artistCount.formatted(), label: "Artists")
-                    StatTile(stats.activeDays.formatted(), label: "Days")
+                    StatTile(stats.activeDays.formatted(), label: "Active Days")
                 }
                 TopSection(stats: stats, tint: tint.accent).padding(.vertical, Metrics.sectionGap - 12)
+                if stats.range != .today { WrappedCard(stats: stats) }
                 TimelineCard(stats: stats, tint: tint.accent)
                 ClockCard(stats: stats, tint: tint.accent)
+                ListeningHeatmapCard(stats: stats)
+                SonicFingerprintCard(stats: stats)
+                StreakGardenCard(stats: stats)
                 StreakCard(stats: stats, tint: tint.accent)
+                TimeMachineCard()
                 RecordsSection(stats: stats)
             }
         }

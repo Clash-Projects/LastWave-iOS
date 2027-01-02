@@ -4,21 +4,30 @@ struct HTTPTransport: Sendable {
     var data: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     /// Reads only the first bytes, so a body that stalls right after its headers counts as a failure.
     var probe: @Sendable (URLRequest) async throws -> HTTPURLResponse
+    /// Drops pooled connections. A TLS handshake that failed once can
+    /// poison the pool, so retries after one start on a fresh session.
+    var reset: @Sendable () -> Void = {}
 
     static let live: HTTPTransport = {
-        let configuration = URLSessionConfiguration.ephemeral
-        // Requests carry their own consent cookie; stored ones would replace it.
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.urlCache = nil
-        let session = URLSession(configuration: configuration)
+        @Sendable func makeSession() -> URLSession {
+            let configuration = URLSessionConfiguration.ephemeral
+            // Requests carry their own consent cookie; stored ones would replace it.
+            configuration.httpCookieStorage = nil
+            configuration.httpShouldSetCookies = false
+            configuration.urlCache = nil
+            // Fail a stalled handshake fast enough for the retry to matter.
+            configuration.timeoutIntervalForRequest = 20
+            configuration.waitsForConnectivity = false
+            return URLSession(configuration: configuration)
+        }
+        let box = SessionBox(session: makeSession())
         return HTTPTransport(
             data: { request in
-                let (data, response) = try await session.data(for: request)
+                let (data, response) = try await box.session.data(for: request)
                 return (data, try HTTPTransport.httpResponse(response))
             },
             probe: { request in
-                let (bytes, response) = try await session.bytes(for: request)
+                let (bytes, response) = try await box.session.bytes(for: request)
                 defer { bytes.task.cancel() }
                 var count = 0
                 for try await _ in bytes {
@@ -27,9 +36,22 @@ struct HTTPTransport: Sendable {
                 }
                 guard count > 0 else { throw URLError(.zeroByteResource) }
                 return try HTTPTransport.httpResponse(response)
-            }
+            },
+            reset: { box.replace(with: makeSession()) }
         )
     }()
+
+    /// The live session, swappable after a TLS failure.
+    private final class SessionBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var current: URLSession
+        init(session: URLSession) { current = session }
+        var session: URLSession { lock.withLock { current } }
+        func replace(with session: URLSession) {
+            let old = lock.withLock { let old = current; current = session; return old }
+            old.invalidateAndCancel()
+        }
+    }
 
     private static func httpResponse(_ response: URLResponse) throws -> HTTPURLResponse {
         guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
@@ -116,8 +138,16 @@ actor InnerTube {
                 }
             } catch {
                 failures += 1
-                guard failures < attempts, !Task.isCancelled, Self.isTransient(error) else { throw error }
-                try await Task.sleep(for: .milliseconds(250 * failures))
+                // A TLS handshake failure is nearly always the network
+                // (carrier, VPN, captive portal), not the host: its
+                // certificate is fine. It earns extra tries on a fresh
+                // session with real backoff, where 250ms on the same
+                // pooled connection just failed the same way again.
+                let tls = Self.isTLSFailure(error)
+                let limit = tls ? max(attempts, 4) : attempts
+                guard failures < limit, !Task.isCancelled, Self.isTransient(error) else { throw error }
+                if tls { transport.reset() }
+                try await Task.sleep(for: .milliseconds(tls ? [500, 1_200, 2_500][min(failures - 1, 2)] : 350 * failures))
             }
         }
     }
@@ -147,6 +177,15 @@ actor InnerTube {
         if clean, let sent, config?.visitorData == sent { config?.visitorData = nil }
         guard config != nil, config?.visitorData == nil else { return }
         config?.visitorData = Self.visitor(JSONNode(data)["responseContext", "visitorData"].string)
+    }
+
+    static func isTLSFailure(_ error: any Error) -> Bool {
+        guard let urlError = error as? URLError else { return false }
+        return [
+            .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+            .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid,
+            .clientCertificateRejected, .clientCertificateRequired,
+        ].contains(urlError.code)
     }
 
     private static func isTransient(_ error: any Error) -> Bool {

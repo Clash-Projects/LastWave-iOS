@@ -67,6 +67,56 @@ struct SongAnalysis: Equatable, Sendable {
     var ending = Ending.natural
     var startsCold = false
     var sections: [Section] = []
+    /// Loudness every half second, in dB below the song's usual level (0 is full tilt, -20 is a whisper).
+    /// `energyStart` is when the first value begins. Empty when nobody listened.
+    var energy: [Double] = []
+    var energyStart: TimeInterval = 0
+    /// Gated RMS loudness of the heard stretch, in dBFS (0 is full scale).
+    /// Absolute, unlike `energy`, so songs can be level-matched. Nil when silent.
+    var integratedLoudness: Double? = nil
+
+    /// How loud the song is there, or nil when nobody listened.
+    func energy(at time: TimeInterval) -> Double? {
+        guard !energy.isEmpty else { return nil }
+        let index = Int((time - energyStart) * 2)
+        return energy.indices.contains(index) ? energy[index] : nil
+    }
+
+    /// Mean loudness over a stretch, in dB below usual; nil without a profile or overlap.
+    func meanEnergy(in range: ClosedRange<TimeInterval>) -> Double? {
+        guard !energy.isEmpty else { return nil }
+        let values = energy.indices.compactMap { index -> Double? in
+            let time = energyStart + Double(index) / 2
+            return range.contains(time) ? energy[index] : nil
+        }
+        guard !values.isEmpty else { return nil }
+        return 10 * log10(values.reduce(0) { $0 + pow(10, $1 / 10) } / Double(values.count) + 1e-12)
+    }
+
+    /// First moment at or after `time` where the song is properly under way (within `within` dB of
+    /// usual, and stays there for a second), for skipping quiet intros. Nil if it never gets there.
+    func firstLoud(after time: TimeInterval, within: Double = 9) -> TimeInterval? {
+        guard !energy.isEmpty else { return nil }
+        for index in energy.indices {
+            let at = energyStart + Double(index) / 2
+            guard at >= time else { continue }
+            let next = energy[min(index + 2, energy.count - 1)]
+            if energy[index] >= -within, next >= -within - 3 { return at }
+        }
+        return nil
+    }
+
+    /// Last moment at or before `time` where the song is still properly under way, for not
+    /// spending a mix on a quiet outro tail.
+    func lastLoud(before time: TimeInterval, within: Double = 12) -> TimeInterval? {
+        guard !energy.isEmpty else { return nil }
+        for index in energy.indices.reversed() {
+            let at = energyStart + Double(index) / 2
+            guard at <= time, energy[index] >= -within else { continue }
+            return at + 0.5
+        }
+        return nil
+    }
 }
 
 /// Finds tempo, bars, key and level in decoded sound.
@@ -85,6 +135,9 @@ enum SongAnalyzer {
         func time(_ index: Int) -> TimeInterval { start + Double(index * hop + frame / 2) / sampleRate }
         var analysis = SongAnalysis(range: start...(start + Double(samples.count) / sampleRate))
         if let first = level.first, let last = level.last { analysis.audible = time(first)...time(last) }
+        analysis.energy = energyProfile(onsets.level)
+        analysis.integratedLoudness = integratedLoudness(of: samples)
+        analysis.energyStart = start
         analysis.startsCold = level.startsCold
         analysis.ending = level.fadeStart.map { .fadeOut(from: time($0)) } ?? (level.endsCold ? .cold : .natural)
         // Less is not enough for a tempo.
@@ -96,6 +149,39 @@ enum SongAnalyzer {
         analysis.key = key(of: samples)
         if let grid = analysis.grid { analysis.sections = sections(on: grid, level: onsets.level, first: time(0), last: time(onsets.level.count - 1)) }
         return analysis
+    }
+
+    /// RMS loudness in dBFS over half-second blocks, ignoring silence and
+    /// blocks far below the loudest (intros, breakdowns), so one quiet
+    /// passage does not make the whole song count as quiet.
+    private static func integratedLoudness(of samples: [Float]) -> Double? {
+        let block = max(1, Int(sampleRate / 2))
+        var powers: [Double] = []
+        for offset in stride(from: 0, to: samples.count, by: block) {
+            let part = samples[offset..<min(offset + block, samples.count)]
+            guard part.count >= block / 2 else { continue }
+            powers.append(Double(vDSP.meanSquare(part)))
+        }
+        guard let loudest = powers.max(), loudest > 1e-9 else { return nil }
+        // Gate: keep blocks within 20 dB of the loudest block's power.
+        let kept = powers.filter { $0 >= loudest / 100 }
+        guard !kept.isEmpty else { return nil }
+        let mean = kept.reduce(0, +) / Double(kept.count)
+        return 10 * log10(mean + 1e-12)
+    }
+
+    /// Half-second loudness in dB below the usual (90th percentile) level.
+    private static func energyProfile(_ level: [Double]) -> [Double] {
+        guard !level.isEmpty else { return [] }
+        let bin = max(1, Int(framesPerSecond / 2))
+        let means = stride(from: 0, to: level.count, by: bin).map { offset -> Double in
+            let part = level[offset..<min(offset + bin, level.count)]
+            return 10 * log10(part.reduce(0) { $0 + pow(10, $1 / 10) } / Double(part.count) + 1e-12)
+        }
+        // Usual is a loud half second, not a loud frame, so full-tilt passages read near zero.
+        let sorted = means.sorted()
+        let usual = sorted[min(means.count * 9 / 10, means.count - 1)]
+        return means.map { min(max($0 - usual, -45), 3) }
     }
 
     // MARK: Beats
@@ -155,9 +241,9 @@ enum SongAnalyzer {
         guard loud > 0 else { return nil }
         let hits = Double(beats.count { peak(novelty, near: $0) > loud }) / Double(beats.count)
         // Even random hits meet some 30 % of any grid.
-        var confidence = min(max((hits - 0.3) / 0.6, 0), 1)
+        var confidence = min(max((hits - 0.25) / 0.55, 0), 1)
         let drift = (phase(novelty, period, 0..<count / 2).phase - phase(novelty, period, count / 2..<count).phase).remainder(dividingBy: period)
-        if abs(drift) > period * 0.08 { confidence /= 2 }
+        if abs(drift) > period * 0.08 { confidence /= 1.5 }
 
         // The beat with the most kick starts the bar.
         var kicks = [0.0, 0, 0, 0]

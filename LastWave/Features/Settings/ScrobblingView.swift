@@ -31,7 +31,7 @@ struct ScrobblingView: View {
             .frame(maxWidth: 920)
             .frame(maxWidth: .infinity)
         }
-        .background(Color.waveBackground)
+        .themePageBackdrop()
         .navigationTitle("Scrobbling")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $connecting) { service in
@@ -156,7 +156,7 @@ private struct ConnectView: View {
                 .padding(Metrics.margin)
                 .disabled(work != nil)
             }
-            .background(Color.waveBackground)
+            .themePageBackdrop()
             .navigationTitle("Connect \(service.title)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

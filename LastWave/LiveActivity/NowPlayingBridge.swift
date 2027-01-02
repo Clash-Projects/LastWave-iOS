@@ -74,6 +74,11 @@ final class NowPlayingBridge {
         case .previous: player.previous()
         case .toggleLike:
             if let track = player.current { library.setLiked(track, !library.isLiked(track.id)) }
+        case .playLiked:
+            if !library.liked.isEmpty { player.play(library.liked, startingAt: 0) }
+        case .openWrapped:
+            PlaybackCommandRouter.pendingWrapped = true
+            NotificationCenter.default.post(name: .lastWaveOpenWrapped, object: nil)
         }
         refresh()
         // The widget redraws when this returns, so give the new cover up to a second to arrive.

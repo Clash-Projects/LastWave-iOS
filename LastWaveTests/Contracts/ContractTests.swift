@@ -19,6 +19,22 @@ struct ContractTests {
         #expect(StreamQuality(codec: .aac, bitrate: 256_000).detail == "AAC · 256 kbps")
     }
 
+    @Test func automixDefaultsAreTheInitialOnes() throws {
+        let name = "test-\(UUID())"
+        let store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        store.set("automix", forKey: "transition")
+        store.set("dj", forKey: "automixIntensity")
+        store.set(true, forKey: "smartArrange")
+        let settings = AppSettings(store: store)
+        #expect(settings.transition == .gapless)
+        #expect(settings.automixIntensity == .balanced)
+        #expect(!settings.smartArrange)
+        // The restore is one-time: a later choice sticks.
+        settings.transition = .automix
+        #expect(AppSettings(store: store).transition == .automix)
+    }
+
     @Test func settingsSurviveARelaunch() throws {
         let name = "test-\(UUID())"
         let store = try #require(UserDefaults(suiteName: name))

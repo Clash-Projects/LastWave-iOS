@@ -20,4 +20,9 @@ final class PlayReporter: PlayObserving {
         scrobbler.scrobble(listen)
         history.report(listen)
     }
+
+    func songFinished(_ listen: Listen) {
+        // Final heard seconds for local Stats; scrobbles already went out at the threshold.
+        listens.update(listen)
+    }
 }

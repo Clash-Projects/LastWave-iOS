@@ -8,6 +8,8 @@ struct MediaLayout: Sendable {
         var offset: Int64
         /// Where it comes from.
         var range: HybridRange
+        /// A piece that lives at its own address, as DASH segments do.
+        var url: URL? = nil
     }
 
     var header: [UInt8]
@@ -29,10 +31,11 @@ struct MediaLayout: Sendable {
     }
 
     func fetch(_ piece: Piece, over http: RangeFetcher) async throws -> Data {
+        let source = piece.url.map { RangeFetcher(url: $0, session: http.session) } ?? http
         let data = if let firstFetch, piece.offset == pieces.first?.offset {
             try await firstFetch.value.data
         } else {
-            try await http.fetch(piece.range).data
+            try await source.fetch(piece.range).data
         }
         guard data.count == Int(piece.range.size) else { throw [UInt8].damaged }
         guard let decryptor else { return data }
@@ -98,6 +101,72 @@ extension MediaLayout {
             }
         }
         return try movie.bytes(for: runs, payload: pieces.last.map { $0.offset + $0.range.size } ?? 0)
+    }
+
+    /// DASH segments at their own addresses, laid out as the fragmented MP4 they already are.
+    static func dash(_ plan: DashPlan) async throws -> MediaLayout {
+        let headerFetcher = RangeFetcher(url: plan.initialization)
+        let first = try await headerFetcher.fetch(HybridRange(start: 0, end: 131_071))
+        var header = [UInt8](first.data)
+        if let total = first.total, total > Int64(header.count) {
+            header += [UInt8](try await headerFetcher.fetch(HybridRange(start: Int64(header.count), end: total - 1)).data)
+            guard Int64(header.count) == total else { throw [UInt8].damaged }
+        }
+        // One-byte probes learn each segment's size without downloading the song to start it.
+        let sizes = try await sizes(of: plan.segments)
+        var offset: Int64 = 0
+        var pieces: [Piece] = []
+        for (url, size) in zip(plan.segments, sizes) {
+            pieces.append(Piece(offset: offset, range: HybridRange(start: 0, end: size - 1), url: url))
+            offset += size
+        }
+        if let moov = try header.box("moov", in: 0..<header.count).flatMap({ try PlainMP4Header(header, moov: $0) }) {
+            let scanned = try await fragments(of: pieces)
+            header = try plain(moov, pieces: pieces, fragments: scanned)
+        }
+        for index in pieces.indices { pieces[index].offset += Int64(header.count) }
+        return MediaLayout(header: header, pieces: pieces)
+    }
+
+    private static func sizes(of urls: [URL]) async throws -> [Int64] {
+        try await withThrowingTaskGroup(of: (Int, Int64).self) { group in
+            var waiting = Array(urls.enumerated()).makeIterator()
+            func probeNext() {
+                guard let (index, url) = waiting.next() else { return }
+                group.addTask {
+                    let answer = try await RangeFetcher(url: url).fetch(HybridRange(start: 0, end: 0))
+                    guard let total = answer.total, total > 0 else { throw [UInt8].damaged }
+                    return (index, total)
+                }
+            }
+            for _ in 0..<8 { probeNext() }
+            var sizes = [Int64](repeating: 0, count: urls.count)
+            for try await (index, size) in group {
+                sizes[index] = size
+                probeNext()
+            }
+            return sizes
+        }
+    }
+
+    private static func fragments(of pieces: [Piece]) async throws -> [[FragmentScanner.Fragment]] {
+        try await withThrowingTaskGroup(of: (Int, [FragmentScanner.Fragment]).self) { group in
+            var waiting = Array(pieces.enumerated()).makeIterator()
+            func scanNext() {
+                guard let (index, piece) = waiting.next() else { return }
+                group.addTask {
+                    guard let url = piece.url else { throw [UInt8].damaged }
+                    return (index, try await FragmentScanner.fragments(in: piece.range, over: RangeFetcher(url: url)))
+                }
+            }
+            for _ in 0..<8 { scanNext() }
+            var found = [[FragmentScanner.Fragment]](repeating: [], count: pieces.count)
+            for try await (index, fragments) in group {
+                found[index] = fragments
+                scanNext()
+            }
+            return found
+        }
     }
 
     /// Any other file on a server, read in chunks: googlevideo throttles or refuses larger and open-ended ranges.
@@ -196,6 +265,10 @@ actor StreamedMedia {
 
     init(_ plan: SabrPlan) { self.init(http: RangeFetcher(plan)) { try await .progressive(over: $0) } }
 
+    init(_ plan: DashPlan) {
+        self.init(http: RangeFetcher(url: plan.initialization)) { _ in try await .dash(plan) }
+    }
+
     init(_ url: URL, headers: [String: String], session: URLSession = RangeFetcher.session) {
         self.init(http: RangeFetcher(url: url, headers: headers, session: session)) { try await .progressive(over: $0) }
     }
@@ -206,6 +279,23 @@ actor StreamedMedia {
     }
 
     func layout() async throws -> MediaLayout { try await opening.value }
+
+    /// Writes the whole song as one clear file: the header, then every piece in
+    /// order. Pieces the player already fetched come from the piece cache, so a
+    /// song that played through is assembled without downloading it twice.
+    func assemble(to destination: URL) async throws {
+        let layout = try await self.layout()
+        guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let file = try FileHandle(forWritingTo: destination)
+        defer { try? file.close() }
+        try file.write(contentsOf: Data(layout.header))
+        for piece in layout.pieces.sorted(by: { $0.offset < $1.offset }) {
+            try Task.checkCancellation()
+            try file.write(contentsOf: try await layout.load(piece, over: http))
+        }
+    }
 
     /// Everything from `offset` to the end of the piece that holds it.
     func data(at offset: Int64) async throws -> Data {

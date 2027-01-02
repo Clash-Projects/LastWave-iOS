@@ -14,6 +14,7 @@ extension AppServices {
             player: DemoPlayer(),
             library: DemoLibrary(),
             downloads: DemoDownloads(),
+            playCache: PlayCache(settings: settings, folder: .temporaryDirectory.appending(path: "DemoPlayCache")),
             addons: DemoAddons(),
             listens: DemoListens(),
             scrobbler: DemoScrobbler(),
@@ -28,7 +29,8 @@ extension AppServices {
             podcastStore: DemoPodcastStore(),
             recognizer: DemoRecognizer(),
             jam: DemoJam(),
-            covers: CoverStore(finder: CoverFinder(catalog: DemoCatalog()))
+            covers: CoverStore(finder: CoverFinder(catalog: DemoCatalog())),
+            localMusic: LocalMusicStore(folder: .temporaryDirectory.appending(path: "DemoLocalMusic"))
         )
     }
 }
@@ -114,6 +116,7 @@ final class DemoPlayer: PlayerControlling {
     let streamQuality: StreamQuality? = StreamQuality(codec: .flac, bitDepth: 24, sampleRate: 96_000)
     let streamProvider: String? = "LastWave"
     let lastMix: MixStatus? = DemoContent.mix(isRunning: [.nowMixing, .mixDetail].contains(LaunchOptions().screen))
+    let smartArrangeNote: String? = nil
     var allowsAutoplay = true
     var staysAwake = false
 

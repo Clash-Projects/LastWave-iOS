@@ -38,9 +38,99 @@ struct EqualizerView: View {
                     .foregroundStyle(Color.waveSecondary)
             }
             .modifier(OffState(isOn: settings.equalizer.isEnabled))
+            parametric(settings)
         }
         .navigationTitle("Equalizer")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Hand-placed filters (frequency, gain, Q, shape), up to 10, running
+    /// after the graphic bands. AutoEQ profiles can be copied in from
+    /// Headphones, then fine-tuned here.
+    @ViewBuilder
+    private func parametric(_ settings: AppSettings) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            WaveSectionTitle("Parametric EQ")
+            ConnectedGroup(footer: "Each filter sits exactly where you put it: shape, frequency, gain and width (Q). Runs with the graphic equalizer above; AutoEQ headphone profiles can be loaded into these filters from Headphones.") {
+                Toggle("Parametric EQ", isOn: Binding(get: { settings.parametricEnabled }, set: { settings.parametricEnabled = $0 })).waveToggle()
+                if settings.parametricEnabled {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Preamp")
+                            Spacer()
+                            Text("\(gainLabel(settings.parametricPreamp)) dB").foregroundStyle(Color.waveSecondary).monospacedDigit()
+                        }
+                        Slider(value: Binding(get: { settings.parametricPreamp }, set: { settings.parametricPreamp = $0 }), in: -12...12, step: 0.5)
+                    }
+                    ForEach(Array(settings.parametricFilters.enumerated()), id: \.offset) { index, filter in
+                        parametricRow(settings, index: index, filter: filter)
+                    }
+                    if settings.parametricFilters.count < 10 {
+                        Button {
+                            settings.parametricFilters.append(SoundFilter(shape: .peak, frequency: 1_000, gain: 0, quality: 1))
+                        } label: {
+                            Label("Add Filter", systemImage: "plus.circle")
+                        }
+                    }
+                    if !settings.parametricFilters.isEmpty {
+                        Button("Remove All Filters", role: .destructive) { settings.parametricFilters = [] }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func parametricRow(_ settings: AppSettings, index: Int, filter: SoundFilter) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Menu {
+                    Picker("Shape", selection: Binding(
+                        get: { filter.shape },
+                        set: { if settings.parametricFilters.indices.contains(index) { settings.parametricFilters[index].shape = $0 } }
+                    )) {
+                        ForEach(SoundFilter.Shape.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(filter.shape.title)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .foregroundStyle(Color.waveSecondary)
+                }
+                Spacer(minLength: 0)
+                Text("\(frequencyLabel(filter.frequency))Hz · \(gainLabel(filter.gain)) dB · Q \(filter.quality.formatted(.number.precision(.fractionLength(2))))")
+                    .font(.footnote).foregroundStyle(Color.waveSecondary).monospacedDigit()
+                Button(role: .destructive) {
+                    if settings.parametricFilters.indices.contains(index) { settings.parametricFilters.remove(at: index) }
+                } label: {
+                    Image(systemName: "trash").foregroundStyle(Color.waveSecondary)
+                }
+                .accessibilityLabel("Remove filter \(index + 1)")
+            }
+            HStack(spacing: 8) {
+                Text("Freq").font(.caption).foregroundStyle(Color.waveSecondary).frame(width: 36, alignment: .leading)
+                Slider(value: Binding(
+                    get: { log10(max(filter.frequency, 20)) },
+                    set: { if settings.parametricFilters.indices.contains(index) { settings.parametricFilters[index].frequency = pow(10, $0) } }
+                ), in: log10(20.0)...log10(20_000.0))
+            }
+            HStack(spacing: 8) {
+                Text("Gain").font(.caption).foregroundStyle(Color.waveSecondary).frame(width: 36, alignment: .leading)
+                Slider(value: Binding(
+                    get: { filter.gain },
+                    set: { if settings.parametricFilters.indices.contains(index) { settings.parametricFilters[index].gain = $0 } }
+                ), in: -12...12, step: 0.5)
+            }
+            HStack(spacing: 8) {
+                Text("Q").font(.caption).foregroundStyle(Color.waveSecondary).frame(width: 36, alignment: .leading)
+                Slider(value: Binding(
+                    get: { filter.quality },
+                    set: { if settings.parametricFilters.indices.contains(index) { settings.parametricFilters[index].quality = $0 } }
+                ), in: 0.1...18, step: 0.1)
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     private func presets(_ settings: AppSettings) -> some View {

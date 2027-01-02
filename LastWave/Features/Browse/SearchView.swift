@@ -17,14 +17,17 @@ private struct SearchScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: Metrics.gridGap) {
+            VStack(alignment: .leading, spacing: 10) {
                 if !isFocused, navigator.searchQuery.isEmpty {
-                    Text("Search").waveFont(.display).accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Search").font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
+                        EditorialHairline()
+                    }
                 }
                 field
             }
             .padding(.horizontal, Metrics.margin)
-            .padding(.top, Metrics.gridGap)
+            .padding(.top, 4)
             .padding(.bottom, 8)
             if model.submitted != nil { ScopeChips(model: model) }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -39,9 +42,15 @@ private struct SearchScreen: View {
     }
 
     private var field: some View {
-        WaveSearchField(
-            hint: "Songs, artists, albums", text: Binding { navigator.searchQuery } set: { enter($0) }, isFocused: $isFocused
-        )
+        AppleSearchField(
+            hint: "Songs, artists, albums",
+            text: Binding { navigator.searchQuery } set: { enter($0) },
+            isFocused: $isFocused
+        ) {
+            // Cancel: clear the query and hand the keyboard back.
+            enter("")
+            isFocused = false
+        }
         .onSubmit { run(navigator.searchQuery) }
     }
 
@@ -60,18 +69,19 @@ private struct SearchScreen: View {
     private func suggestions(_ typed: String) -> some View {
         let texts = [typed] + model.suggestions.filter { $0 != typed }
         return ScrollView {
-            VStack(spacing: Metrics.connectedGap) {
+            VStack(spacing: 0) {
                 ForEach(Array(texts.enumerated()), id: \.element) { index, text in
                     HStack(spacing: 0) {
                         Button { run(text) } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "magnifyingglass").foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
+                                Image(systemName: "magnifyingglass")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
                                 Text(text).multilineTextAlignment(.leading)
                                 Spacer(minLength: 0)
                             }
-                            .padding(.leading, Metrics.gridGap)
-                            .padding(.vertical, 8)
-                            .frame(minHeight: 52)
+                            .padding(.vertical, 6)
+                            .frame(minHeight: 44)
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
@@ -82,13 +92,13 @@ private struct SearchScreen: View {
                             Image(systemName: "arrow.up.backward")
                                 .fontWeight(.semibold)
                                 .foregroundStyle(Color.waveSecondary)
-                                .frame(width: 52, height: 52)
+                                .frame(width: 44, height: 44)
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Edit “\(text)”")
                     }
-                    .tintedRow(index: index, count: texts.count)
+                    .hairlineBelow(inset: 28, isVisible: index < texts.count - 1)
                 }
             }
             .padding(.horizontal, Metrics.margin)
@@ -139,10 +149,10 @@ private struct SearchLanding: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.sectionGap) {
+            VStack(alignment: .leading, spacing: 28) {
                 let recent = services.library.recentSearches.prefix(8)
                 if !recent.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
                         ShelfHeader(title: "Recent", button: (title: "Clear", action: { services.library.clearRecentSearches() }))
                             .padding(.horizontal, Metrics.margin)
                         ScrollView(.horizontal) {
@@ -156,15 +166,15 @@ private struct SearchLanding: View {
                         .safeAreaPadding(.horizontal, Metrics.margin)
                     }
                 }
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     shortcut("Name a Song", symbol: "waveform.badge.magnifyingglass", to: .recognition)
                     shortcut("Podcasts", symbol: "mic.fill", to: .podcasts)
                 }
                 .padding(.horizontal, Metrics.margin)
-                VStack(alignment: .leading, spacing: 12) {
-                    WaveSectionTitle("Moods")
+                VStack(alignment: .leading, spacing: 10) {
+                    ShelfHeader(title: "Moods")
                     // Two columns on a phone, more where they fit, one for very large text.
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 280 : 150), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 280 : 150), spacing: 10)], spacing: 10) {
                         ForEach(Self.moods, id: \.name) { mood in
                             Button { run("\(mood.name) music") } label: { tile(mood.name, mood.symbol, mood.color) }.buttonStyle(.plain)
                         }
@@ -172,7 +182,7 @@ private struct SearchLanding: View {
                 }
                 .padding(.horizontal, Metrics.margin)
             }
-            .padding(.top, Metrics.gridGap)
+            .padding(.top, 8)
             .padding(.bottom, Metrics.sectionGap)
         }
     }
@@ -180,26 +190,29 @@ private struct SearchLanding: View {
     private func shortcut(_ title: String, symbol: String, to route: Route) -> some View {
         NavigationLink(value: route) {
             Label(title, systemImage: symbol)
-                .waveFont(.button)
+                .font(.headline)
+                .foregroundStyle(Color.waveAccent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .padding(.vertical, 14)
                 .frame(maxWidth: .infinity)
-                .waveCard(padding: 16)
+                .background(Color.waveCard, in: .rect(cornerRadius: 10, style: .continuous))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
     }
 
     private func tile(_ name: String, _ symbol: String, _ color: Color) -> some View {
-        VStack(alignment: .leading) {
-            Image(systemName: symbol).font(.title2.weight(.semibold)).accessibilityHidden(true)
-            Spacer(minLength: 12)
-            Text(name).waveFont(.button)
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: symbol).font(.title3.weight(.semibold)).accessibilityHidden(true)
+            Spacer(minLength: 0)
+            Text(name).font(.headline).lineLimit(1)
         }
-        .padding(Metrics.gridGap)
-        .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
         .background { QuietField(color: color) }
-        .clipShape(.rect(cornerRadius: Metrics.groupRadius, style: .continuous))
+        .clipShape(.rect(cornerRadius: 10, style: .continuous))
+        .contentShape(.rect)
     }
 }
 
@@ -219,6 +232,7 @@ private struct ScopeChips: View {
         }
         .scrollIndicators(.hidden)
         .safeAreaPadding(.horizontal, Metrics.margin)
+        .padding(.vertical, 4)
         .sensoryFeedback(.selection, trigger: model.scope)
     }
 }
@@ -255,7 +269,7 @@ private struct SearchResultsView: View {
 
     private func overview(_ found: SearchResults) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Metrics.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: 28) {
                 if let top = found.topResult { topResult(top).padding(.horizontal, Metrics.margin) }
                 ForEach([SearchScope.songs, .albums, .artists, .playlists, .videos]) { scope in
                     let items = found.items(in: scope)
@@ -275,26 +289,32 @@ private struct SearchResultsView: View {
 
     private func topResult(_ item: CatalogItem) -> some View {
         Button { open(item) } label: {
-            CoverColors(url: item.artworkURL) { tint in
-                HStack(spacing: Metrics.gridGap) {
-                    Artwork(url: item.artworkURL, side: 96, isCircle: item.isArtist, track: item.track)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Top Result").waveFont(.label).foregroundStyle(Color.waveSecondary)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Artwork(url: item.artworkURL, side: 72, isCircle: item.isArtist, track: item.track)
+                        .modifier(EditorialArtworkCorners(isCircle: item.isArtist))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Top Result")
+                            .font(.caption.weight(.semibold))
+                            .textCase(.uppercase)
+                            .foregroundStyle(Color.waveSecondary)
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(item.title).waveFont(.title).lineLimit(2)
+                            Text(item.title).font(.title3.weight(.bold)).lineLimit(2)
                             if item.isExplicit { ExplicitBadge() }
                         }
-                        Text(item.labelledCaption).font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(2)
+                        Text(item.labelledCaption).font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)
                     }
                     .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.waveSecondary)
+                        .accessibilityHidden(true)
                 }
-                .padding(Metrics.margin)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    LinearGradient(colors: tint.field, startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: .rect(cornerRadius: Metrics.cardRadius, style: .continuous)
-                )
+                EditorialHairline(leadingInset: 84)
             }
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .itemActions(item)
@@ -302,11 +322,14 @@ private struct SearchResultsView: View {
 
     private func list(_ items: [CatalogItem]) -> some View {
         List(Array(items.enumerated()), id: \.element.id) { index, item in
-            let row = ItemRow(item: item) { open(item) }.tintedListRow(index: index, count: items.count)
-            if case .track(let track) = item { row.queueSwipe(track, player: services.player) } else { row }
+            // Row leading padding (12) + artwork (48) + gap (12).
+            let row = ItemRow(item: item) { open(item) }
+                .hairlineBelow(inset: 72, isVisible: index < items.count - 1)
+                .bareListRow()
+            if case .track(let track) = item { row.queueSwipe(track, player: services.player, playNextOnSwipe: services.settings.playNextOnSwipe) } else { row }
         }
         .listStyle(.plain)
-        .listRowSpacing(Metrics.connectedGap)
+        .listRowSpacing(0)
         .environment(\.defaultMinListRowHeight, 0)
         .scrollContentBackground(.hidden)
         .contentMargins(.top, 8, for: .scrollContent)
@@ -334,6 +357,60 @@ private extension SearchResults {
         case .albums: albums.map(CatalogItem.album)
         case .artists: artists.map(CatalogItem.artist)
         case .playlists: playlists.map(CatalogItem.playlist)
+        }
+    }
+}
+
+/// Apple's search field: a 36pt rounded-10 well with a magnifier, a clear
+/// button while typing, and Cancel beside it while focused. Local to Search
+/// because the shared field is a glass capsule used by other screens.
+private struct AppleSearchField: View {
+    let hint: String
+    @Binding var text: String
+    let isFocused: FocusState<Bool>.Binding
+    let cancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.waveSecondary)
+                    .accessibilityHidden(true)
+                TextField(hint, text: $text, prompt: .hint(hint))
+                    .focused(isFocused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !text.isEmpty {
+                    Button {
+                        text = ""
+                        isFocused.wrappedValue = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Color.waveSecondary)
+                            .frame(width: 28, height: 36)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear")
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 36)
+            .background(Color.waveControl, in: .rect(cornerRadius: 10, style: .continuous))
+            .contentShape(.rect)
+            .onTapGesture { isFocused.wrappedValue = true }
+
+            if isFocused.wrappedValue {
+                Button("Cancel", action: cancel)
+                    .font(.body)
+                    .foregroundStyle(Color.waveAccent)
+                    .frame(minHeight: Metrics.minTapTarget)
+                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
     }
 }

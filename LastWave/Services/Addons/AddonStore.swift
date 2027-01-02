@@ -7,6 +7,7 @@ import SwiftUI
 final class AddonStore: AddonManaging {
     private(set) var addons: [InstalledAddon] = []
     private var healths: [InstalledAddon.ID: AddonHealth] = [:]
+    private var checks: [InstalledAddon.ID: AddonCheck] = [:]
 
     @ObservationIgnored private var clients: [URL: AddonClient] = [:]
     @ObservationIgnored private var isLoaded = false
@@ -62,6 +63,7 @@ final class AddonStore: AddonManaging {
     func remove(_ id: InstalledAddon.ID) {
         for addon in addons where addon.id == id { clients[addon.baseURL] = nil }
         healths[id] = nil
+        checks[id] = nil
         change { $0.removeAll { $0.id == id } }
     }
 
@@ -76,11 +78,24 @@ final class AddonStore: AddonManaging {
         change { $0.move(fromOffsets: source, toOffset: destination) }
     }
 
+    func lastCheck(of id: InstalledAddon.ID) -> AddonCheck? { checks[id] }
+
     func checkHealth(of id: InstalledAddon.ID) async {
         guard let addon = addons.first(where: { $0.id == id }) else { return }
         healths[id] = .checking
+        let started = ContinuousClock.now
         let health = await client(for: addon.baseURL).health()
-        if addons.contains(where: { $0.id == id }) { healths[id] = health }
+        let elapsed = started.duration(to: .now)
+        guard addons.contains(where: { $0.id == id }) else { return }
+        healths[id] = health
+        let detail = switch health {
+        case .ok(let words), .failed(let words): words
+        case .unknown, .checking: ""
+        }
+        checks[id] = AddonCheck(
+            latencyMilliseconds: Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000),
+            checkedAt: .now, detail: detail
+        )
     }
 
     private func refuseDuplicate(of base: URL) throws {

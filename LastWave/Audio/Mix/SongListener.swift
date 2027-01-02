@@ -12,7 +12,7 @@ struct SongListener: Sendable {
     }
 
     /// How much of each song is heard, and at least how much more than the mix.
-    private static let window: TimeInterval = 40, margin: TimeInterval = 20
+    private static let window: TimeInterval = 75, margin: TimeInterval = 30
 
     var lyrics: (any LyricsProviding)?
 

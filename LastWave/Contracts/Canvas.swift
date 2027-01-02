@@ -9,8 +9,19 @@ struct CanvasLoop: Hashable, Sendable {
 
 /// Implemented by `CanvasRepository`.
 protocol CanvasProviding: Sendable {
-    /// Nil when there is none or nothing answered.
+    /// Nil when there is none or nothing answered. A downloaded song's
+    /// saved loop wins, so it plays offline.
     func canvas(for track: Track) async -> CanvasLoop?
+    /// Saves the song's loop beside its download, for offline play.
+    /// Best-effort: no loop, or a failed fetch, leaves nothing behind.
+    func downloadCanvas(for track: Track, allowsCellular: Bool) async
+    /// Deletes a saved loop when its download goes.
+    func removeCanvas(for trackID: Track.ID) async
+}
+
+extension CanvasProviding {
+    func downloadCanvas(for track: Track, allowsCellular: Bool) async {}
+    func removeCanvas(for trackID: Track.ID) async {}
 }
 
 struct MusicVideo: Hashable, Sendable {

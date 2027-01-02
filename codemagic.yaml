@@ -1,0 +1,70 @@
+workflows:
+  lastwave-ipa:
+    name: LastWave unsigned IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m4
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          curl -fsSL -o "$CM_BUILD_DIR/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip"
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $CM_BUILD_DIR/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$CM_BUILD_DIR/xcodegen.zip" -d "$CM_BUILD_DIR"
+          echo "PATH=$CM_BUILD_DIR/xcodegen/bin:$PATH" >> $CM_ENV
+      - name: Embed secrets (optional)
+        script: python3 scripts/embed_secrets.py
+      - name: Generate project
+        script: |
+          rm -rf LastWave/Resources/Icons/AppIconBlack.icon LastWave/Resources/Icons/AppIconWhite.icon LastWave/Resources/Icons/AppIconGreen.icon LastWave/Resources/Icons/AppIconRed.icon LastWave/Resources/Icons/AppIconBlue.icon LastWave/Resources/Icons/AppIconPurple.icon LastWave/Resources/Icons/AppIconOrange.icon LastWave/Resources/Icons/AppIconPink.icon LastWave/Resources/Icons/AppIconTeal.icon
+          xcodegen generate
+      - name: Build unsigned device app
+        script: |
+          xcodebuild build -project LastWave.xcodeproj -scheme LastWave -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+      - name: Add alternate icon PNG fallbacks
+        script: |
+          pip3 install --quiet pillow cairosvg
+          python3 - <<'PYEOF'
+          import plistlib, os, io, cairosvg
+          from PIL import Image
+          app='build/device/Build/Products/Release-iphoneos/LastWave.app'
+          icons={'AppIconBlack':((0,0,0),'#FFFFFF'),'AppIconWhite':((255,255,255),'#000000'),'AppIconGreen':((191,243,12),'#023C42'),'AppIconRed':((224,36,58),'#FFFFFF'),'AppIconBlue':((37,99,235),'#FFFFFF'),'AppIconPurple':((124,58,237),'#FFFFFF'),'AppIconOrange':((249,115,22),'#FFFFFF'),'AppIconPink':((236,72,153),'#FFFFFF'),'AppIconTeal':((13,148,136),'#FFFFFF')}
+          svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="1024" height="1024">\n  <path fill="#FFFFFF" d="M17.19,41.40 A6.91,6.91 0 0 1 31.01,41.40 L31.01,67.66 A6.91,6.91 0 0 1 17.19,67.66 Z" />\n  <path fill="#FFFFFF" d="M37.12,19.93 A6.96,6.96 0 0 1 51.05,19.93 L51.05,87.33 A6.96,6.96 0 0 1 37.12,87.33 Z" />\n  <path fill="#FFFFFF" d="M57.16,28.05 A6.96,6.96 0 0 1 71.09,28.05 L71.09,80.26 A6.96,6.96 0 0 1 57.16,80.26 Z" />\n  <path fill="#FFFFFF" d="M77.10,41.45 A6.96,6.96 0 0 1 91.02,41.45 L91.02,67.61 A6.96,6.96 0 0 1 77.10,67.61 Z" />\n</svg>\n'
+          for name,(bg,fg) in icons.items():
+              art=cairosvg.svg2png(bytestring=svg.replace('#FFFFFF',fg).encode(),output_width=1024,output_height=1024)
+              mark=Image.open(io.BytesIO(art)).convert('RGBA')
+              for size,suffix in [(120,'60x60@2x'),(180,'60x60@3x'),(152,'76x76@2x~ipad'),(167,'83.5x83.5@2x~ipad')]:
+                  img=Image.new('RGB',(size,size),bg)
+                  img.paste(mark.resize((size,size),Image.LANCZOS),mask=mark.resize((size,size),Image.LANCZOS))
+                  img.save(os.path.join(app,f'{name}{suffix}.png'))
+          p=os.path.join(app,'Info.plist'); d=plistlib.load(open(p,'rb'))
+          for key in ['CFBundleIcons','CFBundleIcons~ipad']:
+              alt=d.setdefault(key,{}).setdefault('CFBundleAlternateIcons',{})
+              for name in icons:
+                  alt[name]={'CFBundleIconFiles':[name+'60x60',name+'76x76',name+'83.5x83.5'],'UIPrerenderedIcon':True}
+          plistlib.dump(d,open(p,'wb'))
+          print('icon fallbacks added')
+          PYEOF
+      - name: Package unsigned IPA
+        script: |
+          APP=build/device/Build/Products/Release-iphoneos/LastWave.app
+          python3 - <<'PYEOF'
+          import plistlib
+          for src,dst,bid in [('LastWaveWidgets/LastWaveWidgets.entitlements','/tmp/widgets.entitlements','in.clashprojects.lastwave.widgets'),('LastWave/LastWave.entitlements','/tmp/app.entitlements','in.clashprojects.lastwave')]:
+              try: d=plistlib.load(open(src,'rb'))
+              except Exception: d={}
+              d['application-identifier']='ABCDE12345.'+bid
+              d['com.apple.developer.team-identifier']='ABCDE12345'
+              plistlib.dump(d,open(dst,'wb'))
+          PYEOF
+          codesign --force --sign - --entitlements /tmp/widgets.entitlements "$APP/PlugIns/LastWaveWidgets.appex"
+          codesign --force --sign - --entitlements /tmp/app.entitlements "$APP"
+          mkdir -p Payload && ditto "$APP" Payload/LastWave.app
+          zip -9 -qry LastWave.ipa Payload
+          ls -lh LastWave.ipa
+      - name: Check the IPA
+        script: python3 scripts/check_ipa.py LastWave.ipa
+    artifacts:
+      - LastWave.ipa

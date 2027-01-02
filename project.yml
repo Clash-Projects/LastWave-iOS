@@ -10,8 +10,8 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "2.15.0"
+    CURRENT_PROJECT_VERSION: "53"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
@@ -41,7 +41,14 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: LastWave listens for a few seconds to find out which song is playing.
-        UIBackgroundModes: [audio]
+        NSPhotoLibraryAddUsageDescription: LastWave saves lyric cards you make to your photo library.
+        NSAppleMusicUsageDescription: LastWave shows your Apple Music library so you can play those songs here.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIBackgroundModes: [audio, fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers:
+          - in.clashprojects.lastwave.refresh
+          - in.clashprojects.lastwave.maintenance
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
@@ -62,7 +69,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: in.clashprojects.lastwave
         PRODUCT_NAME: LastWave
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIconBlack AppIconWhite AppIconGreen
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     dependencies:
       - target: LastWaveWidgets

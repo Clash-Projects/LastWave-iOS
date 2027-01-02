@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Network
 import Observation
@@ -32,11 +33,18 @@ final class DownloadManager: DownloadManaging {
 
     @ObservationIgnored private var finished: [Track.ID: Finished] = [:]
     @ObservationIgnored private var running: [Track.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var companionTasks: [Track.ID: Task<Void, Never>] = [:]
+    /// Songs downloaded before artwork and Canvas came with them get theirs once.
+    @ObservationIgnored private var backfilledCompanions = false
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var isOnline = true
     @ObservationIgnored private var isCellular = false
 
     @ObservationIgnored private let resolver: any StreamResolving
+    @ObservationIgnored private let lyrics: (any LyricsProviding)?
+    @ObservationIgnored private let canvases: (any CanvasProviding)?
+    @ObservationIgnored private let covers: CoverStore?
+    @ObservationIgnored private let artwork: ArtworkLoader
     @ObservationIgnored private let writer: any HybridFileWriting
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let folder: URL
@@ -47,6 +55,10 @@ final class DownloadManager: DownloadManaging {
         resolver: any StreamResolving,
         writer: any HybridFileWriting,
         settings: AppSettings,
+        lyrics: (any LyricsProviding)? = nil,
+        canvases: (any CanvasProviding)? = nil,
+        covers: CoverStore? = nil,
+        artwork: ArtworkLoader? = nil,
         folder: URL = .applicationSupportDirectory.appending(path: "Downloads"),
         transfer: MediaTransfer = .live,
         retryDelay: Duration = .seconds(2),
@@ -55,6 +67,10 @@ final class DownloadManager: DownloadManaging {
         self.resolver = resolver
         self.writer = writer
         self.settings = settings
+        self.lyrics = lyrics
+        self.canvases = canvases
+        self.covers = covers
+        self.artwork = artwork ?? .shared
         self.folder = folder
         self.transfer = transfer
         self.retryDelay = retryDelay
@@ -86,7 +102,8 @@ final class DownloadManager: DownloadManaging {
             switch state(for: track.id) {
             case nil: items.append(DownloadItem(track: track, state: .queued))
             case .failed: update(track.id) { $0.state = .queued }
-            case .queued, .downloading, .done: break
+            case .queued, .downloading: break
+            case .done: fetchCompanions(for: track)
             }
         }
         save()
@@ -95,6 +112,10 @@ final class DownloadManager: DownloadManaging {
 
     func remove(_ trackID: Track.ID) {
         running.removeValue(forKey: trackID)?.cancel()
+        companionTasks.removeValue(forKey: trackID)?.cancel()
+        try? FileManager.default.removeItem(at: lyricsURL(for: trackID))
+        if let canvases { Task { await canvases.removeCanvas(for: trackID) } }
+        removeArtwork(of: trackID)
         if let file = finished.removeValue(forKey: trackID) { try? FileManager.default.removeItem(at: songURL(file.fileName)) }
         items.removeAll { $0.id == trackID }
         save()
@@ -104,6 +125,16 @@ final class DownloadManager: DownloadManaging {
     func removeAll() {
         for task in running.values { task.cancel() }
         running = [:]
+        for task in companionTasks.values { task.cancel() }
+        companionTasks = [:]
+        for item in items {
+            removeArtwork(of: item.id, keeping: [])
+            try? FileManager.default.removeItem(at: lyricsURL(for: item.id))
+        }
+        if let canvases {
+            let ids = Array(finished.keys)
+            Task { for id in ids { await canvases.removeCanvas(for: id) } }
+        }
         for file in finished.values { try? FileManager.default.removeItem(at: songURL(file.fileName)) }
         finished = [:]
         items = []
@@ -117,13 +148,30 @@ final class DownloadManager: DownloadManaging {
         return AudioStream(source: .file(url), quality: file.quality, provider: file.provider, duration: file.duration)
     }
 
+    func fileURL(for trackID: Track.ID) -> URL? {
+        guard let file = finished[trackID] else { return nil }
+        let url = songURL(file.fileName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Oldest finished first (items are in download order); protected songs are never removed.
+    func prune(toCapBytes cap: Int64, keeping: Set<Track.ID>) {
+        guard cap > 0 else { return }
+        var total = totalBytes
+        for item in items where total > cap {
+            guard case .done(let bytes) = item.state, !keeping.contains(item.id) else { continue }
+            remove(item.id)
+            total -= bytes
+        }
+    }
+
     // MARK: Queue
 
     /// Downloads wait, rather than fail, while there is no connection they may use.
     func connectionChanged(isOnline: Bool, isCellular: Bool) {
         self.isOnline = isOnline
         self.isCellular = isCellular
-        if mayDownload { startNext() } else { pauseAll() }
+        if mayDownload { startNext(); backfillCompanions() } else { pauseAll() }
     }
 
     private var mayDownload: Bool { isOnline && (!isCellular || settings.downloadsOnCellular) }
@@ -217,6 +265,9 @@ final class DownloadManager: DownloadManaging {
         case .hybrid(let plan):
             try? FileManager.default.removeItem(at: partial)
             try await writer.write(plan, to: partial, progress: report)
+        case .dash(let plan):
+            try? FileManager.default.removeItem(at: partial)
+            try await HybridFileWriter().write(plan, to: partial, progress: report)
         case .sabr(let plan):
             try? FileManager.default.removeItem(at: partial)
             try await HybridFileWriter().write(plan, to: partial, progress: report)
@@ -249,6 +300,86 @@ final class DownloadManager: DownloadManaging {
             fileName: name, bytes: bytes, quality: stream.quality, provider: stream.provider, duration: stream.duration
         )
         update(track.id) { $0.state = .done(bytes: bytes) }
+        fetchCompanions(for: track)
+    }
+
+    /// The cover and the Canvas loop come with the song, saved for
+    /// offline use. Beside the download, never blocking or failing it.
+    /// Canvas is fetched whether or not moving covers are switched on,
+    /// so it is there if they are turned on later.
+    private func fetchCompanions(for track: Track) {
+        guard mayDownload, companionTasks[track.id] == nil else { return }
+        let allowsCellular = settings.downloadsOnCellular
+        companionTasks[track.id] = Task { [weak self] in
+            guard let self else { return }
+            async let canvas: Void = fetchCanvas(for: track, allowsCellular: allowsCellular)
+            async let songLyrics: Void = fetchLyrics(for: track)
+            await fetchArtwork(for: track, allowsCellular: allowsCellular)
+            await canvas
+            await songLyrics
+            companionTasks[track.id] = nil
+        }
+    }
+
+    /// Enhanced LRC beside the download (word tags included), fetched
+    /// with the other companions and removed with the song.
+    private func fetchLyrics(for track: Track) async {
+        guard settings.saveEnhancedLyricsWithDownloads, let lyrics else { return }
+        let url = lyricsURL(for: track.id)
+        guard !FileManager.default.fileExists(atPath: url.path),
+              let found = try? await lyrics.lyrics(for: track), !found.lines.isEmpty,
+              finished[track.id] != nil
+        else { return }
+        try? FileManager.default.createDirectory(at: lyricsFolder, withIntermediateDirectories: true)
+        try? Data(EnhancedLRC.text(for: track, lyrics: found).utf8).write(to: url, options: .atomic)
+        if finished[track.id] == nil { try? FileManager.default.removeItem(at: url) }
+    }
+
+    private var lyricsFolder: URL { folder.appending(path: "Lyrics") }
+
+    private func lyricsURL(for trackID: Track.ID) -> URL {
+        let name = SHA256.hash(data: Data(trackID.utf8)).map { String(format: "%02x", $0) }.joined()
+        return lyricsFolder.appending(path: "\(name).lrc")
+    }
+
+    private func fetchCanvas(for track: Track, allowsCellular: Bool) async {
+        await canvases?.downloadCanvas(for: track, allowsCellular: allowsCellular)
+    }
+
+    /// The song's own cover, plus the square cover that stands in for a
+    /// video's frame when there is one: whichever picture is shown, a
+    /// copy of it is on disk.
+    private func fetchArtwork(for track: Track, allowsCellular: Bool) async {
+        if let url = track.artworkURL {
+            await artwork.downloadArtwork(for: url, allowsCellular: allowsCellular)
+            // Removed while the cover fetched: don't leave it behind.
+            guard finished[track.id] != nil else { artwork.removeArtwork(for: url); return }
+        }
+        guard let covers, track.artworkURL?.host() == "i.ytimg.com",
+              let square = await covers.cover(for: track), square != track.artworkURL
+        else { return }
+        await artwork.downloadArtwork(for: square, allowsCellular: allowsCellular)
+        if finished[track.id] == nil { artwork.removeArtwork(for: square) }
+    }
+
+    /// Deletes a song's saved covers, unless another finished download
+    /// shows the same picture.
+    private func removeArtwork(of trackID: Track.ID, keeping: Set<URL>? = nil) {
+        guard let track = items.first(where: { $0.id == trackID })?.track else { return }
+        let kept = keeping ?? Set(items.filter { $0.id != trackID && finished[$0.id] != nil }.flatMap { artworkURLs(of: $0.track) })
+        for url in artworkURLs(of: track) where !kept.contains(url) {
+            artwork.removeArtwork(for: url)
+        }
+    }
+
+    private func artworkURLs(of track: Track) -> [URL] {
+        [track.artworkURL, covers?.found[track.id]].compactMap { $0 }
+    }
+
+    private func backfillCompanions() {
+        guard !backfilledCompanions else { return }
+        backfilledCompanions = true
+        for item in items where finished[item.id] != nil { fetchCompanions(for: item.track) }
     }
 
     private func update(_ id: Track.ID, _ change: (inout DownloadItem) -> Void) {

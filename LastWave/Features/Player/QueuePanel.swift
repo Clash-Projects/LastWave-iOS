@@ -38,24 +38,75 @@ private struct QueueModes: View {
     var body: some View {
         let player = services.player
         let settings = services.settings
-        HStack(spacing: Metrics.connectedGap) {
-            Button { settings.autoplay.toggle() } label: { label("Autoplay", symbol: "infinity") }
-                .buttonStyle(PlayerButtonStyle(shape: .leading, height: 48, isOn: settings.autoplay))
-                .accessibilityAddTraits(settings.autoplay ? .isSelected : [])
-            Menu { SleepTimerOptions() } label: { label("Sleep Timer", symbol: "moon.zzz.fill") }
-                .menuStyle(.button)
-                .buttonStyle(PlayerButtonStyle(shape: .trailing, height: 48, isOn: player.sleepTimer != nil))
-                .accessibilityAddTraits(player.sleepTimer != nil ? .isSelected : [])
+        VStack(spacing: 8) {
+            // One glass capsule, three equal segments (BitChord pill row).
+            HStack(spacing: 0) {
+                Button { settings.smartArrange.toggle() } label: { label("Smart Arrange", symbol: "wand.and.stars", isOn: settings.smartArrange) }
+                    .buttonStyle(QueueModePillStyle(isOn: settings.smartArrange))
+                    .accessibilityAddTraits(settings.smartArrange ? .isSelected : [])
+                    .accessibilityValue(settings.smartArrange ? "On" : "Off")
+                Button { settings.autoplay.toggle() } label: { label("Autoplay", symbol: "infinity", isOn: settings.autoplay) }
+                    .buttonStyle(QueueModePillStyle(isOn: settings.autoplay))
+                    .accessibilityAddTraits(settings.autoplay ? .isSelected : [])
+                    .accessibilityValue(settings.autoplay ? "On" : "Off")
+                Menu { SleepTimerOptions() } label: { label("Sleep Timer", symbol: "moon.zzz.fill", isOn: player.sleepTimer != nil) }
+                    .buttonStyle(QueueModePillStyle(isOn: player.sleepTimer != nil))
+                    .menuIndicator(.hidden)
+                    .focusEffectDisabled()
+                    .accessibilityAddTraits(player.sleepTimer != nil ? .isSelected : [])
+                    .accessibilityValue(player.sleepTimer != nil ? "On" : "Off")
+            }
+            .background(Color.primary.opacity(0.10), in: .capsule)
+            .overlay { Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.8) }
+            .padding(.horizontal, Metrics.margin)
+            if settings.smartArrange, let note = player.smartArrangeNote {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(Color.primary.opacity(PlayerInk.secondary))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Metrics.margin)
+            }
         }
-        .padding(.horizontal, Metrics.margin)
     }
 
-    private func label(_ title: String, symbol: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol).accessibilityHidden(true)
-            Text(title).waveFont(.label).lineLimit(1).minimumScaleFactor(0.7)
+    /// Icon over label, so the full name always fits its third of the row.
+    private func label(_ title: String, symbol: String, isOn: Bool) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.85)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
+    }
+}
+
+/// One shape for every queue mode: capsule, equal width, fixed height.
+/// On = accent fill with on-accent ink; off = quiet veil, same outline.
+private struct QueueModePillStyle: ButtonStyle {
+    var isOn = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isOn ? Color.primary : Color.primary.opacity(0.72))
+            .frame(maxWidth: .infinity)
+            .frame(height: 52)
+            .background {
+                if isOn {
+                    Capsule().fill(Color.primary.opacity(0.16)).padding(4)
+                }
+            }
+            .contentShape(.capsule)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.snappy(duration: 0.2), value: configuration.isPressed)
+            .animation(.snappy, value: isOn)
     }
 }
 
@@ -76,10 +127,10 @@ private struct QueueList: View {
             List {
                 // Headings are rows: a pinned header would float over the songs with nothing behind it.
                 Group {
-                    if !sections.history.isEmpty {
+                    if services.settings.showQueueHistory25, !sections.history.isEmpty {
                         heading("History")
-                        rows(sections.history, canMove: false)
-                            .onDelete { remove($0, from: sections.history) }
+                        rows(Array(sections.history.suffix(25)), canMove: false)
+                            .onDelete { remove($0, from: Array(sections.history.suffix(25))) }
                     }
                     heading("Playing Next").id(Anchor.upNext)
                     if sections.upNext.isEmpty, sections.autoplay.isEmpty {

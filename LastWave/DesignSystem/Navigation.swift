@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Hashable {
-    case home, search, stats, library
+    case home, explore, radio, library, search
 }
 
 enum Route: Hashable {
@@ -10,12 +10,61 @@ enum Route: Hashable {
     case artist(ArtistSummary)
     case playlist(PlaylistSummary)
     case userPlaylist(UserPlaylist.ID)
-    case likedSongs, history, downloads, savedAlbums, savedArtists
+    case likedSongs, history, downloads, localMusic, savedAlbums, savedArtists
     case settings, profile, addons, equalizer, headphones, mixing, scrobbling, accounts, importing
+    case customizeHome, cachedSongs, appleMusicLibrary, diagnosticLog
+    case settingsFolder(SettingsFolder)
     /// Playlists of a connected account, to import from.
     case accountPlaylists(MusicService)
-    case podcasts, recognition, jam
+    case podcasts, recognition, jam, stats
     case podcast(PodcastShow)
+}
+
+/// Settings folders, BitChord-style: one row per folder, subpage per folder.
+enum SettingsFolder: String, CaseIterable, Hashable {
+    case playback, audio, library, appearance, content, storage, miscellaneous, advanced, integrations, about
+    var title: String {
+        switch self {
+        case .playback: "Playback"
+        case .audio: "Audio"
+        case .library: "Library & Downloads"
+        case .appearance: "Appearance"
+        case .content: "Content Preferences"
+        case .storage: "Storage"
+        case .miscellaneous: "Miscellaneous"
+        case .advanced: "Advanced"
+        case .integrations: "Integrations"
+        case .about: "Updates & About"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .playback: "play.circle"
+        case .audio: "slider.horizontal.3"
+        case .library: "externaldrive"
+        case .appearance: "circle.lefthalf.filled"
+        case .content: "rectangle.3.group"
+        case .storage: "internaldrive"
+        case .miscellaneous: "ellipsis.circle"
+        case .advanced: "flask"
+        case .integrations: "puzzlepiece.extension"
+        case .about: "arrow.down.circle"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .playback: "Gestures, covers, lyrics, Live Activities"
+        case .audio: "Quality, equalizer, Automix, spatial"
+        case .library: "Downloads, Smart Cache, backup"
+        case .appearance: "Theme, font and app icon"
+        case .content: "Customize Home, Speed Dial, sections"
+        case .storage: "Cache, local music, Apple Music library"
+        case .miscellaneous: "Swipe, player, screen and queue"
+        case .advanced: "Experimental features and diagnostics"
+        case .integrations: "Accounts, addons, scrobbling, Jam"
+        case .about: "Version, updates, credits"
+        }
+    }
 }
 
 /// Where the user is. Views get it with `@Environment(Navigator.self)`.
@@ -81,9 +130,11 @@ extension View {
             case .likedSongs: LikedSongsView()
             case .history: HistoryView()
             case .downloads: DownloadsView()
+            case .localMusic: LocalMusicView()
             case .savedAlbums: SavedAlbumsView()
             case .savedArtists: SavedArtistsView()
             case .settings: SettingsView()
+            case .settingsFolder(let folder): SettingsFolderView(folder: folder)
             case .profile: ProfileView()
             case .addons: AddonsView()
             case .equalizer: EqualizerView()
@@ -97,6 +148,11 @@ extension View {
             case .podcast(let show): PodcastView(show: show)
             case .recognition: RecognitionView()
             case .jam: JamView()
+            case .stats: StatsView()
+            case .customizeHome: CustomizeHomeView()
+            case .cachedSongs: CachedSongsView()
+            case .appleMusicLibrary: AppleMusicLibraryView()
+            case .diagnosticLog: DiagnosticLogView()
             }
         }
     }

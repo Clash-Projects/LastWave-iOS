@@ -37,6 +37,7 @@ struct LyricsOptionsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.dismiss) private var dismiss
     @State private var answers: [LyricsSource: Answer] = [:]
+    @State private var lrcURL: URL?
 
     private var notes: String {
         let notes = [reading.romanizedNote, reading.translatedNote].compactMap(\.self)
@@ -48,6 +49,33 @@ struct LyricsOptionsView: View {
         NavigationStack {
             WaveScrollPage {
                 ConnectedGroup(footer: notes) { LyricsReadingRows(settings: services.settings) }
+                if shown != nil {
+                    ConnectedGroup(
+                        title: "Enhanced LRC",
+                        footer: services.settings.contributeLyrics
+                            ? "Word-timed lyrics as an .lrc file. Contribute shares that file for you to send on; nothing is uploaded automatically."
+                            : "Word-timed lyrics as an .lrc file, for other players."
+                    ) {
+                        if let lrcURL {
+                            ShareLink(item: lrcURL) {
+                                ValueRow(title: "Download Enhanced LRC") {
+                                    Image(systemName: "arrow.down.doc").foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            if services.settings.contributeLyrics {
+                                ShareLink(item: lrcURL) {
+                                    ValueRow(title: "Contribute Lyrics") {
+                                        Image(systemName: "square.and.arrow.up").foregroundStyle(Color.waveSecondary).accessibilityHidden(true)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } else {
+                            ValueRow(title: "Preparing LRC") { ProgressView().accessibilityLabel("Preparing") }
+                        }
+                    }
+                }
                 ConnectedGroup(title: "Source", footer: "Your choice stays with this song.") {
                     row("Automatic", isOn: isAutomatic) { choose(nil) } note: { Text(isAutomatic ? shown?.source ?? "" : "") }
                     ForEach(LyricsSource.allCases) { source in
@@ -67,6 +95,9 @@ struct LyricsOptionsView: View {
         }
         .presentationDetents([.medium, .large])
         .task(id: track.id) { await check() }
+        .task(id: shown) {
+            lrcURL = shown.flatMap { EnhancedLRC.write(for: track, lyrics: $0) }
+        }
     }
 
     private func row(_ title: String, isOn: Bool, action: @escaping () -> Void, @ViewBuilder note: () -> some View) -> some View {
@@ -102,13 +133,41 @@ struct LyricsOptionsView: View {
     }
 }
 
-/// The same switches here and in Settings.
+/// The same switches here and in Settings: provider choice, reading
+/// (romanization and translation), style, alignment and the mini lyric.
 struct LyricsReadingRows: View {
-    static let footer = "Romanized lyrics show how lines in other scripts sound. Google makes both from the text of the lyrics."
+    static let footer = "Auto prioritises LastWave, then the best-timed lyrics from the other providers. Custom Order asks only the providers you leave on, in your order. Romanized lyrics show how lines in other scripts sound; Google makes romanization and translation from the text of the lyrics."
 
     @Bindable var settings: AppSettings
 
     var body: some View {
+        menu("Provider", value: settings.lyricsProviderMode.title, selection: $settings.lyricsProviderMode,
+             options: LyricsProviderMode.allCases) { $0.title }
+        if settings.lyricsProviderMode == .custom {
+            NavigationLink {
+                LyricsProviderOrderView(settings: settings)
+            } label: {
+                ValueRow(title: "Provider Order") {
+                    HStack(spacing: 6) {
+                        Text("\(settings.lyricsProviderOrder.count - settings.lyricsDisabledProviders.count) on")
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).accessibilityHidden(true)
+                    }
+                    .foregroundStyle(Color.waveSecondary)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        menu("Lyric Style", value: settings.lyricsStyle.title, selection: $settings.lyricsStyle,
+             options: LyricsStyle.allCases) { $0.title }
+        menu("Lyrics Font", value: settings.lyricsFont.title, selection: $settings.lyricsFont,
+             options: WaveFontChoice.allCases) { $0.title }
+        menu("Alignment", value: settings.lyricsAlignment.title, selection: $settings.lyricsAlignment,
+             options: LyricsAlignment.allCases) { $0.title }
+        Toggle("Lyric Line on Player", isOn: $settings.showsLyricLine).waveToggle()
+        if settings.showsLyricLine {
+            menu("Lyric Line Font", value: settings.miniLyricFont.title, selection: $settings.miniLyricFont,
+                 options: MiniLyricFont.allCases) { $0.title }
+        }
         Toggle("Romanized Lyrics", isOn: $settings.showRomanizedLyrics).waveToggle()
         Toggle("Translated Lyrics", isOn: $settings.translatesLyrics).waveToggle()
         if settings.translatesLyrics {
@@ -128,8 +187,69 @@ struct LyricsReadingRows: View {
                 .accessibilityLabel("Translate To")
                 .accessibilityValue(language)
             }
+            Toggle("Original + Translation Together", isOn: $settings.lyricsTranslationTogether).waveToggle()
         }
+        Toggle("Contribute Lyrics", isOn: $settings.contributeLyrics).waveToggle()
+        Toggle("Save Enhanced LRC with Downloads", isOn: $settings.saveEnhancedLyricsWithDownloads).waveToggle()
     }
 
     private var language: String { LyricsLanguage.all.first { $0.id == settings.lyricsLanguage }?.name ?? "Device Language" }
+
+    private func menu<Option: Identifiable & Hashable>(
+        _ title: String, value: String, selection: Binding<Option>, options: [Option], label: @escaping (Option) -> String
+    ) -> some View {
+        ValueRow(title: title) {
+            Menu {
+                Picker(title, selection: selection) {
+                    ForEach(options) { Text(label($0)).tag($0) }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(value)
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                }
+                .waveChip()
+            }
+            .accessibilityLabel(title)
+            .accessibilityValue(value)
+        }
+    }
+}
+
+/// Custom provider order: drag to reorder, switch off the ones to skip.
+/// The first provider with lyrics wins.
+struct LyricsProviderOrderView: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(settings.lyricsProviderOrder) { source in
+                    Toggle(source.title, isOn: Binding(
+                        get: { !settings.lyricsDisabledProviders.contains(source) },
+                        set: { isOn in
+                            if isOn {
+                                settings.lyricsDisabledProviders.removeAll { $0 == source }
+                            } else if !settings.lyricsDisabledProviders.contains(source) {
+                                settings.lyricsDisabledProviders.append(source)
+                            }
+                        }
+                    ))
+                    .waveToggle()
+                }
+                .onMove { settings.lyricsProviderOrder.move(fromOffsets: $0, toOffset: $1) }
+            } footer: {
+                Text("Asked top to bottom. The first provider with lyrics wins, even if a later one timed the words. A source picked by hand for one song still beats this order.")
+            }
+            Section {
+                Button("Reset Order") {
+                    settings.lyricsProviderOrder = LyricsSource.allCases
+                    settings.lyricsDisabledProviders = []
+                }
+            }
+        }
+        .navigationTitle("Provider Order")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { EditButton() }
+    }
 }

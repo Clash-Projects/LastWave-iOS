@@ -1,5 +1,35 @@
 import SwiftUI
 
+/// Apple Music-style editorial primitives shared by the Browse screens: hairline
+/// separators instead of connected cards, small artwork corners, and section
+/// headers closed by a rule. LastWave keeps its own accent throughout.
+struct EditorialHairline: View {
+    var leadingInset: CGFloat = 0
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.12))
+            .frame(height: 0.5)
+            .padding(.leading, leadingInset)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// A hairline along the bottom edge, inset to where the row's text starts.
+    func hairlineBelow(inset: CGFloat = 0, isVisible: Bool = true) -> some View {
+        overlay(alignment: .bottom) {
+            if isVisible { EditorialHairline(leadingInset: inset) }
+        }
+    }
+
+    /// Small editorial artwork corners. `Artwork` rounds generously by size;
+    /// clipping again here tightens shelf and row covers to Apple's radius.
+    func editorialCorners(_ radius: CGFloat = 8) -> some View {
+        clipShape(.rect(cornerRadius: radius, style: .continuous))
+    }
+}
+
 /// One titled row of songs or cards that scrolls sideways.
 struct ShelfView: View {
     let shelf: Shelf
@@ -8,14 +38,19 @@ struct ShelfView: View {
     /// False in search, where the other results are other versions rather than what should play next.
     var playsWholeShelf = true
     var seeAll: (() -> Void)?
+    /// Apple's canonical section name, when the catalogue's own title differs.
+    var titleOverride: String?
+    var showsHeader = true
 
     @Environment(AppServices.self) private var services
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ShelfHeader(title: shelf.title, subtitle: shelf.subtitle, button: seeAll.map { (title: "See All", action: $0) })
-                .padding(.horizontal, Metrics.margin)
+        VStack(alignment: .leading, spacing: 10) {
+            if showsHeader {
+                ShelfHeader(title: titleOverride ?? shelf.title, subtitle: titleOverride == nil ? shelf.subtitle : nil, button: seeAll.map { (title: "See All", action: $0) })
+                    .padding(.horizontal, Metrics.margin)
+            }
             ScrollView(.horizontal) {
                 switch shelf.style {
                 case .songs: songs
@@ -32,9 +67,11 @@ struct ShelfView: View {
         LazyHStack(alignment: .top, spacing: Metrics.gridGap) {
             ForEach(Array(stride(from: 0, to: shelf.items.count, by: 4)), id: \.self) { start in
                 let column = shelf.items[start..<min(start + 4, shelf.items.count)]
-                VStack(spacing: Metrics.connectedGap) {
+                VStack(spacing: 0) {
                     ForEach(Array(column.enumerated()), id: \.element.id) { index, item in
-                        ItemRow(item: item) { play(item) }.tintedRow(index: index, count: column.count)
+                        // Row leading padding (12) + artwork (48) + gap (12).
+                        ItemRow(item: item) { play(item) }
+                            .hairlineBelow(inset: 72, isVisible: index < column.count - 1)
                     }
                 }
                 .containerRelativeFrame(.horizontal) { length, _ in
@@ -54,14 +91,17 @@ struct ShelfView: View {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(shelf.items) { CardText(item: $0, pageArtist: pageArtist).frame(width: side) }
             }
-            .padding(.top, side + 8)
+            .padding(.top, side + 6)
             .fixedSize()
             .frame(width: 0, alignment: .leading)
             .hidden()
 
-            LazyHStack(alignment: .top, spacing: Metrics.gridGap) {
+            LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(shelf.items) { item in
                     ItemCard(item: item, side: side, pageArtist: pageArtist) { play(item) }
+                        .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                            content.scaleEffect(phase.isIdentity ? 1 : 0.97).opacity(phase.isIdentity ? 1 : 0.9)
+                        }
                 }
             }
             .scrollTargetLayout()
@@ -82,17 +122,38 @@ struct ShelfHeader: View {
     var button: (title: String, action: () -> Void)?
 
     var body: some View {
-        HStack(alignment: .lastTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                if let subtitle {
-                    Text(subtitle).font(.subheadline).foregroundStyle(Color.waveSecondary)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .lastTextBaseline, spacing: Metrics.gridGap) {
+                VStack(alignment: .leading, spacing: 1) {
+                    if let subtitle {
+                        Text(subtitle).font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                    }
+                    Text(title)
+                        .font(.title2.weight(.bold))
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
                 }
-                WaveSectionTitle(title)
+                Spacer(minLength: 0)
+                if let button {
+                    Button(action: button.action) {
+                        HStack(spacing: 3) {
+                            Text(button.title)
+                            if button.title == "See All" {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Color.waveAccent)
+                        .frame(minHeight: Metrics.minTapTarget)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, -10)
+                }
             }
-            Spacer(minLength: Metrics.gridGap)
-            if let button {
-                Button(button.title, action: button.action).buttonStyle(ChipStyle()).padding(.vertical, -10)
-            }
+            EditorialHairline()
         }
     }
 }
@@ -103,11 +164,11 @@ struct ChipStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .waveFont(.label)
+            .font(.subheadline.weight(.semibold))
             .lineLimit(1)
             .foregroundStyle(isOn ? Color.waveOnAccent : Color.primary)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
             .background(isOn ? Color.waveAccent : Color.waveControl, in: .capsule)
             .frame(minHeight: Metrics.minTapTarget)
             .contentShape(.rect)
@@ -123,13 +184,23 @@ struct ItemCard: View {
     let play: () -> Void
 
     @Environment(Navigator.self) private var navigator
+    @Environment(AppServices.self) private var services
+
+    /// Video thumbnails are square, or 16:9 when Square Video
+    /// Thumbnails is off in Content Preferences.
+    private var artworkHeight: CGFloat {
+        item.track?.isVideo == true && !services.settings.squareVideoThumbnails ? side * 9 / 16 : side
+    }
 
     var body: some View {
         Button {
             if let route = item.route { navigator.open(route) } else { play() }
         } label: {
-            VStack(spacing: 8) {
+            VStack(alignment: item.isArtist ? .center : .leading, spacing: 6) {
                 Artwork(url: item.artworkURL, side: side, isCircle: item.isArtist, track: item.track)
+                    .frame(width: side, height: artworkHeight)
+                    .clipped()
+                    .modifier(EditorialArtworkCorners(isCircle: item.isArtist))
                 CardText(item: item, pageArtist: pageArtist)
             }
             .frame(width: side)
@@ -140,14 +211,24 @@ struct ItemCard: View {
     }
 }
 
+/// Tightens square artwork to an 8pt corner; artist circles are left alone.
+struct EditorialArtworkCorners: ViewModifier {
+    let isCircle: Bool
+
+    func body(content: Content) -> some View {
+        if isCircle { content } else { content.editorialCorners() }
+    }
+}
+
 private struct CardText: View {
     let item: CatalogItem
     let pageArtist: ArtistSummary.ID?
 
     var body: some View {
-        VStack(alignment: item.isArtist ? .center : .leading, spacing: 2) {
+        VStack(alignment: item.isArtist ? .center : .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                // Subheadline is 15pt and footnote 13pt at the default size.
+                Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 if item.isExplicit { ExplicitBadge() }
             }
             if let caption = item.caption(on: pageArtist), !caption.isEmpty {
@@ -175,18 +256,20 @@ struct ItemRow: View {
             } label: {
                 HStack(spacing: 12) {
                     Artwork(url: item.artworkURL, side: Metrics.rowArtwork, isCircle: item.isArtist)
-                    VStack(alignment: .leading, spacing: 2) {
+                        .modifier(EditorialArtworkCorners(isCircle: item.isArtist))
+                    VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
-                            Text(item.title).font(.body.weight(.medium)).lineLimit(1)
+                            Text(item.title).font(.body).lineLimit(1)
                             if item.isExplicit { ExplicitBadge() }
                         }
                         Text(item.labelledCaption).font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(minHeight: 64)
+                .padding(.leading, 12)
+                .padding(.trailing, 4)
+                .padding(.vertical, 6)
+                .frame(minHeight: 60)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)

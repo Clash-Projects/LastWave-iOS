@@ -65,6 +65,7 @@ struct BottomBar: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             Dock()
+                .frame(maxWidth: 560)
         }
         .padding(.horizontal, Metrics.margin)
         .padding(.bottom, Self.gap)
@@ -91,29 +92,36 @@ struct BottomBar: View {
     }
 }
 
+/// The tab bar in the Apple shape: symbol stacked over a small label, the
+/// selected tab in the accent, the rest quiet, on one glass bar. The label
+/// setting still decides whether labels show always, on the selected tab,
+/// or not at all.
 private struct Dock: View {
     static let height: CGFloat = 60
 
+    @Environment(AppServices.self) private var services
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var pill
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 let isOn = navigator.tab == tab
+                let showsLabel = services.settings.tabBarLabels == .always
+                    || (isOn && services.settings.tabBarLabels == .selected)
                 Button { select(tab) } label: {
-                    HStack(spacing: 8) {
+                    VStack(spacing: 2) {
                         Image(systemName: tab.symbol)
-                            .font(.system(size: 19, weight: .semibold))
-                        if isOn { Text(tab.title).waveFont(.button).lineLimit(1).fixedSize() }
+                            .font(.system(size: 21, weight: .semibold))
+                            .frame(height: 26)
+                        if showsLabel {
+                            Text(tab.title)
+                                .font(.caption2.weight(.medium))
+                                .lineLimit(1)
+                        }
                     }
-                    .foregroundStyle(isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                    .padding(.horizontal, isOn ? 18 : 0)
-                    .frame(minWidth: 56, minHeight: Self.height - 12)
-                    .background {
-                        if isOn { Capsule().fill(.primary.opacity(0.1)).matchedGeometryEffect(id: "selection", in: pill) }
-                    }
+                    .foregroundStyle(isOn ? Color.waveAccent : Color.waveSecondary)
+                    .frame(maxWidth: .infinity, minHeight: Self.height - 12)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -122,7 +130,8 @@ private struct Dock: View {
                 .accessibilityShowsLargeContentViewer { Label(tab.title, systemImage: tab.symbol) }
             }
         }
-        .padding(6)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .dockSurface()
         // The bar has a fixed height; larger sizes use the large content viewer, as a system tab bar does.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -144,6 +153,7 @@ private extension View {
     func dockSurface() -> some View {
         if #available(iOS 26, *) {
             liquidGlass(or: .waveCard)
+                .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
         } else {
             background(Color.waveCard, in: .capsule)
                 .overlay { Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
@@ -156,18 +166,20 @@ extension AppTab {
     var title: String {
         switch self {
         case .home: "Home"
-        case .search: "Search"
-        case .stats: "Stats"
+        case .explore: "Explore"
+        case .radio: "Radio"
         case .library: "Library"
+        case .search: "Search"
         }
     }
 
     var symbol: String {
         switch self {
         case .home: "house.fill"
-        case .search: "magnifyingglass"
-        case .stats: "chart.bar.fill"
+        case .explore: "safari.fill"
+        case .radio: "dot.radiowaves.left.and.right"
         case .library: "square.stack.fill"
+        case .search: "magnifyingglass"
         }
     }
 }

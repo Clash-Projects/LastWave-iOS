@@ -19,6 +19,25 @@ struct AddonsView: View {
                 }
             } else {
                 List {
+                    Section {
+                    HStack(spacing: 14) {
+                        Image(systemName: "puzzlepiece.extension").foregroundStyle(.white).frame(width: 44, height: 44).background(Color.waveAccent, in: RoundedRectangle(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Your addons").fontWeight(.semibold)
+                            Text("\(addons.count) installed - asked top to bottom, first match plays").font(.footnote).foregroundStyle(Color.waveSecondary)
+                        }
+                    }.padding(.vertical, 10).cardRow(index: 0, count: 1)
+                    NavigationLink { AddonHealthView() } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "waveform.path.ecg").foregroundStyle(Color.waveAccent).frame(width: 40, height: 40).background(Color.waveAccent.opacity(0.15), in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Addon Health").fontWeight(.semibold)
+                                Text("Manifest ping, latency and last error").font(.footnote).foregroundStyle(Color.waveSecondary)
+                            }
+                        }.frame(minHeight: 56).padding(.vertical, 6)
+                    }.cardRow(index: 0, count: 1)
+                    }
+                    Section {
                     ForEach(Array(addons.enumerated()), id: \.element.id) { index, addon in
                         AddonRow(addon: addon).cardRow(index: index, count: addons.count)
                     }
@@ -34,7 +53,9 @@ struct AddonsView: View {
                         .foregroundStyle(Color.waveSecondary)
                         .padding(.top, 12)
                         .openRow()
+                    }
                 }
+                .listSectionSpacing(16)
                 .contentMargins(.top, 12, for: .scrollContent)
                 .waveList()
             }
@@ -64,7 +85,7 @@ private struct AddonRow: View {
         let isEnabled = Binding { addon.isEnabled } set: { services.addons.setEnabled(addon.id, $0) }
         Toggle(isOn: isEnabled) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(addon.name)
+                Text(addon.name).fontWeight(.semibold)
                 if addon.host != addon.name {
                     Text(addon.host).font(.footnote).foregroundStyle(Color.waveSecondary)
                 }
@@ -72,25 +93,25 @@ private struct AddonRow: View {
             }
             .padding(.vertical, 8)
         }
-        .waveToggle()
+        .tint(Color(.systemGreen))
         .task(id: addon.isEnabled) {
             if addon.isEnabled { await services.addons.checkHealth(of: addon.id) }
         }
     }
 
     private var status: some View {
-        let (words, color): (String, Color) = if !addon.isEnabled {
-            ("Off", .gray)
+        let (words, symbol, color): (String, String, Color) = if !addon.isEnabled {
+            ("Off", "pause.circle", .gray)
         } else {
             switch services.addons.health(of: addon.id) {
-            case .unknown: ("Not Checked", .gray)
-            case .checking: ("Checking…", .orange)
-            case .ok: ("Working", .green)
-            case .failed(let reason): (hidingAddresses(in: reason), .red)
+            case .unknown: ("Not Checked", "questionmark.circle", .gray)
+            case .checking: ("Checking…", "clock", .orange)
+            case .ok: ("Working", "checkmark.circle.fill", Color.waveAccent)
+            case .failed(let reason): (hidingAddresses(in: reason), "xmark.circle.fill", .red)
             }
         }
         return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Image(systemName: "circle.fill").imageScale(.small).font(.caption2).foregroundStyle(color).accessibilityHidden(true)
+            Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
             Text(words).foregroundStyle(Color.waveSecondary)
         }
     }

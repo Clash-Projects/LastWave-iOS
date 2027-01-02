@@ -7,10 +7,10 @@ struct EqualizerTests {
     private func run(
         _ settings: EqualizerSettings, trackGain: Double = 0, frequency: Double,
         amplitude: Float = 0.05, sampleRate: Double = 48_000, interleaved: Bool = false,
-        headphones: HeadphoneProfile? = nil, bass: Double = 0
+        headphones: HeadphoneProfile? = nil, bass: Double = 0, parametric: [SoundFilter] = [], pitch: Double = 0
     ) throws -> (input: [Float], output: [Float]) {
         let control = EqualizerControl()
-        control.set(settings, headphones: headphones, trackGain: trackGain)
+        control.set(settings, headphones: headphones, trackGain: trackGain, parametric: parametric, pitchSemitones: pitch)
         control.setBass(bass)
         var processor = EqualizerProcessor(control: control, sampleRate: sampleRate, channels: 2)
         defer { processor.deallocate() }
@@ -89,6 +89,23 @@ struct EqualizerTests {
         }
         #expect(try gain(run(EqualizerSettings(), frequency: 30, bass: -24)) < -20)
         #expect(try abs(gain(run(EqualizerSettings(), frequency: 2_000, bass: -24))) < 0.3)
+    }
+
+    @Test func parametricFilterReachesItsGain() throws {
+        let peak = [SoundFilter(shape: .peak, frequency: 1_000, gain: 6, quality: 2)]
+        #expect(abs(try gain(run(EqualizerSettings(), frequency: 1_000, parametric: peak)) - 6) < 0.2)
+        #expect(abs(try gain(run(EqualizerSettings(), frequency: 125, parametric: peak))) < 0.5)
+    }
+
+    @Test func pitchShiftMovesPitchNotLevel() throws {
+        func crossings(_ samples: [Float]) -> Int {
+            zip(samples, samples.dropFirst()).filter { $0.0 <= 0 && $0.1 > 0 }.count
+        }
+        let plain = try run(EqualizerSettings(), frequency: 440)
+        let up = try run(EqualizerSettings(), frequency: 440, pitch: 12)
+        #expect(up.output.allSatisfy { abs($0) <= 1 && $0.isFinite })
+        #expect(abs(gain(up)) < 3)
+        #expect(crossings(up.output) > crossings(plain.output) * 3 / 2)
     }
 
     @Test func neverClips() throws {

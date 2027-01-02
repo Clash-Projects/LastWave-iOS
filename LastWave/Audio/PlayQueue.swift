@@ -93,6 +93,17 @@ struct PlayQueue: Codable, Equatable, Sendable {
         index = entries.firstIndex { $0.id == playing }
     }
 
+    /// Smart Arrange: replace the order after the current entry; history and current stay.
+    mutating func reorderUpcoming(_ ids: [QueueEntry.ID]) {
+        guard let index else { return }
+        let upcoming = Array(entries.dropFirst(index + 1))
+        let byID = Dictionary(upcoming.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let arranged = ids.compactMap { byID[$0] }
+        guard arranged.count == upcoming.count else { return }
+        entries = Array(entries.prefix(index + 1)) + arranged
+        if isShuffled { original = entries.map(\.id) }
+    }
+
     mutating func setShuffled(_ on: Bool) {
         guard on != isShuffled else { return }
         isShuffled = on

@@ -21,6 +21,20 @@ struct MusicAccount: Codable, Hashable, Identifiable, Sendable {
     var id: MusicService { service }
 }
 
+/// One song another service recommends, before it is found on YouTube Music
+/// to actually play. Keeps the recommending service's artwork.
+struct RecommendedSong: Equatable, Hashable, Identifiable, Sendable {
+    var title: String
+    var artist: String
+    var album: String?
+    var duration: TimeInterval?
+    var artworkURL: URL?
+    /// The recommending service's own ID, when it gave one.
+    var sourceID: String?
+    var id: String { sourceID ?? "\(title)-\(artist)" }
+    var row: ImportedRow { ImportedRow(title: title, artist: artist, album: album, duration: duration) }
+}
+
 /// One of the channels behind a Google login. Each has its own library.
 struct YouTubeChannel: Hashable, Identifiable, Sendable {
     var name: String
@@ -47,6 +61,9 @@ protocol AccountManaging: AnyObject, Observable {
     func playlists(of service: MusicService) async throws -> [PlaylistSummary]
     /// The songs of one playlist, or the liked songs when `playlist` is nil.
     func songs(of service: MusicService, playlist: String?) async throws -> ImportedList
+    /// Songs Spotify recommends for this listener. Throws when Spotify is
+    /// not connected, so callers can fall back to YouTube Music.
+    func spotifyRecommendations() async throws -> [RecommendedSong]
 }
 
 /// Keeps likes and playlists the same here and on YouTube Music. Implemented by `LibrarySync`.

@@ -91,13 +91,13 @@ struct YouTubeStreamResolverTests {
             switch request.clientVersion {
             case "VISIONOS 0.1": (200, Self.refusal("Sign in to confirm you're not a bot"))
             case "VISIONOS 1.02": (200, Self.player(host: "blocked"))
-            case "ANDROID_KIDS 7.36.1": (500, Data())
+            case "ANDROID_VR 1.65.10", "ANDROID_KIDS 7.36.1", "IOS 20.03.02": (500, Data())
             default: (200, Self.player())
             }
         }, probe: { $0.url?.host() == "blocked.example" ? 403 : 206 })
         let stream = try await YouTubeStreamResolver(tube: fake.tube, now: { Self.start }).stream(for: track, quality: .high, fresh: false)
         // The web players are left out: their script can't be had here.
-        #expect(await fake.players == ["VISIONOS 0.1", "VISIONOS 1.02", "ANDROID_KIDS 7.36.1", "IOS_PRODUCER 0.10"])
+        #expect(await fake.players == ["VISIONOS 0.1", "VISIONOS 1.02", "ANDROID_VR 1.65.10", "ANDROID_KIDS 7.36.1", "IOS 20.03.02", "IOS_PRODUCER 0.10"])
         guard case .remote(_, let headers) = stream.source else { Issue.record("not a file address"); return }
         #expect(headers["User-Agent"]?.contains("youtubeproducer") == true)
     }
@@ -209,6 +209,14 @@ struct YouTubeStreamResolverTests {
         let fake = FakeYouTube(answer: { _ in (200, Self.refusal("Video unavailable")) })
         let resolver = YouTubeStreamResolver(tube: fake.tube, now: { Self.start })
         await #expect(throws: LastWaveError.unplayable("Video unavailable")) {
+            try await resolver.stream(for: track, quality: .high, fresh: false)
+        }
+    }
+
+    @Test func networkFailureIsNotReportedAsUnplayable() async {
+        let fake = FakeYouTube(answer: { _ in (500, Data()) })
+        let resolver = YouTubeStreamResolver(tube: fake.tube, now: { Self.start })
+        await #expect(throws: LastWaveError.unplayable("YouTube could not be reached. Check your connection and try again.")) {
             try await resolver.stream(for: track, quality: .high, fresh: false)
         }
     }

@@ -97,6 +97,21 @@ struct HeroCard: View {
                     .background(.white.opacity(0.14), in: .rect(cornerRadius: 16, style: .continuous))
                     .padding(.top, 12)
             }
+            if let topSong = stats.top[.songs]?.first {
+                HStack(spacing: 12) {
+                    Artwork(url: topSong.artworkURL, side: 52, track: topSong.track)
+                        .clipShape(.rect(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Top Song").font(.caption.weight(.semibold)).foregroundStyle(Color.waveSecondary)
+                        Text(topSong.title).font(.headline).lineLimit(1)
+                        Text("\(topSong.subtitle ?? "") · \(counted(topSong.plays, "play"))").font(.subheadline).foregroundStyle(Color.waveSecondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(.white.opacity(0.10), in: .rect(cornerRadius: 12, style: .continuous))
+                .padding(.top, 16)
+            }
             if total.hasTime, total.playsWithoutLength > 0 {
                 Text("\(counted(total.playsWithoutLength, "play")) without a known length \(total.playsWithoutLength == 1 ? "is" : "are") not in the time.")
                     .font(.footnote)
@@ -453,9 +468,9 @@ struct TopSection: View {
 
     var body: some View {
         let items = stats.top[kind] ?? []
-        let winners = items.count >= 3 && !size.isAccessibilitySize ? 3 : 0
+        let winners = 0
         VStack(alignment: .leading, spacing: 12) {
-            WaveSectionTitle("On Repeat")
+            WaveSectionTitle("Top \(kind == .songs ? "Songs" : kind == .artists ? "Artists" : "Albums")")
             WaveSegments(options: ListeningStats.TopKind.allCases, selection: $kind) {
                 switch $0 {
                 case .songs: "Songs"

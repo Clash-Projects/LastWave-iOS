@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     let initialScreen: LaunchOptions.Screen?
@@ -17,6 +18,10 @@ struct RootView: View {
             }
         }
         .environment(navigator)
+        .statusBarHidden(services.settings.hideStatusBar)
+        .onChange(of: services.player.isPlaying) { updateIdleTimer() }
+        .onChange(of: services.settings.keepScreenOn) { updateIdleTimer() }
+        .onAppear { updateIdleTimer() }
         .task(id: scenePhase) {
             // Only while the app is on screen; each of them leaves a pause of its own.
             while scenePhase == .active, !Task.isCancelled {
@@ -26,14 +31,42 @@ struct RootView: View {
             }
         }
         .onOpenURL { navigator.open($0, hasSong: services.player.current != nil) }
+        .onReceive(NotificationCenter.default.publisher(for: .lastWaveOpenWrapped)) { _ in openWrapped() }
+        .onAppear { if PlaybackCommandRouter.pendingWrapped { openWrapped() } }
+        .task { await UpdateChecker.shared.checkIfDue() }
+        .task {
+            if services.settings.localFolderAutoSync {
+                await services.localMusic.syncNow(filterNonMusic: services.settings.filterNonMusic)
+            }
+            if services.settings.diagnosticLog {
+                DiagnosticLog.record("App opened")
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Re-arm Background App Refresh whenever we leave the screen.
+            if phase == .background { BackgroundRefresh.schedule() }
+        }
+    }
+
+    /// Keep Screen On: the display stays awake while a song plays.
+    private func updateIdleTimer() {
+        UIApplication.shared.isIdleTimerDisabled = services.settings.keepScreenOn && services.player.isPlaying
+    }
+
+    private func openWrapped() {
+        PlaybackCommandRouter.pendingWrapped = false
+        navigator.isNowPlayingOpen = false
+        navigator.tab = .home
+        navigator.paths[.home] = [.stats]
     }
 
     private var shell: some View {
         TabView(selection: $navigator.tab) {
             stack(.home) { HomeView() }
-            stack(.search) { SearchView() }
-            stack(.stats) { StatsView() }
+            stack(.explore) { ExploreView() }
+            stack(.radio) { RadioView() }
             stack(.library) { LibraryView() }
+            stack(.search) { SearchView() }
         }
         .appBar(hasSong: services.player.current != nil, zoom: zoom)
         .fullScreenCover(isPresented: $navigator.isNowPlayingOpen) {
@@ -87,8 +120,8 @@ extension Navigator {
         case .searchResults:
             tab = .search
             searchQuery = "mira vale"
-        case .stats: tab = .stats
-        case .statsEnd: (tab, showsStatsEnd) = (.stats, true)
+        case .stats: tab = .home; paths[.home] = [.stats]
+        case .statsEnd: tab = .home; paths[.home] = [.stats]; showsStatsEnd = true
         case .library: tab = .library
         case .downloads: openLibrary(.downloads)
         case .likedSongs: openLibrary(.likedSongs)
@@ -139,8 +172,34 @@ extension Navigator {
             isNowPlayingOpen = false
             jamCode = JamLink.code(in: url.query() ?? "")
             if paths[tab]?.last != .jam { open(.jam) }
+        case _ where url.host() == "search":
+            isNowPlayingOpen = false
+            tab = .search
+            searchQuery = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "q" }?.value ?? ""
+        case _ where url.host() == "open":
+            // Share-sheet substitute: lastwave://open?url=<youtube link>.
+            // A real share extension needs its own signed target; this keeps
+            // ESign installs working. Extracts the video/playlist id as a search.
+            let inner = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "url" }?.value ?? ""
+            isNowPlayingOpen = false
+            tab = .search
+            searchQuery = Self.youtubeQuery(from: inner)
         default: break
         }
+    }
+
+    static func youtubeQuery(from text: String) -> String {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return text }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let video = items.first(where: { $0.name == "v" })?.value { return video }
+        if url.host()?.contains("youtu.be") == true {
+            let id = url.lastPathComponent
+            if !id.isEmpty, id != "/" { return id }
+        }
+        if let list = items.first(where: { $0.name == "list" })?.value { return list }
+        return text
     }
 
     private func openLibrary(_ route: Route) {
